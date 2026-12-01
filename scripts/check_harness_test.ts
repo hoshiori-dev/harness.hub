@@ -1,0 +1,244 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { FileSpec } from "./lib/testing.ts";
+import { makeTree, runScript } from "./lib/testing.ts";
+
+const KNOWLEDGE_NAMES = [
+  "entries",
+  "environment",
+  "verification",
+  "checks",
+  "git-workflow",
+  "github-workflow",
+  "agent-authority",
+  "platform-settings",
+  "review",
+  "maintenance",
+  "conditions",
+];
+
+function knowledge(name: string): string {
+  return `.agents/knowledge/${name}.md`;
+}
+
+/** An entrypoint that routes every knowledge file of `files`, followed by `extra`. */
+function agentsMd(files: Record<string, FileSpec>, extra = ""): string {
+  const rows = Object.keys(files)
+    .filter((path) => path.startsWith(".agents/knowledge/"))
+    .map((path) => `| Something about it | \`${path}\` |`);
+  return `# Fixture\n\n| Situation | Read |\n|---|---|\n${rows.join("\n")}\n${extra}`;
+}
+
+/** A small consistent harness: every rule passes on it. */
+function harness(): Record<string, FileSpec> {
+  const files: Record<string, FileSpec> = {
+    justfile:
+      'set shell := ["bash", "-c"]\nexport CI := "true"\nalias t := test\n\n# Everything.\ncheck: lint\n\nlint:\n    echo lint\n\ntest *paths:\n    echo test\n\n@quiet range="":\n    echo quiet\n',
+    ".claude/settings.json": "{}\n",
+    ".pre-commit-config.yaml": "repos: []\n",
+    ".github/workflows/checks.yml": "name: checks\n",
+    "skills/.gitkeep": "",
+    "scripts/tool.ts": "// tool\n",
+    ".agents/skills/helper/SKILL.md": "---\nname: helper\ndescription: Fixture.\n---\n",
+    ".claude/skills/helper": { symlink: "../../.agents/skills/helper" },
+    "README.md": "# Fixture\n\n## Use\n\n```md\n## Not a heading\n```\n\n### Detail\n\n## More\n",
+    "README.zh.md": "# 示例\n\n## 使用\n\n### 细节\n\n## 更多\n",
+  };
+  for (const name of KNOWLEDGE_NAMES) {
+    files[knowledge(name)] = `# ${name}\n\nRead when the fixture needs ${name}.\n`;
+  }
+  // Everything the rules must accept: a link with an anchor, an external link,
+  // paths with a line suffix or a trailing slash, placeholders, a command, a
+  // fence, and recipes named alone, with arguments, after `&&`, and by alias.
+  files[knowledge("checks")] += [
+    "",
+    "See [the review file](review.md#findings), [the tool](../../scripts/tool.ts),",
+    "and [the site](https://example.com/missing). A link is written `[text](gone.md)`.",
+    "Paths: `scripts/tool.ts:3`, `scripts/`, `.agents/knowledge`, `.pre-commit-config.yaml`.",
+    "Patterns: `.claude/skills/<name>`, `scripts/*_test.ts`, `skills/…/SKILL.md`.",
+    "Not of this repository: `src/gone.ts`, `CLAUDE.md`, `node scripts/gone.ts`.",
+    "Run `just check`, `just test scripts/tool.ts`, `just lint && just quiet`, `just t`,",
+    "or `just --list`.",
+    "",
+    "```sh",
+    "just nope",
+    "cat scripts/gone.ts [x](gone.md) `just nope` `scripts/gone.ts`",
+    "```",
+    "",
+  ].join("\n");
+  files["AGENTS.md"] = agentsMd(files);
+  return files;
+}
+
+function check(files: Record<string, FileSpec>): { code: number; output: string } {
+  return runScript("check_harness.ts", [], makeTree(files));
+}
+
+/** Runs the check on `files` and expects exactly the findings that contain `expected`. */
+function assertFindings(files: Record<string, FileSpec>, expected: string[]): void {
+  const result = check(files);
+  assert.equal(result.code, 1, result.output);
+  for (const text of expected) {
+    assert.ok(result.output.includes(text), `missing "${text}" in:\n${result.output}`);
+  }
+  assert.ok(
+    result.output.endsWith(`harness-check: ${expected.length} finding(s)\n`),
+    `expected ${expected.length} finding(s):\n${result.output}`,
+  );
+}
+
+test("a consistent harness passes with the ok line alone", () => {
+  const result = check(harness());
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.output, "harness-check: ok\n");
+});
+
+test("the repository root can be given as the argument", () => {
+  const root = makeTree(harness());
+  const result = runScript("check_harness.ts", [root], makeTree({ "unrelated.txt": "" }));
+  assert.equal(result.code, 0, result.output);
+});
+
+test("bad arguments exit 2", () => {
+  const root = makeTree(harness());
+  for (const args of [["--help"], [root, root], [`${root}/nowhere`], [`${root}/justfile`]]) {
+    const result = runScript("check_harness.ts", args, root);
+    assert.equal(result.code, 2, `${args.join(" ")}: ${result.output}`);
+    assert.ok(!result.output.includes("harness-check:"), result.output);
+  }
+});
+
+test("required-path: a missing file, a missing directory, and a file in a directory's place", () => {
+  const files = harness();
+  delete files[".claude/settings.json"];
+  delete files["skills/.gitkeep"];
+  assertFindings(files, [
+    ".claude/settings.json: required-path: the file is missing.",
+    "skills: required-path: the directory is missing.",
+  ]);
+  const swapped = harness();
+  delete swapped["skills/.gitkeep"];
+  swapped.skills = "a file\n";
+  assertFindings(swapped, ["skills: required-path: is not a directory."]);
+});
+
+test("required-path: without the entrypoint or the justfile, the rules that read them stay silent", () => {
+  const files = harness();
+  delete files["AGENTS.md"];
+  delete files.justfile;
+  files[knowledge("review")] += "\nRun `just nope`.\n";
+  assertFindings(files, ["AGENTS.md: required-path", "justfile: required-path"]);
+});
+
+test("entrypoint-budget: 120 lines pass, 121 do not", () => {
+  const files = harness();
+  const base = agentsMd(files);
+  const padding = (total: number) => "line\n".repeat(total - base.split("\n").length + 1);
+  files["AGENTS.md"] = base + padding(120);
+  assert.equal(check(files).code, 0);
+  files["AGENTS.md"] = base + padding(121);
+  assertFindings(files, ["AGENTS.md: entrypoint-budget: has 121 lines (limit 120)."]);
+});
+
+test("single-entrypoint: a CLAUDE.md at the root is reported", () => {
+  const files = harness();
+  files["CLAUDE.md"] = "@AGENTS.md\n";
+  assertFindings(files, ["CLAUDE.md: single-entrypoint"]);
+});
+
+test("doc-link: a relative link to a missing file, resolved from the document", () => {
+  const files = harness();
+  files["AGENTS.md"] = agentsMd(files, "\nRead [the guide](.agents/knowledge/gone.md#part).\n");
+  // `scripts/tool.ts` exists from the root, not from the knowledge folder.
+  files[knowledge("review")] += "\nSee [the tool](scripts/tool.ts).\n";
+  assertFindings(files, [
+    "AGENTS.md:17: doc-link: link target .agents/knowledge/gone.md#part does not exist.",
+    ".agents/knowledge/review.md:5: doc-link: link target scripts/tool.ts does not exist.",
+  ]);
+});
+
+test("doc-path: a named path of this repository that does not exist", () => {
+  const files = harness();
+  files[knowledge("review")] +=
+    "\nSee `scripts/gone.ts:12`, `.github/workflows/gone.yml`,\n`.devcontainer/` and `biome.json`.\n";
+  assertFindings(files, [
+    ".agents/knowledge/review.md:5: doc-path: names `scripts/gone.ts`, which does not exist.",
+    ".agents/knowledge/review.md:5: doc-path: names `.github/workflows/gone.yml`",
+    ".agents/knowledge/review.md:6: doc-path: names `.devcontainer`",
+    ".agents/knowledge/review.md:6: doc-path: names `biome.json`",
+  ]);
+});
+
+test("doc-recipe: a recipe the justfile does not have; settings and variables are no recipes", () => {
+  const files = harness();
+  files["AGENTS.md"] = agentsMd(files, "\nRun `just nope`, then `just lint && just export`.\n");
+  assertFindings(files, [
+    "AGENTS.md:17: doc-recipe: mentions `just nope`, which is not a recipe.",
+    "AGENTS.md:17: doc-recipe: mentions `just export`",
+  ]);
+});
+
+test("knowledge-routed: a knowledge file the entrypoint does not name", () => {
+  const files = harness();
+  files[knowledge("orphan")] = "# Orphan\n\nRead when nothing else helps.\n";
+  assertFindings(files, [".agents/knowledge/orphan.md: knowledge-routed"]);
+});
+
+test("knowledge-read-when: the sentence is missing from the first lines", () => {
+  const files = harness();
+  files[knowledge("review")] = `# Review\n${"\n".repeat(10)}Read when it is too late.\n`;
+  assertFindings(files, [".agents/knowledge/review.md: knowledge-read-when"]);
+});
+
+test("skill-file: a skill directory without SKILL.md", () => {
+  const files = harness();
+  files[".agents/skills/empty/notes.md"] = "notes\n";
+  files[".claude/skills/empty"] = { symlink: "../../.agents/skills/empty" };
+  assertFindings(files, [".agents/skills/empty: skill-file"]);
+});
+
+test("skill-link: missing, a copy, a wrong target, and a stale entry", () => {
+  const files = harness();
+  const skill = "---\nname: x\ndescription: Fixture.\n---\n";
+  for (const name of ["unlinked", "copied", "absolute"]) {
+    files[`.agents/skills/${name}/SKILL.md`] = skill;
+  }
+  files[".claude/skills/copied/SKILL.md"] = skill;
+  // Resolves to the right directory, yet is not the one spelling every clone shares.
+  files[".claude/skills/absolute"] = { symlink: "../../.agents/skills/../skills/absolute" };
+  files[".claude/skills/stale"] = { symlink: "../../.agents/skills/stale" };
+  files[".claude/skills/.gitkeep"] = "";
+  assertFindings(files, [
+    ".claude/skills/unlinked: skill-link: the symbolic link is missing",
+    ".claude/skills/copied: skill-link: is not a symbolic link",
+    ".claude/skills/absolute: skill-link: points to ../../.agents/skills/../skills/absolute",
+    ".claude/skills/stale: skill-link: no project skill .agents/skills/stale exists.",
+  ]);
+});
+
+test("readme-mirror: nothing to compare until the mirror exists", () => {
+  const files = harness();
+  delete files["README.zh.md"];
+  assert.equal(check(files).code, 0);
+  delete files["README.md"];
+  assert.equal(check(files).code, 0);
+});
+
+test("readme-mirror: a mirror without its source", () => {
+  const files = harness();
+  delete files["README.md"];
+  assertFindings(files, ["README.md: readme-mirror: is missing while its mirror"]);
+});
+
+test("readme-mirror: a different level, a different order, a different number of headings", () => {
+  const files = harness();
+  files["README.zh.md"] = "# 示例\n\n## 使用\n\n## 细节\n\n## 更多\n";
+  assertFindings(files, [
+    "README.zh.md:5: readme-mirror: heading 3 is level 2; in README.md it is level 3 (line 9).",
+  ]);
+  // The same number of headings at each level, in another order.
+  files["README.zh.md"] = "# 示例\n\n## 使用\n\n## 更多\n\n### 细节\n";
+  assertFindings(files, ["README.zh.md:5: readme-mirror: heading 3 is level 2"]);
+  files["README.zh.md"] = "# 示例\n\n## 使用\n\n### 细节\n";
+  assertFindings(files, ["README.zh.md: readme-mirror: has 3 heading(s); README.md has 4."]);
+});
