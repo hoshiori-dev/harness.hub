@@ -120,6 +120,39 @@ test("check_pr rejects an empty body, a missing section, and an unfilled section
   assert.match(unclosed.output, /section "## How it was checked" is missing/);
 });
 
+test("check_pr ends a section only at a heading of the template", () => {
+  const ok = (body: string) => {
+    const result = check({ PR_TITLE: "fix: correct a rule", PR_BODY: body });
+    assert.equal(result.code, 0, `${JSON.stringify(body)}\n${result.output}`);
+  };
+  // A shell comment, a first-level heading, and a heading of the author's own are section text.
+  ok(GOOD_BODY.replace("`just check`", "# just check"));
+  ok(GOOD_BODY.replace("`just check`", "# Evidence\n\nran it"));
+  ok(GOOD_BODY.replace("`just check`", "## Notes\n\nran it"));
+  // Extra spaces after the marks and closing hashes are the same heading.
+  ok(GOOD_BODY.replace("## What\n", "##  What  \n").replace("## Why\n", "## Why ##\n"));
+  ok(GOOD_BODY.replace("## How it was checked\n", "##\tHow it was checked #\n"));
+
+  // Hashes that touch the text are part of it, so this is another heading.
+  const other = check({
+    PR_TITLE: "fix: correct a rule",
+    PR_BODY: GOOD_BODY.replace("## Why\n", "## Why##\n"),
+  });
+  assert.equal(other.code, 1);
+  assert.match(other.output, /section "## Why" is missing/);
+});
+
+test("check_pr reads a heading line in one pass, however long its run of spaces", () => {
+  // Close to the longest value one environment variable may carry.
+  const body = GOOD_BODY.replace("Adds an entry.", `## ${" ".repeat(120_000)}x`);
+  const started = performance.now();
+  const result = check({ PR_TITLE: "fix: correct a rule", PR_BODY: body });
+  const elapsed = performance.now() - started;
+  assert.equal(result.code, 0, result.output);
+  // The backtracking pattern needed several seconds here; one pass needs none.
+  assert.ok(elapsed < 2000, `took ${Math.round(elapsed)} ms`);
+});
+
 test("check_pr checks only the title form of a pull request Dependabot opened", () => {
   const bot = check({
     PR_TITLE: "chore: bump typescript from 6.0.3 to 7.0.2",

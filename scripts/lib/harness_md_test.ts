@@ -341,6 +341,31 @@ test("link-missing: a reference-style link is reported on its definition", () =>
   assert.deepEqual(places(result), ["SKILL.md:13 link-missing"]);
 });
 
+test("link-missing: a target no file system can hold is missing, not a crash", () => {
+  // A path component over 255 bytes, and a null byte written as %00.
+  const result = validate({
+    "SKILL.md": skill({ body: `\n# T\n\n[long](${"a".repeat(300)}.md)\n[null](a%00b.md)\n` }),
+  });
+  assert.deepEqual(places(result), ["SKILL.md:10 link-missing", "SKILL.md:11 link-missing"]);
+});
+
+test("frontmatter-invalid: aliases nested beyond what the parser expands", () => {
+  const list = (alias: string): string => `[${Array(10).fill(alias).join(", ")}]`;
+  const frontmatter = [
+    `name: ${NAME}`,
+    'description: "[HARNESS.md] A design."',
+    `a: &a ${list("x")}`,
+    `b: &b ${list("*a")}`,
+    `c: &c ${list("*b")}`,
+    `d: ${list("*c")}`,
+    "metadata:",
+    "  type: harness-design",
+  ].join("\n");
+  const finding = only(validate({ "SKILL.md": skill({ frontmatter }) }), "frontmatter-invalid");
+  assert.match(finding.problem, /cannot be read as values \(Excessive alias count/);
+  assert.equal(parseFrontmatter(`---\n${frontmatter}\n---\n`).status, "invalid");
+});
+
 test("file-unreachable: a file no link reaches, at line 1", () => {
   const result = validate({ "SKILL.md": skill(), "scripts/check.py": "x" });
   const finding = only(result, "file-unreachable");

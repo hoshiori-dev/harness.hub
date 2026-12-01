@@ -35,7 +35,16 @@ The `justfile` is the source of truth; this file is the map.
 | `checks / harness` | harness integrity | `just harness-check` |
 | `checks / gate` | none of its own: succeeds only when every job above succeeded; **required** | fix the job that failed |
 | `checks / pr` | the pull request's title, body, and author (`scripts/check_pr.ts`): Conventional Commits title of at most 72 characters, every template heading kept with text under it (a pull request Dependabot opened is checked on the form of its title only); **required** | edit the title or body; the check reruns on the edit |
-| `secrets / scan` | secret scan of the commits a push or pull request adds; **required** | `just secrets-commits <base>..HEAD` |
+| `secrets / scan` | secret scan of every commit the pull request adds, from its base; a merge commit is read against its first parent, a binary file as text, and an inline allow comment waives nothing; **required** | `just secrets-commits <base>..HEAD` |
+| `secrets / push` | the same scan on the commits one push adds; not required | `just secrets-commits <before>..HEAD` |
+
+A pull request computes its own statuses: CI runs the workflows, the `justfile`,
+the scripts, and the scan configuration of the pull request itself.
+So green proves nothing about a pull request that changes `.github/`,
+the `justfile`, `scripts/`, `package.json`, `.pre-commit-config.yaml`,
+`.betterleaks.toml`, or `.gitattributes`:
+say in the review record that it touches them,
+and the maintainer reads that part of the diff before merging.
 
 Workflows, under `.github/workflows/`:
 
@@ -44,7 +53,7 @@ Workflows, under `.github/workflows/`:
   a new push, or an edit of the title or body, restarts it.
 - `push.yml` runs `just check-fast` on every push to a branch other than `main`
   (status `push / check-fast`): the quick signal before a pull request exists.
-- `secret.yml` holds `secrets / scan`.
+- `secret.yml` holds `secrets / scan` (pull requests) and `secrets / push` (pushes).
   It is separate so that a change to it stands out in review.
 - `labels.yml` applies `.github/labels.json` on `main` (status `labels / sync`).
   It is never a required check.

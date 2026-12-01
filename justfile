@@ -23,8 +23,9 @@ lint:
     pnpm exec biome check
     pnpm exec tsc --noEmit
 
-# Unit tests of the checks (node --test); with a path, only that test file or directory.
+# Unit tests of the checks (node --test); with paths, only those test files. A path must be a test under scripts/: node --test executes whatever file it is given, and no file elsewhere (an entry's script least of all) is run by a recipe.
 test *paths:
+    @for path in "$@"; do if [[ ! "$path" =~ ^scripts/([A-Za-z0-9_]+/)*[A-Za-z0-9_]+_test\.ts$ ]]; then echo "error: just test takes test files under scripts/ (scripts/<name>_test.ts), not: $path" >&2; exit 2; fi; done
     if [ "$#" -eq 0 ]; then node --test --test-reporter=dot 'scripts/**/*_test.ts'; else node --test --test-reporter=dot "$@"; fi
 
 # Every entry under skills/ against the HARNESS.md format and the hub's own entry rules; no other SKILL.md may be visible to installers.
@@ -35,13 +36,14 @@ hub-check:
 harness-check:
     node scripts/check_harness.ts
 
-# Secret scan of the working tree.
+# Secret scan of the working tree. An inline allow comment waives nothing.
 secrets:
-    betterleaks dir . --no-banner --redact
+    betterleaks dir . --no-banner --redact --ignore-gitleaks-allow
 
-# Secret scan of the commits in a git range (empty: the whole history); the secrets workflow runs it on the commits a push or pull request adds. The GIT_CONFIG_* variables let the git that betterleaks spawns trust a checkout another user owns.
+# Secret scan of the commits in a git range (empty: every commit of every branch and tag); a merge commit is read as its change against its first parent and a binary file as text, so neither hides a secret. An inline allow comment waives nothing; the secrets workflow runs it on the commits a push or pull request adds. The GIT_CONFIG_* variables let the git that betterleaks spawns trust a checkout another user owns.
 secrets-commits range="":
-    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' betterleaks git . --no-banner --redact {{ if range == "" { "" } else { quote("--log-opts=" + range) } }}
+    @if [[ ! "$1" =~ ^([A-Za-z0-9_][A-Za-z0-9_./~^@-]*)?$ ]]; then echo "error: just secrets-commits takes one git revision range such as main..HEAD, not: $1" >&2; exit 2; fi
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' betterleaks git . --no-banner --redact --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent --text $1"
 
 # Secret and personal-data scan of text about to leave the machine: files (an issue or pull request body, a comment) and `--commits <range>` (the commits a push adds, authors and messages included). Run before every push and every gh write.
 publish-check +args:

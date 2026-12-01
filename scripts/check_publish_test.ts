@@ -30,6 +30,7 @@ echo "[]" > "$report"
 const PERSON_EMAIL = ["jane.doe", "corp.co.jp"].join("@");
 const PERSON_HOME = ["", "home", "jane"].join("/");
 const AUTHOR_EMAIL = ["me", "private.dev"].join("@");
+const WINDOWS_HOME = ["C:", "Users", "jane"].join("\\");
 
 function setup(files: Record<string, string>): { root: string; env: Record<string, string> } {
   const root = makeTree({ ...files, "bin/betterleaks": FAKE_BETTERLEAKS });
@@ -44,6 +45,10 @@ test("check_publish passes text with no secret or personal data", () => {
       "Remote git@github.com:octo/app.git, built in /home/runner/work and ~/repo.",
       "Pinned actions/checkout@v7.0.1 and react@18.3.1; see @types/node.",
       "+@pytest.fixture and a web-flow commit by noreply@github.com.",
+      // A package at a version and an asset at a pixel density are no addresses.
+      "typescript@7.0.0-dev.next, pkg@1.0.0-rc.ab, foo@2x.png, icon@3x.SVG.",
+      "Remote ssh://git@github.com/octo/app.git, about ~10/s, in src/root/ and ~/root/.",
+      "写信到 t@example.com的地址。",
     ].join("\n"),
   });
   const result = runScript("check_publish.ts", ["body.md"], root, env);
@@ -53,14 +58,14 @@ test("check_publish passes text with no secret or personal data", () => {
 
 test("check_publish reports an e-mail address, a home path, and a secret", () => {
   const { root, env } = setup({
-    "body.md": `Ping ${PERSON_EMAIL}.\nLog at ${PERSON_HOME}/.cache/x and C:\\Users\\jane\\x.\n`,
+    "body.md": `Ping ${PERSON_EMAIL}.\nLog at ${PERSON_HOME}/.cache/x and ${WINDOWS_HOME}\\x.\n`,
     "comment.md": "fine\ntoken FAKE-SECRET\n",
   });
   const result = runScript("check_publish.ts", ["body.md", "comment.md"], root, env);
   assert.equal(result.code, 1);
   assert.match(result.output, /body\.md:1: publish-email: e-mail address jane\.doe@corp\.co\.jp/);
   assert.match(result.output, /body\.md:2: publish-path: local path \/home\/jane/);
-  assert.match(result.output, /publish-path: local path C:\\Users\\jane/);
+  assert.ok(result.output.includes(`publish-path: local path ${WINDOWS_HOME} names`));
   assert.match(result.output, /comment\.md:2: publish-secret: .*fake-rule.* Fix: /);
   assert.match(result.output, /check_publish: 4 finding/);
   // One line per finding and the summary, nothing else.
@@ -116,4 +121,165 @@ test("check_publish exits 2, not 1, when the scanner itself fails", () => {
   const result = runScript("check_publish.ts", ["body.md"], root, env);
   assert.equal(result.code, 2, result.output);
   assert.match(result.output, /betterleaks exited 1 on body\.md: FTL cannot scan/);
+});
+
+/** One finding per line of `lines`, each naming its line and matching `rule`. */
+function assertEachLineReported(lines: string[], rule: string): void {
+  const { root, env } = setup({ "body.md": `${lines.join("\n")}\n` });
+  const result = runScript("check_publish.ts", ["body.md"], root, env);
+  assert.equal(result.code, 1, result.output);
+  const printed = result.output.trimEnd().split("\n");
+  for (const [index, line] of lines.entries()) {
+    assert.ok(
+      printed[index]?.startsWith(`body.md:${index + 1}: ${rule}: `),
+      `${line}\n${result.output}`,
+    );
+  }
+  assert.equal(printed.length, lines.length + 1, result.output);
+}
+
+test("check_publish still reports the addresses next to what it lets through", () => {
+  const at = (local: string, domain: string): string => [local, domain].join("@");
+  assertEachLineReported(
+    [
+      at("someone", "corp-mail.io"),
+      at("a.b+tag", "sub.corp-mail.io"),
+      // A mail domain may start with digits, and may be written in another alphabet.
+      at("someone", "163.com"),
+      at("name", "bücher.de"),
+      // `git` is let through only as the SSH user of a remote.
+      at("git", "corp-mail.io"),
+      `${at("git", "corp-mail.io")}: see above`,
+    ],
+    "publish-email",
+  );
+});
+
+test("check_publish reports home directories in every spelling", () => {
+  const path = (...parts: string[]): string => parts.join("/");
+  const lines = [
+    // A Windows path as JSON writes it.
+    JSON.stringify({ cwd: `${WINDOWS_HOME}\\work` }),
+    path("", "root", ".ssh", "config"),
+    `cd ${path("~jane", "work")}`,
+    path("", "home", "田中", "work"),
+    path("", "Users", "josé", "work"),
+  ];
+  assertEachLineReported(lines, "publish-path");
+});
+
+test("check_publish refuses a file that is not UTF-8 text instead of passing it", () => {
+  const { root, env } = setup({});
+  const files: [string, Buffer][] = [
+    ["utf16-bom.txt", Buffer.from(`\ufeff${PERSON_EMAIL}\n`, "utf16le")],
+    ["utf16.txt", Buffer.from(`${PERSON_EMAIL}\n`, "utf16le")],
+    ["nul.txt", Buffer.from(`a\0b ${PERSON_EMAIL}\n`)],
+    ["latin1.txt", Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a])],
+  ];
+  for (const [name, bytes] of files) {
+    writeFileSync(join(root, name), bytes);
+    const result = runScript("check_publish.ts", [name], root, env);
+    assert.equal(result.code, 2, `${name}: ${result.output}`);
+    assert.match(result.output, /cannot be scanned as text: .* convert it to UTF-8/);
+  }
+});
+
+test("check_publish prints a hostile file name on one line", () => {
+  const { root, env } = setup({});
+  const result = runScript("check_publish.ts", ["gone\n::error::x"], root, env);
+  assert.equal(result.code, 2);
+  assert.match(result.output, /^error: cannot read gone\\n::error::x: [^\n]*\n$/);
+});
+
+/** A repository with one clean commit, and a `git` that commits as an example author. */
+function repository(): {
+  root: string;
+  env: Record<string, string>;
+  git: (...args: string[]) => void;
+  scan: (range: string) => { code: number; output: string };
+} {
+  const { root, env } = setup({ "a.txt": "a\n" });
+  const git = (...args: string[]): void => {
+    const r = spawnSync(
+      "git",
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        ...args,
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    assert.equal(r.status, 0, r.stderr);
+  };
+  git("init", "-q", "-b", "main");
+  git("add", "a.txt");
+  git("commit", "-qm", "chore: first");
+  return {
+    root,
+    env,
+    git,
+    scan: (range) => runScript("check_publish.ts", ["--commits", range], root, env),
+  };
+}
+
+test("check_publish scans files git would not print: binary, -diff, and UTF-16", () => {
+  const { root, git, scan } = repository();
+  const cases: [string, string | Buffer][] = [
+    ["nul.bin", Buffer.from(`bin\0 ${PERSON_EMAIL}\nFAKE-SECRET\n`)],
+    ["data.dat", `${PERSON_EMAIL}\nFAKE-SECRET\n`],
+    ["utf16.txt", Buffer.from(`\ufeff${PERSON_EMAIL}\r\nFAKE-SECRET\r\n`, "utf16le")],
+  ];
+  writeFileSync(join(root, ".gitattributes"), "*.dat -diff\n");
+  git("add", ".gitattributes");
+  git("commit", "-qm", "chore: attributes");
+  for (const [name, content] of cases) {
+    writeFileSync(join(root, name), content);
+    git("add", name);
+    git("commit", "-qm", `chore: add ${name}`);
+    const result = scan("HEAD~1..HEAD");
+    assert.equal(result.code, 1, `${name}: ${result.output}`);
+    const place = `\\(commit [0-9a-f]{7}, ${name.replace(".", "\\.")}\\)`;
+    assert.match(result.output, new RegExp(`${place}: publish-email`), name);
+    // The secret scan is given the same text.
+    assert.match(result.output, new RegExp(`${place}: publish-secret`), name);
+  }
+});
+
+test("check_publish scans what a merge commit itself adds", () => {
+  const { root, git, scan } = repository();
+  git("checkout", "-qb", "side");
+  writeFileSync(join(root, "side.txt"), "side\n");
+  git("add", "side.txt");
+  git("commit", "-qm", "chore: side");
+  git("checkout", "-q", "main");
+  writeFileSync(join(root, "main.txt"), "main\n");
+  git("add", "main.txt");
+  git("commit", "-qm", "chore: main");
+  git("merge", "-q", "--no-ff", "--no-commit", "side");
+  // In no parent: only the merge commit holds this file.
+  writeFileSync(join(root, "merged.txt"), `${PERSON_EMAIL}\nFAKE-SECRET\n`);
+  git("add", "merged.txt");
+  git("commit", "-qm", "chore: merge side");
+  const result = scan("HEAD~1..HEAD");
+  assert.equal(result.code, 1, result.output);
+  assert.match(result.output, /\(commit [0-9a-f]{7}, merged\.txt\): publish-email/);
+  assert.match(result.output, /\(commit [0-9a-f]{7}, merged\.txt\): publish-secret/);
+});
+
+test("check_publish exits 2 on a range that is a path or names no commit", () => {
+  const { root, git, scan } = repository();
+  writeFileSync(join(root, "a.txt"), `${PERSON_EMAIL}\n`);
+  git("commit", "-qam", "chore: second");
+  // git alone would take a file name as a path that limits the log.
+  const path = scan("a.txt");
+  assert.equal(path.code, 2, path.output);
+  assert.match(path.output, /^error: git log a\.txt exited 128: /);
+  const reversed = scan("HEAD..HEAD~1");
+  assert.equal(reversed.code, 2, reversed.output);
+  assert.match(reversed.output, /the range HEAD\.\.HEAD~1 names no commit.*<base>\.\.HEAD/);
+  assert.equal(scan("HEAD~1..HEAD").code, 1);
 });

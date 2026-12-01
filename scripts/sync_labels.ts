@@ -6,7 +6,7 @@
 // a person's decision.
 //
 //   sync_labels.ts [--apply]
-import { Findings, fail, readText, run } from "./lib/findings.ts";
+import { Findings, fail, outputLine, readText, run } from "./lib/findings.ts";
 
 const FILE = ".github/labels.json";
 
@@ -46,7 +46,10 @@ for (const label of wanted) {
 const declared = new Set(wanted.map((label) => label.name));
 const extra = remote.map((label) => label.name).filter((name) => !declared.has(name));
 if (extra.length > 0) {
-  console.log(`sync_labels: only in the repository, left untouched: ${extra.join(", ")}`);
+  // A label's name is whatever someone typed on the website: one line of it.
+  console.log(
+    outputLine(`sync_labels: only in the repository, left untouched: ${extra.join(", ")}`),
+  );
 }
 
 if (!apply) {
@@ -75,7 +78,7 @@ for (const { action, label } of plan) {
   ]);
 }
 const done = plan.map((step) => `${step.action} ${step.label.name}`).join(", ");
-console.log(plan.length === 0 ? "sync_labels: ok" : `sync_labels: applied ${done}`);
+console.log(plan.length === 0 ? "sync_labels: ok" : outputLine(`sync_labels: applied ${done}`));
 
 function declaredLabels(): Label[] {
   const labels = parseJson(readText(FILE), FILE);

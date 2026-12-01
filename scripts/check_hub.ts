@@ -8,7 +8,7 @@
 // entry as it is, with nobody there to judge whether a warning was intended.
 import { lstatSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { exists, Findings, fail, gitFiles, readText } from "./lib/findings.ts";
+import { exists, Findings, fail, failUnexpected, gitFiles, readText } from "./lib/findings.ts";
 import {
   type Frontmatter,
   MAIN_FILE,
@@ -28,10 +28,15 @@ function items(value: string): string[] {
   return value.split(",").map((item) => item.trim());
 }
 
+/**
+ * An http(s) URL with a host and no credentials. The parser alone is too
+ * kind: it reads `https:example.com` as a URL with a host, and a URL with
+ * `user:password@` in it would publish that pair on the entry's page.
+ */
 function isHttpUrl(text: string): boolean {
-  if (/\s/.test(text) || !URL.canParse(text)) return false;
-  const { protocol, hostname } = new URL(text);
-  return (protocol === "http:" || protocol === "https:") && hostname !== "";
+  if (/\s/.test(text) || !/^https?:\/\//i.test(text) || !URL.canParse(text)) return false;
+  const { hostname, username, password } = new URL(text);
+  return hostname !== "" && username === "" && password === "";
 }
 
 /** The hub's rules on what the frontmatter states, beyond the format's. */
@@ -122,8 +127,8 @@ function checkMetadata(file: string, frontmatter: Frontmatter, findings: Finding
           file,
           line: basedOn.line,
           rule: "hub/based-on",
-          problem: `The item \`${item}\` of \`metadata.based-on\` is not an http(s) URL; the value is split at every comma.`,
-          fix: "give each source as a full `https://` URL, write a comma inside a URL as `%2C`, and name any other source in the body.",
+          problem: `The item \`${item}\` of \`metadata.based-on\` is not an http(s) URL with a host and without a user name or password; the value is split at every comma.`,
+          fix: "give each source as a full `https://` URL without credentials, write a comma inside a URL as `%2C`, and name any other source in the body.",
         });
       }
     }
@@ -154,6 +159,16 @@ function checkFiles(root: string, entry: string, findings: Findings): void {
         });
         // The directory is the finding; listing what it holds would repeat it.
         continue;
+      }
+      // An installer offers every SKILL.md it finds as a skill of its own,
+      // and on a file system that ignores case `skill.md` is one too.
+      if (item.name.toLowerCase() === MAIN_FILE.toLowerCase() && path !== `${entry}/${MAIN_FILE}`) {
+        findings.add({
+          file: path,
+          rule: "hub/nested-skill",
+          problem: `An entry holds exactly one file named \`${MAIN_FILE}\` in any letter case, its main file \`${entry}/${MAIN_FILE}\`; this one would be installed as a second skill.`,
+          fix: "rename it, for example to `README.md` or a name that says what it holds, and update the links to it.",
+        });
       }
       if (item.isDirectory()) walk(path);
     }
@@ -238,7 +253,9 @@ function listEntries(root: string, findings: Findings): string[] {
 function checkInternalSkills(root: string, findings: Findings): void {
   for (const file of gitFiles(root)) {
     if (file.startsWith(`${ENTRIES}/`)) continue;
-    if (file !== MAIN_FILE && !file.endsWith(`/${MAIN_FILE}`)) continue;
+    // In any letter case: on a file system that ignores case an installer
+    // looking for SKILL.md opens `skill.md` as well.
+    if (file.slice(file.lastIndexOf("/") + 1).toLowerCase() !== MAIN_FILE.toLowerCase()) continue;
     const path = join(root, file);
     // Git still lists a tracked file that was deleted and not yet staged.
     if (!exists(path)) continue;
@@ -276,20 +293,35 @@ function main(args: string[]): number {
     return 0;
   }
   const option = args.find((arg) => arg.startsWith("-"));
-  if (option !== undefined) fail(`unknown option ${option}\n${USAGE}`);
-  if (args.length > 1) fail(`expected at most one argument, got ${args.length}\n${USAGE}`);
+  if (option !== undefined) fail(`unknown option ${option}`, USAGE);
+  if (args.length > 1) fail(`expected at most one argument, got ${args.length}`, USAGE);
 
   const root = resolve(args[0] ?? ".");
   if (!exists(root) || !lstatSync(root).isDirectory()) {
-    fail(`${args[0] ?? "."} is not a directory\n${USAGE}`);
+    fail(`${args[0] ?? "."} is not a directory`, USAGE);
   }
   const entriesPath = join(root, ENTRIES);
   if (!exists(entriesPath) || !lstatSync(entriesPath).isDirectory()) {
-    fail(`${root} has no ${ENTRIES}/ directory, so it is not the repository root\n${USAGE}`);
+    fail(`${root} has no ${ENTRIES}/ directory, so it is not the repository root`, USAGE);
   }
 
   const findings = new Findings();
-  for (const entry of listEntries(root, findings)) checkEntry(root, entry, findings);
+  for (const entry of listEntries(root, findings)) {
+    try {
+      checkEntry(root, entry, findings);
+    } catch (error) {
+      // What an entry holds must not stop the run: the other entries and the
+      // remaining rules are still owed their findings. The usual cause is a
+      // construct nested deeper than a parser can follow.
+      const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      findings.add({
+        file: entry,
+        rule: "hub/unreadable",
+        problem: `The entry could not be validated: reading it failed with \`${message}\`.`,
+        fix: "simplify the construct the message names (deep nesting of quotations or lists, YAML anchors, an unusual file name), then run the check again.",
+      });
+    }
+  }
   checkInternalSkills(root, findings);
   return findings.report("hub-check");
 }
@@ -297,7 +329,6 @@ function main(args: string[]): number {
 try {
   process.exitCode = main(process.argv.slice(2));
 } catch (error) {
-  // An error nobody expected is a failure of the check, never a finding and
-  // never a pass: show all of it and leave with the status of a broken check.
-  fail(error instanceof Error ? (error.stack ?? error.message) : String(error));
+  // An error outside any single entry: the check is broken, not the hub.
+  failUnexpected(error);
 }

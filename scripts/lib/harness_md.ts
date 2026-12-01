@@ -178,17 +178,25 @@ export function parseFrontmatter(text: string): FrontmatterParse {
       return { key, value, line: lineOf(item.key, fallback), node: item.value };
     });
 
-  const pairs = readPairs(doc.contents.items, 2);
+  let pairs: ParsedPair[];
+  let metadataPair: ParsedPair | undefined;
+  let metadataPairs: ParsedPair[] = [];
+  try {
+    pairs = readPairs(doc.contents.items, 2);
+    // Find the pair that `keys` keeps, so that the pairs and the map agree on
+    // which `metadata` counts when the key is written twice.
+    metadataPair = pairs.findLast((pair) => pair.key === "metadata");
+    if (metadataPair && isMap(metadataPair.node)) {
+      metadataPairs = readPairs(metadataPair.node.items, metadataPair.line);
+    }
+  } catch (error) {
+    // Turning a node into a value can still fail after a clean parse: the
+    // parser refuses aliases nested so that they expand without end.
+    return invalid(2, `cannot be read as values (${(error as Error).message.split("\n")[0]})`);
+  }
   const keys = new Map<string, FrontmatterKey>();
   for (const pair of pairs) keys.set(pair.key, { value: pair.value, line: pair.line });
 
-  // Find the pair that `keys` kept, so that the pairs and the map agree on
-  // which `metadata` counts when the key is written twice.
-  const metadataPair = pairs.findLast((pair) => pair.key === "metadata");
-  let metadataPairs: ParsedPair[] = [];
-  if (metadataPair && isMap(metadataPair.node)) {
-    metadataPairs = readPairs(metadataPair.node.items, metadataPair.line);
-  }
   const metadata = new Map<string, FrontmatterKey>();
   for (const pair of metadataPairs) metadata.set(pair.key, { value: pair.value, line: pair.line });
 
@@ -570,8 +578,9 @@ function classify(file: string, target: string): Pick<Link, "kind" | "resolved">
 // Files
 
 function isAbsent(error: unknown): boolean {
+  // ENAMETOOLONG: a name longer than the file system allows cannot exist.
   const code = (error as NodeJS.ErrnoException).code;
-  return code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP";
+  return code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP" || code === "ENAMETOOLONG";
 }
 
 /** Whether `path` is a regular file whose real location is inside `rootReal`. */
@@ -729,13 +738,19 @@ export function validateHarnessMd(directory: string): Validation {
       const path = join(root, ...resolved.split("/"));
 
       let kind: "missing" | "directory" | "file";
-      try {
-        // A dangling symbolic link has a name but no target, so it is missing too.
-        kind = lstatSync(path).isDirectory() ? "directory" : "file";
-        if (kind === "file" && !statSync(path).isFile()) kind = "directory";
-      } catch (error) {
-        if (!isAbsent(error)) throw error;
+      if (resolved.includes("\0")) {
+        // No file name holds a null byte (`%00` in a link), and Node throws
+        // on one before asking the system: that target is missing as well.
         kind = "missing";
+      } else {
+        try {
+          // A dangling symbolic link has a name but no target, so it is missing too.
+          kind = lstatSync(path).isDirectory() ? "directory" : "file";
+          if (kind === "file" && !statSync(path).isFile()) kind = "directory";
+        } catch (error) {
+          if (!isAbsent(error)) throw error;
+          kind = "missing";
+        }
       }
       if (kind === "missing") {
         reportIn(file)(

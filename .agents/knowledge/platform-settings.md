@@ -18,7 +18,7 @@ Until a row's last column says otherwise, do not rely on it:
 | Setting | Intended value | Read back with | Applied |
 |---|---|---|---|
 | Merge methods | squash only: squash allowed, merge commit and rebase not allowed | `gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed` → `true`, `false`, `false` | applied by the maintainer; not yet applied |
-| Ruleset on `main` | required statuses `checks / gate`, `secrets / scan`, `checks / pr`; the branch must be up to date with `main`; no direct push (changes arrive by pull request) | `gh api repos/{owner}/{repo}/rulesets` lists a ruleset for `main` with enforcement `active`; `gh api repos/{owner}/{repo}/rulesets/<id>` shows its rules | applied by the maintainer; not yet applied |
+| Ruleset on `main` | required statuses `checks / gate`, `secrets / scan`, `checks / pr`, each bound to GitHub Actions as its source so that nothing else can report them; the branch must be up to date with `main`; no direct push (changes arrive by pull request) | `gh api repos/{owner}/{repo}/rulesets` lists a ruleset for `main` with enforcement `active`; `gh api repos/{owner}/{repo}/rulesets/<id>` shows its rules | applied by the maintainer; not yet applied |
 | Secret scanning and push protection | both enabled | `gh api repos/{owner}/{repo} --jq .security_and_analysis` → `secret_scanning` and `secret_scanning_push_protection` both `enabled` | applied by the maintainer; not yet applied |
 | Pages | source "GitHub Actions"; set when the site arrives, in a later task | `gh api repos/{owner}/{repo}/pages --jq .build_type` → `workflow` | applied by the maintainer; not yet applied, and not due until the site exists |
 

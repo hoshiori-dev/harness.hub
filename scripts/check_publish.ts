@@ -7,7 +7,7 @@
 // waived: no ignore file, baseline, or inline allow comment is honoured.
 //
 //   check_publish.ts [<file>...] [--commits <range>]...
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exists, Findings, fail, readText, run } from "./lib/findings.ts";
@@ -18,13 +18,43 @@ const SAFE_EMAIL_DOMAIN =
   /(^|\.)(example\.(com|org|net)|example|invalid|test|localhost|noreply\.github\.com)$/i;
 // GitHub's own service addresses: web-flow commits and bot sign-offs.
 const SAFE_EMAILS = new Set(["noreply@github.com", "support@github.com"]);
-// `git@host` is the SSH user of a remote URL, not a person.
-const SAFE_EMAIL_LOCAL = new Set(["git"]);
+// A letter of a domain name. The scripts written without spaces between
+// words are left out: in `t@example.com的地址` the address ends at `com`.
+const DOMAIN_LETTER = String.raw`(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}])\p{L})`;
 // The local part starts with a letter or digit, so a decorator on an added
-// diff line (`+@pytest.fixture`) is not read as an address.
-const EMAIL = /[A-Za-z0-9][A-Za-z0-9._%+-]*@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g;
-// A home directory with a user name in it; `runner` is GitHub's CI account.
-const HOME_PATH = /(?:\/home\/|\/Users\/|[A-Za-z]:\\Users\\)([A-Za-z0-9._-]+)/g;
+// diff line (`+@pytest.fixture`) is not read as an address. The domain may
+// be written in any alphabet (`name@bücher.example`).
+const EMAIL = new RegExp(
+  String.raw`[A-Za-z0-9][A-Za-z0-9._%+-]*@(?:(?:${DOMAIN_LETTER}|[\p{N}-])+\.)+${DOMAIN_LETTER}{2,}`,
+  "gu",
+);
+// `name@7.0.0-dev.next` is a package at a version, not an address: no mail
+// domain starts with two labels of digits alone (`163.com` is still one).
+const VERSION_AFTER_AT = /^\d+\.\d+(?:\.|$)/;
+// `icon@2x.png` is an asset at a pixel density, and so on for the files a
+// repository holds. `md` is also a country's domain; the file wins here,
+// because a finding cannot be waived.
+const ASSET_EXTENSION = /\.(?:png|jpe?g|gif|svg|webp|ico)$/i;
+// `git@host:path` and `ssh://git@host/path` name the SSH user of a remote,
+// not a person; `git@host` anywhere else is an address like any other.
+const SSH_REMOTE_AFTER = /^:[^\s:]/;
+const SSH_URL_BEFORE = /:\/\/$/;
+
+// A home directory with a user name in it, in any alphabet. A Windows path
+// is also matched as JSON writes it, with doubled backslashes.
+const USER_NAME = String.raw`[\p{L}\p{N}._-]+`;
+const HOME_PATH = new RegExp(
+  String.raw`(?:\/home\/|\/Users\/|[A-Za-z]:\\{1,2}Users\\{1,2})(${USER_NAME})`,
+  "gu",
+);
+// A tilde, a name, and a slash are that user's home directory; a bare `~/`
+// names nobody. The name starts with a letter so that `~10/s` is not one,
+// and nothing that belongs to a longer word or path may stand in front.
+const TILDE_PATH = /(?<![\p{L}\p{N}_./~\\-])~([\p{L}_][\p{L}\p{N}._-]*)(?=\/)/gu;
+// The home directory of root, as the start of a path and not a directory
+// named `root` further down one (`src/root/`).
+const ROOT_HOME = /(?<![\p{L}\p{N}_.~\\-])\/root(?=\/)/gu;
+// `runner` is GitHub's CI account.
 const SAFE_HOME_USERS = new Set(["runner"]);
 
 interface Input {
@@ -48,16 +78,45 @@ for (let i = 0; i < args.length; i++) {
     // A range that starts with a dash would be read by git as an option.
     if (range === undefined || range === "" || range.startsWith("-"))
       fail("--commits needs a git range, e.g. origin/main..HEAD");
-    const log = run("git", ["log", "-p", "--format=fuller", "--no-color", "--no-textconv", range]);
+    const log = run("git", [
+      "log",
+      "-p",
+      "--format=fuller",
+      "--no-color",
+      "--no-textconv",
+      // Without these two git prints no diff for a file it takes as binary
+      // (a `-diff` attribute, a NUL byte, UTF-16) and none for what a merge
+      // commit itself adds, and both would pass unread.
+      "--text",
+      "--diff-merges=first-parent",
+      // Whatever follows is a revision and nothing after `--` exists, so a
+      // file name given by mistake is an error, not a path that limits the log.
+      "--end-of-options",
+      range,
+      "--",
+    ]);
     if (log.code !== 0) fail(`git log ${range} exited ${log.code}: ${log.stderr.trim()}`);
+    // A reversed or misspelt range lists nothing, and nothing scanned must
+    // never read as a pass.
+    if (log.stdout.trim() === "") {
+      fail(
+        `the range ${range} names no commit, so nothing would be scanned; write it as <base>..HEAD, for example origin/main..HEAD`,
+      );
+    }
+    // UTF-16 text arrives with a NUL byte beside every character; without
+    // them it reads as text again, for both scans.
+    //
     // Removed lines are left out: they are already public on the base, and
     // a commit that deletes a leak must not be blocked for showing it.
-    const lines = log.stdout.split("\n").filter((line) => !line.startsWith("-"));
+    const lines = log.stdout
+      .replaceAll("\0", "")
+      .split("\n")
+      .filter((line) => !line.startsWith("-"));
     inputs.push({ label: `commits ${range}`, lines, isLog: true });
   } else if (arg.startsWith("-")) {
     fail(`unknown argument ${arg}; pass files and --commits <range>`);
   } else {
-    inputs.push({ label: arg, lines: readText(arg).split("\n"), isLog: false });
+    inputs.push({ label: arg, lines: readTextFile(arg).split("\n"), isLog: false });
   }
 }
 if (inputs.length === 0) fail("nothing to check: pass files or --commits <range>");
@@ -142,13 +201,50 @@ function scanSecrets(input: Input, n: number): Leak[] {
   }));
 }
 
+/**
+ * The text of a file to scan. Bytes that are not UTF-8 text (UTF-16, a NUL
+ * byte, another encoding) hide an address from both scans, so such a file is
+ * refused instead of passed.
+ */
+function readTextFile(path: string): string {
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(path);
+  } catch (error) {
+    fail(`cannot read ${path}: ${(error as Error).message}`);
+  }
+  let text: string | undefined;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  }
+  if (text === undefined || text.includes("\0")) {
+    fail(
+      `${path} cannot be scanned as text: it is not UTF-8 or holds a NUL byte; convert it to UTF-8`,
+    );
+  }
+  return text;
+}
+
+function isPersonalEmail(address: string, line: string, index: number): boolean {
+  const at = address.indexOf("@");
+  const local = address.slice(0, at);
+  const domain = address.slice(at + 1);
+  if (SAFE_EMAIL_DOMAIN.test(domain) || SAFE_EMAILS.has(address.toLowerCase())) return false;
+  if (VERSION_AFTER_AT.test(domain) || ASSET_EXTENSION.test(domain)) return false;
+  if (local === "git") {
+    const sshRemote = SSH_REMOTE_AFTER.test(line.slice(index + address.length));
+    if (sshRemote || SSH_URL_BEFORE.test(line.slice(0, index))) return false;
+  }
+  return true;
+}
+
 function scanPersonalData(input: Input, places: Place[]): void {
   for (const [index, line] of input.lines.entries()) {
     const place = places[index] ?? { file: input.label };
     for (const m of line.matchAll(EMAIL)) {
-      const [local = "", domain = ""] = m[0].split("@");
-      if (SAFE_EMAIL_DOMAIN.test(domain) || SAFE_EMAIL_LOCAL.has(local)) continue;
-      if (SAFE_EMAILS.has(m[0].toLowerCase())) continue;
+      if (!isPersonalEmail(m[0], line, m.index)) continue;
       findings.add({
         ...place,
         rule: "publish-email",
@@ -156,13 +252,21 @@ function scanPersonalData(input: Input, places: Place[]): void {
         fix: "remove it, or use an example.com address or a GitHub no-reply address; for a commit author, fix user.email and rewrite the unpushed commit.",
       });
     }
-    for (const m of line.matchAll(HOME_PATH)) {
+    for (const m of [...line.matchAll(HOME_PATH), ...line.matchAll(TILDE_PATH)]) {
       if (SAFE_HOME_USERS.has(m[1] ?? "")) continue;
       findings.add({
         ...place,
         rule: "publish-path",
         problem: `local path ${m[0]} names a user.`,
         fix: "write the path relative to the repository, or as ~ or <user>.",
+      });
+    }
+    for (const m of line.matchAll(ROOT_HOME)) {
+      findings.add({
+        ...place,
+        rule: "publish-path",
+        problem: `local path ${m[0]}/ is the home directory of the root user.`,
+        fix: "write the path relative to the repository, or as ~.",
       });
     }
   }

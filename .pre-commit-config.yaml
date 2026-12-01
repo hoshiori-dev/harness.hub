@@ -34,6 +34,6 @@ repos:
         files: ^(scripts/.*\.ts|tsconfig\.json)$
       - id: betterleaks
         name: betterleaks (secrets in staged files)
-        entry: betterleaks dir --no-banner --redact
+        entry: betterleaks dir --no-banner --redact --ignore-gitleaks-allow
         language: system
         pass_filenames: true

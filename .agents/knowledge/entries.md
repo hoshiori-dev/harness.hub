@@ -104,7 +104,9 @@ An agent reports what it found against these questions; it does not approve.
 ## Process
 
 - An entry is added or changed by an ordinary pull request, no issue required:
-  `just hub-check` passes, one review round
+  `just hub-check` passes (on a contributed pull request, run the check
+  of `main` on a separate tree, as `.agents/knowledge/github-workflow.md`
+  says under "Outside contributions"), one review round
   (`.agents/knowledge/review.md`), then the maintainer judges the substance.
 - Changing the entry rules themselves needs an issue first
   (`.agents/knowledge/github-workflow.md`),

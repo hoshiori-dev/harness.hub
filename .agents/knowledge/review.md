@@ -16,6 +16,9 @@ report success, and nothing is red or pending (`gh pr checks <n>`).
 A status that has not appeared has not passed.
 A red check is a defect to fix (`.agents/knowledge/checks.md`),
 not a subject of review.
+Green is computed by the pull request's own files:
+when the change touches a workflow, the `justfile`, a script,
+or a scan configuration, say so in the record.
 
 ## Which reviewers
 

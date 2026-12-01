@@ -27,7 +27,7 @@ export class Findings {
   report(label: string): number {
     for (const f of this.items) {
       const where = f.line === undefined ? f.file : `${f.file}:${f.line}`;
-      console.log(`${where}: ${f.rule}: ${f.problem} Fix: ${f.fix}`);
+      console.log(outputLine(`${where}: ${f.rule}: ${f.problem} Fix: ${f.fix}`));
     }
     if (this.items.length === 0) {
       console.log(`${label}: ok`);
@@ -38,20 +38,74 @@ export class Findings {
   }
 }
 
-/** The check itself cannot go on: print why and exit 2. */
-export function fail(message: string): never {
-  console.error(`error: ${message}`);
+const NAMED_ESCAPES: Record<string, string> = { "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+// The C0 and C1 control characters and DEL (the category Cc), and the two
+// Unicode line separators.
+const CONTROL_CHARACTERS = /[\p{Cc}\u2028\u2029]/gu;
+
+/**
+ * `text` with every control character and line separator written as a
+ * visible escape (`\n`, `\x1b`, `\u2028`). Text taken from a contributed
+ * file, a file name, or the environment is printed only through this: a
+ * newline in it would otherwise start an output line of its own, which a
+ * reader takes for a finding, a summary, or a command of the CI runner.
+ */
+export function printable(text: string): string {
+  return text.replace(CONTROL_CHARACTERS, (character) => {
+    const named = NAMED_ESCAPES[character];
+    if (named !== undefined) return named;
+    const code = character.charCodeAt(0);
+    return code > 0xff
+      ? `\\u${code.toString(16).padStart(4, "0")}`
+      : `\\x${code.toString(16).padStart(2, "0")}`;
+  });
+}
+
+/**
+ * One line of output made of `text`. A line that starts with `::` or `##[`
+ * is a workflow command to the GitHub Actions runner, which ignores leading
+ * spaces; a finding starts with a file name, so such a name gets `./` in front.
+ */
+export function outputLine(text: string): string {
+  const line = printable(text);
+  return /^\s*(?:::|##\[)/.test(line) ? `./${line}` : line;
+}
+
+/**
+ * The check itself cannot go on: print why and exit 2. The message is put on
+ * one line; `usage`, a constant of the script, follows on its own line.
+ */
+export function fail(message: string, usage?: string): never {
+  console.error(`error: ${printable(message)}`);
+  if (usage !== undefined) console.error(usage);
+  process.exit(2);
+}
+
+/**
+ * An error nobody planned for is a failure of the check, never a finding and
+ * never a pass: print its message on one line, then the stack frames, and
+ * exit 2. The frames come from the engine; the message may quote a file.
+ */
+export function failUnexpected(error: unknown): never {
+  if (!(error instanceof Error)) fail(String(error));
+  console.error(`error: ${printable(`${error.name}: ${error.message}`)}`);
+  for (const frame of (error.stack ?? "").split("\n")) {
+    if (/^\s+at /.test(frame)) console.error(printable(frame));
+  }
   process.exit(2);
 }
 
 /** Whether `path` exists; a symbolic link counts even when its target is gone. */
 export function exists(path: string): boolean {
+  // No file name holds a null byte, and Node refuses to ask the system.
+  if (path.includes("\0")) return false;
   try {
     lstatSync(path);
     return true;
   } catch (error) {
+    // ENAMETOOLONG: a name longer than the file system allows cannot exist.
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    if (code === "ENOENT" || code === "ENOTDIR" || code === "ENAMETOOLONG") return false;
     throw error;
   }
 }

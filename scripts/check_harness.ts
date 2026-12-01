@@ -6,7 +6,7 @@
 // Usage: node scripts/check_harness.ts [<repo root>]
 import { readdirSync, readlinkSync, statSync } from "node:fs";
 import { dirname, join, normalize, resolve } from "node:path";
-import { exists, Findings, fail, readText } from "./lib/findings.ts";
+import { exists, Findings, fail, failUnexpected, readText } from "./lib/findings.ts";
 
 const ENTRYPOINT = "AGENTS.md";
 const ENTRYPOINT_LIMIT = 120;
@@ -14,6 +14,16 @@ const JUSTFILE = "justfile";
 const KNOWLEDGE = ".agents/knowledge";
 const SKILLS = ".agents/skills";
 const SKILL_LINKS = ".claude/skills";
+const SKILL_FILE = "SKILL.md";
+/**
+ * Project skills copied word for word from another repository. Their prose
+ * names paths and commands of the place they come from, so the dead-path,
+ * dead-link, and dead-recipe rules do not read them.
+ */
+const VENDORED_SKILLS = ["human-writing"];
+// A skill's name ends up in paths and in the command a finding proposes, so
+// it may hold nothing a shell would read as more than a name.
+const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const README = "README.md";
 const README_MIRROR = "README.zh.md";
 
@@ -91,16 +101,14 @@ try {
   if (!isDirectory(root)) fail(`${root} is not a directory`);
   main();
 } catch (error) {
-  // An error nobody planned for is the check failing, not a finding: show it
-  // whole and leave with the code that says so.
-  console.error(error);
-  process.exit(2);
+  // An error nobody planned for is the check failing, not a finding.
+  failUnexpected(error);
 }
 process.exit(findings.report("harness-check"));
 
 function main(): void {
   const knowledge = knowledgeFiles();
-  const docs = (has(ENTRYPOINT) ? [ENTRYPOINT] : []).concat(knowledge);
+  const docs = (has(ENTRYPOINT) ? [ENTRYPOINT] : []).concat(knowledge, skillFiles());
   checkRequiredPaths();
   checkEntrypoint();
   checkDocs(docs);
@@ -134,10 +142,29 @@ function entries(path: string): string[] {
     .sort();
 }
 
+/** Every Markdown file under the knowledge directory, at any depth. */
 function knowledgeFiles(): string[] {
-  return entries(KNOWLEDGE)
-    .filter((name) => name.endsWith(".md"))
-    .map((name) => `${KNOWLEDGE}/${name}`);
+  const walk = (directory: string): string[] =>
+    entries(directory).flatMap((name) => {
+      const path = `${directory}/${name}`;
+      // A symbolic link to a directory is not followed: it could lead back here.
+      if (hasDirectory(path)) return linkTarget(path) === null ? walk(path) : [];
+      return name.endsWith(".md") ? [path] : [];
+    });
+  return walk(KNOWLEDGE);
+}
+
+/** The directories under the skills directory: one project skill each. */
+function projectSkills(): string[] {
+  return entries(SKILLS).filter((name) => hasDirectory(`${SKILLS}/${name}`));
+}
+
+/** The main file of every project skill whose prose is this repository's own. */
+function skillFiles(): string[] {
+  return projectSkills()
+    .filter((name) => !VENDORED_SKILLS.includes(name))
+    .map((name) => `${SKILLS}/${name}/${SKILL_FILE}`)
+    .filter((path) => has(path) && !hasDirectory(path));
 }
 
 /**
@@ -206,7 +233,7 @@ function checkEntrypoint(): void {
   }
 }
 
-/** Links, named paths, and recipes in the entrypoint and the knowledge files. */
+/** Links, named paths, and recipes in the entrypoint, the knowledge files, and the project skills. */
 function checkDocs(docs: string[]): void {
   // Without a justfile every mention would be reported; the missing file is
   // already one finding.
@@ -327,9 +354,24 @@ function linkTarget(path: string): string | null {
 }
 
 function checkProjectSkills(): void {
-  const skills = entries(SKILLS).filter((name) => hasDirectory(`${SKILLS}/${name}`));
+  const skills = projectSkills();
+  const badName = (path: string): void => {
+    findings.add({
+      file: path,
+      rule: "skill-name",
+      problem:
+        "the name is not made of lowercase letters, digits, and single hyphens between them only.",
+      fix: "rename it to such a name, by hand.",
+    });
+  };
   for (const name of skills) {
-    if (!has(`${SKILLS}/${name}/SKILL.md`)) {
+    if (!SKILL_NAME_RE.test(name)) {
+      // Nothing more is said about it: the link rule below would build a
+      // command from the name.
+      badName(`${SKILLS}/${name}`);
+      continue;
+    }
+    if (!has(`${SKILLS}/${name}/${SKILL_FILE}`)) {
       findings.add({
         file: `${SKILLS}/${name}`,
         rule: "skill-file",
@@ -356,6 +398,10 @@ function checkProjectSkills(): void {
   }
   // The links of existing skills were judged above; what is left is stale.
   for (const name of entries(SKILL_LINKS)) {
+    if (!SKILL_NAME_RE.test(name)) {
+      badName(`${SKILL_LINKS}/${name}`);
+      continue;
+    }
     if (skills.includes(name)) continue;
     findings.add({
       file: `${SKILL_LINKS}/${name}`,

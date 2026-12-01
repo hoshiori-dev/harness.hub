@@ -123,3 +123,29 @@ test("sync_labels rejects a malformed declaration before any gh call", () => {
   const { root, env } = setup(WANTED, []);
   assert.equal(runScript("sync_labels.ts", ["--force"], root, env).code, 2);
 });
+
+// The script reads the declaration only when it runs, and its one caller in
+// CI runs after a merge. This runs its validation on the committed file, so
+// a bad colour, an overlong description, or a repeated name fails the tests
+// of the pull request that writes it.
+test("the repository's own .github/labels.json is a declaration sync_labels accepts", () => {
+  const declared: unknown = JSON.parse(
+    readFileSync(new URL("../.github/labels.json", import.meta.url), "utf8"),
+  );
+  // The stand-in answers with the same labels: nothing differs, nothing is written.
+  const { root, env, calls } = setup(declared, declared);
+  const result = runScript("sync_labels.ts", [], root, env);
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.output, "sync_labels: ok\n");
+  assert.deepEqual(calls(), []);
+});
+
+test("sync_labels prints a label name from the repository on one line", () => {
+  const { root, env } = setup(WANTED, [...WANTED, { name: "x\n::error::y", color: "ffffff" }]);
+  const result = runScript("sync_labels.ts", [], root, env);
+  assert.equal(result.code, 0, result.output);
+  assert.equal(
+    result.output,
+    "sync_labels: only in the repository, left untouched: x\\n::error::y\nsync_labels: ok\n",
+  );
+});

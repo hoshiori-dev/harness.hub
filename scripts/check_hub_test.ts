@@ -419,3 +419,105 @@ test("a failing git is a failure of the check, not a pass: exit 2", () => {
   assert.equal(result.code, 2);
   assert.match(result.output, /^error: git ls-files exited/);
 });
+
+// ---------------------------------------------------------------------------
+// What an entry holds cannot forge output or stop the run
+
+test("text from an entry is printed on one line with control characters escaped", () => {
+  const line = oneFinding({
+    [`${ENTRY}/SKILL.md`]: skill({
+      metadata: '  tags: a\n  "x\\nhub-check: ok\\n::error file=a::b\\u2028c\\e[0m": "v"',
+    }),
+  });
+  assert.match(line, /^skills\/solo-library\/SKILL\.md:8: hub\/metadata-key: /);
+  assert.ok(
+    line.includes("`metadata.x\\nhub-check: ok\\n::error file=a::b\\u2028c\\x1b[0m`"),
+    line,
+  );
+});
+
+test("a file name that starts with a workflow command does not start the line", () => {
+  const line = oneFinding({ "skills/.gitkeep": "", "::error title=x::y/SKILL.md": "# X\n" });
+  assert.match(line, /^\.\/::error title=x::y\/SKILL\.md:1: hub\/internal-skill: /);
+});
+
+test("an entry the validator cannot take is one finding, and the other entries are still checked", () => {
+  const other = {
+    "skills/zz-other/SKILL.md": skill({ name: "zz-other", metadata: '  tags: a\n  owner: "me"' }),
+  };
+  const otherLine = /^skills\/zz-other\/SKILL\.md:8: hub\/metadata-key: /;
+  const aliases = (alias: string): string => `[${Array(10).fill(alias).join(", ")}]`;
+  const cases: [string, string, RegExp][] = [
+    [
+      "a link with a name longer than a file system allows",
+      skill({ body: `[x](${"a".repeat(300)}.md)` }),
+      /^skills\/solo-library\/SKILL\.md:12: format\/link-missing: /,
+    ],
+    [
+      "a link with a null byte",
+      skill({ body: "[x](a%00b.md)" }),
+      /^skills\/solo-library\/SKILL\.md:12: format\/link-missing: .*`a\\x00b\.md`/,
+    ],
+    [
+      "aliases nested beyond what the parser expands",
+      skill({
+        top: `license: Apache-2.0\na: &a ${aliases("x")}\nb: &b ${aliases("*a")}\nc: &c ${aliases("*b")}\nd: ${aliases("*c")}`,
+      }),
+      /^skills\/solo-library\/SKILL\.md:2: format\/frontmatter-invalid: .*Excessive alias count/,
+    ],
+    [
+      "quotations nested deeper than the stack",
+      skill({ body: `${">".repeat(20000)} x` }),
+      /^skills\/solo-library: hub\/unreadable: The entry could not be validated: .*`RangeError: Maximum call stack size exceeded`\. Fix: simplify /,
+    ],
+  ];
+  for (const [what, main, expected] of cases) {
+    const result = check({ [`${ENTRY}/SKILL.md`]: main, ...other });
+    assert.equal(result.code, 1, `${what}:\n${result.output.slice(0, 2000)}`);
+    assert.equal(result.lines.length, 3, what);
+    assert.match(result.lines[0] ?? "", expected, what);
+    assert.match(result.lines[1] ?? "", otherLine, what);
+    assert.equal(result.lines[2], "hub-check: 2 finding(s)", what);
+  }
+});
+
+test("a second SKILL.md inside an entry fails, in any letter case and although a link reaches it", () => {
+  const result = check({
+    [`${ENTRY}/SKILL.md`]: skill({ body: "[a](sub/SKILL.md) [b](other/Skill.md)" }),
+    [`${ENTRY}/sub/SKILL.md`]: "---\nname: sub\ndescription: Another skill.\n---\n",
+    [`${ENTRY}/other/Skill.md`]: "# Other\n",
+  });
+  assert.equal(result.code, 1, result.output);
+  assert.match(
+    result.lines[0] ?? "",
+    /^skills\/solo-library\/other\/Skill\.md: hub\/nested-skill: /,
+  );
+  assert.match(result.lines[1] ?? "", /^skills\/solo-library\/sub\/SKILL\.md: hub\/nested-skill: /);
+  assert.match(result.lines[1] ?? "", /Fix: rename it/);
+  assert.equal(result.lines[2], "hub-check: 2 finding(s)");
+});
+
+test("provenance without `//` or with credentials is not a URL the hub takes", () => {
+  for (const item of [
+    "https:example.com",
+    "https://user:pass@example.com/",
+    "http://user@example.com/a",
+  ]) {
+    const line = oneFinding({
+      [`${ENTRY}/SKILL.md`]: skill({ metadata: `  tags: a\n  based-on: "${item}"` }),
+    });
+    assert.match(line, /^skills\/solo-library\/SKILL\.md:8: hub\/based-on: /, item);
+    assert.ok(line.includes(`\`${item}\``), line);
+  }
+});
+
+test("a skill.md in another letter case outside skills/ needs the internal marker too", () => {
+  const line = oneFinding({ "skills/.gitkeep": "", "tools/review/skill.md": "# Review\n" });
+  assert.match(line, /^tools\/review\/skill\.md:1: hub\/internal-skill: /);
+  passes({
+    "skills/.gitkeep": "",
+    "tools/review/Skill.MD": projectSkill(
+      "name: review\ndescription: R.\nmetadata:\n  internal: true",
+    ),
+  });
+});

@@ -72,7 +72,13 @@ function checkBody(): void {
   // GitHub gives a pull request without a body an empty string, so an unset
   // variable means the workflow is wrong, not the pull request.
   if (raw === undefined) fail("PR_BODY is not set");
-  const headings = [...readText(TEMPLATE).matchAll(/^## (.+?)\s*$/gm)].map((m) => m[1] ?? "");
+  const headings = readText(TEMPLATE)
+    .replaceAll("\r\n", "\n")
+    .split("\n")
+    .flatMap((line) => {
+      const text = headingText(line);
+      return text === undefined || text === "" ? [] : [text];
+    });
   if (headings.length === 0) fail(`${TEMPLATE} has no "## " heading to check the body against`);
 
   // The web form sends CRLF line ends. The template's hints are HTML
@@ -88,14 +94,17 @@ function checkBody(): void {
     });
     return;
   }
-  // The text under each first- or second-level heading, up to the next one.
+  // The text under each heading of the template, up to the next one. Any
+  // other line that looks like a heading is text of its section: evidence
+  // pasted under "How it was checked" often holds a shell comment (`# just
+  // check`) or a heading of the author's own.
   const sections = new Map<string, string>();
   let current: string | undefined;
   for (const line of body.split("\n")) {
-    const heading = /^##? (.+?)\s*$/.exec(line);
-    if (heading) {
-      current = line.startsWith("## ") ? (heading[1] ?? "") : undefined;
-      if (current !== undefined && !sections.has(current)) sections.set(current, "");
+    const heading = headingText(line);
+    if (heading !== undefined && headings.includes(heading)) {
+      current = heading;
+      if (!sections.has(current)) sections.set(current, "");
     } else if (current !== undefined) {
       sections.set(current, (sections.get(current) ?? "") + line);
     }
@@ -113,4 +122,20 @@ function checkBody(): void {
           : 'write the answer under the heading; "none" with a reason is an answer.',
     });
   }
+}
+
+/**
+ * The text of a second-level heading, or undefined when the line is not one.
+ * Extra spaces after the marks and a closing run of `#` are the same heading
+ * to Markdown. Written without a backtracking pattern: the body is text
+ * anyone can send, and a long run of spaces must cost one pass, not many.
+ */
+function headingText(line: string): string | undefined {
+  if (!line.startsWith("## ") && !line.startsWith("##\t")) return undefined;
+  const text = line.slice(3).trim();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end--;
+  // The closing run counts only after a space, or when nothing else is there.
+  const closed = end < text.length && (end === 0 || /[ \t]/.test(text[end - 1] ?? ""));
+  return closed ? text.slice(0, end).trimEnd() : text;
 }
