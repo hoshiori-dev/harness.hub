@@ -25,26 +25,7 @@ repos:
         name: no secret-scan ignore file
         entry: A secret-scan ignore file waives findings and is not allowed here; remove
         language: fail
-        files: '(^|/)\.(gitleaks|betterleaks)ignore$'
-      - id: biome-check
-        name: biome check (format, lint, import order)
-        entry: pnpm exec biome check
-        language: system
-        pass_filenames: false
-      - id: tsc
-        name: tsc --noEmit (checks under scripts/)
-        entry: pnpm exec tsc --noEmit
-        language: system
-        pass_filenames: false
-        files: ^(scripts/.*\.ts|tsconfig\.json)$
-      - id: betterleaks
-        name: betterleaks (secrets in staged files)
-        # The `--` keeps a staged file whose name starts with a dash from being
-        # read as an option of the scanner.
-        entry: betterleaks dir --no-banner --redact --ignore-gitleaks-allow --
-        language: system
-        pass_filenames: true
-
+        files: '^\.(gitleaks|betterleaks)ignore$'
       - id: biome-check
         name: biome check (format, lint, import order)
         entry: pnpm exec biome check

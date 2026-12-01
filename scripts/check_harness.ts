@@ -14,7 +14,9 @@
 //   parenthesis, is not read as a link;
 // - a link or a code span that runs over a line break is not seen;
 // - a percent-encoded target (`a%20b.md`) is looked up as written;
-// - a code span opened with more than one backtick is read as several;
+// - a code span opened with more than one backtick is read as several, and
+//   one opened with three at the start of a line is read as a fence, which
+//   hides the rest of the document from the check;
 // - a code block made by indentation alone, without a fence, is read as
 //   prose, and so is a fence inside a block quote or on the line of a list
 //   marker itself; indentation is counted in spaces, so a fence indented
@@ -480,7 +482,7 @@ function checkProjectSkills(): void {
       file: link,
       rule: "skill-link",
       problem,
-      fix: `rm -rf ${link} && ln -s ${expected} ${link}`,
+      fix: `make ${link} a symbolic link whose target is ${expected}.`,
     });
   }
   // The links of existing skills were judged above; what is left is stale.

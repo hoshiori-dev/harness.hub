@@ -412,6 +412,20 @@ test("section-order: recommended sections out of the specification's order", () 
   assert.match(finding.problem, /Authority/);
 });
 
+test("a closing sequence is no part of a section's name, a trailing word with # is", () => {
+  const closed = "\n# T\n\n## Gates ##\n\n## Gates   #   \n\n## Gates#\n\n## Gates #x\n";
+  assert.deepEqual(places(validate({ "SKILL.md": skill({ body: closed }) })), [
+    "SKILL.md:12 section-duplicate",
+  ]);
+});
+
+test("a heading line of a megabyte of spaces is read at once", () => {
+  const body = `\n# T\n\n## Gates${" ".repeat(1_000_000)}x #\n`;
+  const started = Date.now();
+  validate({ "SKILL.md": skill({ body }) });
+  assert.ok(Date.now() - started < 5000, "the heading took over five seconds");
+});
+
 test("several problems are reported in one run, ordered by line", () => {
   const frontmatter = `name: ${NAME}\nowner: me\nmetadata:\n  type: harness-design`;
   const body = "\n# T\n\n## Gates\n\n## Gates\n";

@@ -454,8 +454,15 @@ function atxHeadingText(line: string, depth: number): string | undefined {
   const match = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
   if (!match || match[1]?.length !== depth) return undefined;
   const content = match[2] ?? "";
-  // A closing sequence is a run of `#` at the end that follows whitespace or is the whole content.
-  return content.replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim();
+  // A closing sequence is a run of `#` at the end that follows whitespace or
+  // is the whole content. Read from the end by hand: a pattern for it tries
+  // every run of spaces in the line, which stalls on a very long one.
+  const text = content.trim();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end--;
+  const closed =
+    end < text.length && (end === 0 || text[end - 1] === " " || text[end - 1] === "\t");
+  return closed ? text.slice(0, end).trim() : text;
 }
 
 function checkHeadings(tree: MarkdownNode, lines: string[], report: Report): void {

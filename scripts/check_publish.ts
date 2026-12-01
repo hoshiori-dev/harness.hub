@@ -25,8 +25,11 @@ const DOMAIN_LETTER = String.raw`(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}
 // diff line (`+@pytest.fixture`) is not read as an address. Both parts may
 // be written in any alphabet (`rené@…`, `name@bücher.example`); the local
 // part also takes combining marks, so a decomposed `é` does not cut it short.
+// Its length is bounded (64 characters is the most a mailbox name may have),
+// so that one line of a megabyte without an `@` is read once, not once from
+// every character of it.
 const EMAIL = new RegExp(
-  String.raw`[\p{L}\p{N}][\p{L}\p{M}\p{N}._%+-]*@(?:(?:${DOMAIN_LETTER}|[\p{N}-])+\.)+${DOMAIN_LETTER}{2,}`,
+  String.raw`[\p{L}\p{N}][\p{L}\p{M}\p{N}._%+-]{0,63}@(?:(?:${DOMAIN_LETTER}|[\p{N}-])+\.)+${DOMAIN_LETTER}{2,}`,
   "gu",
 );
 // `name@7.0.0-dev.next` is a package at a version, not an address: no mail
@@ -63,17 +66,37 @@ const HOME_PATH = new RegExp(
 );
 // A tilde, a name, and a slash are that user's home directory; a bare `~/`
 // names nobody. The name starts with a letter so that `~10/s` is not one,
+// has a second character so that `~n/2` (about half of n) is not one either,
 // and nothing that belongs to a longer word or path may stand in front.
-const TILDE_PATH = /(?<![\p{L}\p{N}_./~\\-])~(?<user>[\p{L}_][\p{L}\p{N}._-]*)(?=\/)/gu;
+const TILDE_PATH = /(?<![\p{L}\p{N}_./~\\-])~(?<user>[\p{L}_][\p{L}\p{N}._-]+)(?=\/)/gu;
 // The home directory of root with something named inside it, as the start of
 // a path: not a directory named `root` further down one (`src/root/`), and
 // not the words "the /root/ of the tree".
 const ROOT_HOME = new RegExp(String.raw`${PATH_START}\/root(?=\/[\p{L}\p{N}._-])`, "gu");
 // Accounts that name no person: the default users of CI runners, dev
 // containers, and cloud images, and the shared folders beside the users'
-// own on macOS and Windows.
-const SAFE_HOME_USERS = new Set(["runner", "vscode", "node", "ubuntu", "codespace", "root"]);
-const SAFE_USERS_FOLDERS = new Set(["runner", "Shared", "Public"]);
+// own on macOS and Windows. The words a text uses in place of a name
+// (`/home/user`, `/Users/you`) name nobody either.
+const PLACEHOLDER_USERS = ["user", "username", "name", "you", "me", "agent", "app", "dev"];
+const SAFE_HOME_USERS = new Set([
+  "runner",
+  "vscode",
+  "node",
+  "ubuntu",
+  "codespace",
+  "root",
+  ...PLACEHOLDER_USERS,
+]);
+const SAFE_USERS_FOLDERS = new Set(["runner", "Shared", "Public", ...PLACEHOLDER_USERS]);
+// A line of a file that is not text, as `git log --text` prints it: bytes
+// that are no UTF-8 arrive as U+FFFD, and compressed data holds control
+// characters. The patterns for addresses and paths match such bytes by
+// chance (a tilde, two letters, a slash in an image), and nobody can fix that finding, so the
+// personal-data scan leaves these lines out. The secret scan reads them.
+// Up to two such characters are let through: the byte order mark of a
+// UTF-16 file arrives as two U+FFFD in front of text that must be read.
+const NOT_TEXT = /(?![\t\r])\p{Cc}|\ufffd/gu;
+const NOT_TEXT_ALLOWED = 2;
 
 interface Input {
   label: string;
@@ -87,6 +110,11 @@ interface Place {
   line?: number;
 }
 
+// A scanner configuration named in the environment for another project
+// could allow what this gate must report; the scan runs on the defaults.
+delete process.env.BETTERLEAKS_CONFIG;
+delete process.env.GITLEAKS_CONFIG;
+
 const inputs: Input[] = [];
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i++) {
@@ -97,8 +125,15 @@ for (let i = 0; i < args.length; i++) {
     if (range === undefined || range === "" || range.startsWith("-"))
       fail("--commits needs a git range, e.g. origin/main..HEAD");
     const log = run("git", [
+      // With `log.showRoot=false` in somebody's configuration git prints no
+      // diff for a commit without a parent, and it would pass unread.
+      "-c",
+      "log.showRoot=true",
       "log",
       "-p",
+      // No context: the unchanged lines around a change are already public
+      // on the base, and a finding in them is not this push's to fix.
+      "-U0",
       "--format=fuller",
       "--no-color",
       "--no-textconv",
@@ -128,11 +163,12 @@ for (let i = 0; i < args.length; i++) {
     // them it reads as text again, for both scans.
     //
     // Removed lines are left out: they are already public on the base, and
-    // a commit that deletes a leak must not be blocked for showing it.
+    // a commit that deletes a leak must not be blocked for showing it. A
+    // hunk header repeats a line of the base after its `@@`, so it goes too.
     const lines = log.stdout
       .replaceAll("\0", "")
       .split("\n")
-      .filter((line) => !line.startsWith("-"));
+      .filter((line) => !line.startsWith("-") && !line.startsWith("@@ "));
     inputs.push({ label: `commits ${range}`, lines, isLog: true });
   } else if (arg.startsWith("-")) {
     fail(`unknown argument ${arg}; pass files and --commits <range>`);
@@ -146,21 +182,20 @@ const findings = new Findings();
 // The scratch directory holds the copies betterleaks scans and stays empty of
 // any ignore file, so nothing in the repository can waive a finding.
 const scratch = mkdtempSync(join(tmpdir(), "check-publish-"));
-try {
-  for (const [n, input] of inputs.entries()) {
-    const places = locate(input);
-    for (const leak of scanSecrets(input, n)) {
-      findings.add({
-        ...(places[leak.StartLine - 1] ?? { file: input.label }),
-        rule: "publish-secret",
-        problem: `betterleaks reports a secret (rule ${leak.RuleID}).`,
-        fix: "remove the secret, and rotate it if it was ever pushed or posted; in a commit, rewrite the unpushed commit.",
-      });
-    }
-    scanPersonalData(input, places);
+// On exit, not in a `finally`: a failed scanner run ends the process from
+// inside the loop, and the copies hold the very text that must not stay.
+process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
+for (const [n, input] of inputs.entries()) {
+  const places = locate(input);
+  for (const leak of scanSecrets(input, n)) {
+    findings.add({
+      ...(places[leak.StartLine - 1] ?? { file: input.label }),
+      rule: "publish-secret",
+      problem: `betterleaks reports a secret (rule ${leak.RuleID}).`,
+      fix: "remove the secret, and rotate it if it was ever pushed or posted; in a commit, rewrite the unpushed commit.",
+    });
   }
-} finally {
-  rmSync(scratch, { recursive: true, force: true });
+  scanPersonalData(input, places);
 }
 process.exit(findings.report("check_publish"));
 
@@ -263,6 +298,7 @@ function isPersonalEmail(address: string, line: string, index: number): boolean 
 
 function scanPersonalData(input: Input, places: Place[]): void {
   for (const [index, line] of input.lines.entries()) {
+    if (input.isLog && (line.match(NOT_TEXT)?.length ?? 0) > NOT_TEXT_ALLOWED) continue;
     const place = places[index] ?? { file: input.label };
     for (const m of line.matchAll(EMAIL)) {
       if (!isPersonalEmail(m[0], line, m.index)) continue;

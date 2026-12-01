@@ -384,3 +384,80 @@ test("check_publish exits 2 on a range that is a path or names no commit", () =>
   assert.match(reversed.output, /the range HEAD\.\.HEAD~1 names no commit.*<base>\.\.HEAD/);
   assert.equal(scan("HEAD~1..HEAD").code, 1);
 });
+
+test("check_publish passes an added file that is not text", () => {
+  const { root, git, scan } = repository();
+  // Bytes no text holds, with what reads as a home path and an address
+  // between them, as compressed data has by chance.
+  const noise = Buffer.from([0xff, 0xd8, 0x01, 0x02, 0x9c, 0xfe]);
+  const line = Buffer.concat([
+    noise,
+    Buffer.from(` ${["~yF", "x"].join("/")} ${["k", "V.EFy"].join("@")} ${PERSON_HOME}/x `),
+    noise,
+  ]);
+  writeFileSync(join(root, "img.png"), Buffer.concat([line, Buffer.from("\n"), line]));
+  git("add", "img.png");
+  git("commit", "-qm", "chore: add an image");
+  const result = scan("HEAD~1..HEAD");
+  assert.equal(result.output, "check_publish: ok\n");
+  assert.equal(result.code, 0);
+});
+
+test("check_publish leaves the unchanged lines around a change alone", () => {
+  const { root, git, scan } = repository();
+  const rest = `contact ${PERSON_EMAIL}\nlog at ${PERSON_HOME}/x\n`;
+  writeFileSync(join(root, "README.md"), `# Title\n${rest}`);
+  git("add", "README.md");
+  git("commit", "-qm", "docs: add the readme");
+  writeFileSync(join(root, "README.md"), `# Another title\n${rest}`);
+  git("commit", "-qam", "docs: retitle");
+  const result = scan("HEAD~1..HEAD");
+  assert.equal(result.output, "check_publish: ok\n");
+  assert.equal(result.code, 0);
+});
+
+test("check_publish reads a commit without a parent whatever log.showRoot says", () => {
+  const { root, git, scan } = repository();
+  git("checkout", "-q", "--orphan", "fresh");
+  writeFileSync(join(root, "leak.txt"), `${PERSON_EMAIL}\n`);
+  git("add", "leak.txt");
+  git("commit", "-qm", "chore: start over");
+  git("config", "log.showRoot", "false");
+  const result = scan("HEAD");
+  assert.equal(result.code, 1, result.output);
+  assert.match(result.output, /leak\.txt\): publish-email/);
+});
+
+test("check_publish passes the words a text uses in place of a user name", () => {
+  const { root, env } = setup({
+    "body.md": [
+      "Mount /home/user/.config, /home/agent/.claude, /home/app, /home/dev/x, /Users/you/x.",
+      "It takes ~n/2 steps.",
+    ].join("\n"),
+  });
+  const result = runScript("check_publish.ts", ["body.md"], root, env);
+  assert.equal(result.output, "check_publish: ok\n");
+});
+
+test("check_publish ignores a scanner configuration named in the environment", () => {
+  const { root, env } = setup({ "body.md": "fine\n" });
+  // This stand-in fails when either variable reaches it.
+  writeFileSync(
+    join(root, "bin/betterleaks"),
+    `#!/bin/sh\nif [ -n "\${BETTERLEAKS_CONFIG:-}\${GITLEAKS_CONFIG:-}" ]; then exit 3; fi\nexit 0\n`,
+  );
+  const result = runScript("check_publish.ts", ["body.md"], root, {
+    ...env,
+    BETTERLEAKS_CONFIG: "/x/allow.toml",
+    GITLEAKS_CONFIG: "/x/allow.toml",
+  });
+  assert.equal(result.output, "check_publish: ok\n");
+});
+
+test("check_publish reads one very long line in linear time", () => {
+  const { root, env } = setup({ "body.md": `${"0123456789abcdef".repeat(40_000)}\n` });
+  const started = Date.now();
+  const result = runScript("check_publish.ts", ["body.md"], root, env);
+  assert.equal(result.output, "check_publish: ok\n");
+  assert.ok(Date.now() - started < 5000, "a line of 640 000 characters took over five seconds");
+});

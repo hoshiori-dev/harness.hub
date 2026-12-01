@@ -42,10 +42,11 @@ const NAMED_ESCAPES: Record<string, string> = { "\n": "\\n", "\r": "\\r", "\t": 
 // The C0 and C1 control characters and DEL (the category Cc), the two
 // Unicode line separators, and the format characters nobody sees: those that
 // turn the direction of the text around (U+202A to U+202E, U+2066 to U+2069,
-// U+200E, U+200F, U+061C) and those of no width (U+200B to U+200D, U+FEFF).
-// Left in, they show a reader one line while the terminal holds another.
-const CONTROL_CHARACTERS =
-  /\p{Cc}|[\u2028\u2029\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\u200b-\u200d\ufeff]/gu;
+// U+200E, U+200F, U+061C) and those of no width (U+200B to U+200D, U+FEFF,
+// U+2060, the soft hyphen, the tag characters from U+E0000), which is the
+// whole category Cf. Left in, they show a reader one line while the terminal
+// holds another.
+const CONTROL_CHARACTERS = /\p{Cc}|\p{Cf}|[\u2028\u2029]/gu;
 
 /**
  * `text` with every control character, line separator, and invisible
@@ -59,7 +60,8 @@ export function printable(text: string): string {
   return text.replace(CONTROL_CHARACTERS, (character) => {
     const named = NAMED_ESCAPES[character];
     if (named !== undefined) return named;
-    const code = character.charCodeAt(0);
+    const code = character.codePointAt(0) ?? 0;
+    if (code > 0xffff) return `\\u{${code.toString(16)}}`;
     return code > 0xff
       ? `\\u${code.toString(16).padStart(4, "0")}`
       : `\\x${code.toString(16).padStart(2, "0")}`;

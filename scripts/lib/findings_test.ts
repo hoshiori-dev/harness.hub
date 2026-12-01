@@ -79,3 +79,8 @@ test("exists: a name no file system can hold is absent, not an error", () => {
   assert.equal(exists(`/tmp/${"a".repeat(300)}`), false);
   assert.equal(exists("/tmp/a\0b"), false);
 });
+
+test("printable writes every other format character, astral ones too", () => {
+  assert.equal(printable("a\u00adb\u2060c"), "a\\xadb\\u2060c");
+  assert.equal(printable("tag\u{e0041}\u{e007f}"), "tag\\u{e0041}\\u{e007f}");
+});
