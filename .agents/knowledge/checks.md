@@ -14,7 +14,7 @@ The `justfile` is the source of truth; this file is the map.
 |---|---|
 | `just fmt` | rewrites formatting of the scripts and JSON files (Biome) |
 | `just lint` | formatting, lint, and types of `scripts/` (Biome, `tsc`) |
-| `just test` | unit tests of the checks; `just test <path>` runs one file or directory |
+| `just test` | unit tests of the checks; `just test <file>` runs one test file under `scripts/` (a file, never a directory) |
 | `just hub-check` | every entry under `skills/` against the format and the entry rules; no other `SKILL.md` visible to installers |
 | `just harness-check` | links, named paths, recipes, the entrypoint budget, project skill links, the README mirror |
 | `just secrets` | secret scan of the working tree |
@@ -42,9 +42,15 @@ A pull request computes its own statuses: CI runs the workflows, the `justfile`,
 the scripts, and the scan configuration of the pull request itself.
 So green proves nothing about a pull request that changes `.github/`,
 the `justfile`, `scripts/`, `package.json`, `.pre-commit-config.yaml`,
-`.betterleaks.toml`, or `.gitattributes`:
+`.betterleaks.toml`, `.gitattributes`, or `pnpm-lock.yaml`:
 say in the review record that it touches them,
 and the maintainer reads that part of the diff before merging.
+
+The secret scan has limits no flag removes.
+Its own rules skip some file names (lockfiles, images, PDFs),
+and the commit scan does not read commit messages.
+A secret-scan ignore file (`.gitleaksignore`, `.betterleaksignore`) is refused
+by the hook and by `just secrets`, because one line in it waives a finding.
 
 Workflows, under `.github/workflows/`:
 

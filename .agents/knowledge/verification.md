@@ -27,7 +27,7 @@ Run the narrowest check that covers what you changed, then widen.
 
 ## One test
 
-`just test <path>` runs one test file or one directory;
+`just test <file>` runs one test file under `scripts/`, never a directory;
 `just test` alone runs every `scripts/**/*_test.ts`.
 A check script and its test change together:
 a new rule gets a test that fails without it.

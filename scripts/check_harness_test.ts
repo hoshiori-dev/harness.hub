@@ -157,6 +157,93 @@ test("doc-link: a relative link to a missing file, resolved from the document", 
   ]);
 });
 
+test("doc-link: a link with a title is checked, and a query is cut like a fragment", () => {
+  const files = harness();
+  files[knowledge("review")] += [
+    'See [x](gone.md "the title"), [y](gone-too.md \'t\'), and [z](entries.md "fine").',
+    "See [q](entries.md?plain=1), [r](entries.md?plain=1#L3), and [s](gone.md?plain=1).",
+    "",
+  ].join("\n");
+  assertFindings(files, [
+    ".agents/knowledge/review.md:4: doc-link: link target gone.md does not exist.",
+    ".agents/knowledge/review.md:4: doc-link: link target gone-too.md does not exist.",
+    ".agents/knowledge/review.md:5: doc-link: link target gone.md?plain=1 does not exist.",
+  ]);
+});
+
+test("a fence indented under a list item is not prose, and prose after it is read again", () => {
+  const fenced = (indent: string, marker: string): string[] => [
+    marker,
+    "",
+    `${indent}\`\`\`sh`,
+    `${indent}cat scripts/gone.ts [x](gone.md) \`just nope\` \`scripts/gone.ts\``,
+    `${indent}\`\`\``,
+    "",
+  ];
+  const files = harness();
+  files[knowledge("review")] += [
+    ...fenced("  ", "- An item."),
+    ...fenced("    ", "10. A numbered item."),
+    ...fenced("      ", "    - A nested item, under the numbered one."),
+    ...fenced("    ", "    Back in the numbered item."),
+    "After the list `scripts/gone.ts`.",
+    "",
+    // Without a list around it this is an indented block, which is a known limit.
+    "    ```",
+    "",
+  ].join("\n");
+  assertFindings(files, [
+    ".agents/knowledge/review.md:28: doc-path: names `scripts/gone.ts`, which does not exist.",
+  ]);
+});
+
+test("doc-symlink: a harness document that is a symbolic link is reported and never read", () => {
+  // What a link could lead to: text that every other rule would quote from.
+  const outside = makeTree({
+    "notes.md": "# Outside\n\nPRIVATE-TEXT `scripts/gone.ts` [x](gone.md) `just nope`\n## More\n",
+  });
+  const target = `${outside}/notes.md`;
+  const docs = [
+    "AGENTS.md",
+    knowledge("review"),
+    ".agents/skills/helper/SKILL.md",
+    "README.md",
+    "README.zh.md",
+    "justfile",
+  ];
+  for (const doc of docs) {
+    const files = harness();
+    files[doc] = { symlink: target };
+    const result = check(files);
+    assert.equal(result.code, 1, `${doc}: ${result.output}`);
+    assert.equal(
+      result.output,
+      `${doc}: doc-symlink: is a symbolic link, so it was not read. Fix: replace the link with the file itself: a harness document is a regular file of this repository.\nharness-check: 1 finding(s)\n`,
+      doc,
+    );
+  }
+  // A link that points nowhere is the same finding, not a failure of the check.
+  const dangling = harness();
+  dangling[knowledge("review")] = { symlink: "nowhere.md" };
+  assertFindings(dangling, [".agents/knowledge/review.md: doc-symlink: is a symbolic link"]);
+});
+
+test("doc-symlink: a document behind a linked directory is not read either", () => {
+  const outside = makeTree({
+    "SKILL.md": "---\nname: helper\ndescription: x\n---\nPRIVATE-TEXT `scripts/gone.ts`\n",
+  });
+  const files = harness();
+  delete files[".agents/skills/helper/SKILL.md"];
+  files[".agents/skills/helper"] = { symlink: outside };
+  const result = check(files);
+  assert.equal(result.code, 1, result.output);
+  assert.equal(
+    result.output.split("\n")[0]?.split(" Fix: ")[0],
+    ".agents/skills/helper/SKILL.md: doc-symlink: is reached through the symbolic link .agents/skills/helper, so it was not read.",
+  );
+  assert.ok(!result.output.includes("PRIVATE-TEXT") && !result.output.includes("gone.ts"));
+});
+
 test("doc-path: a named path of this repository that does not exist", () => {
   const files = harness();
   files[knowledge("review")] +=

@@ -90,6 +90,58 @@ test("sync_labels --apply creates and edits, and never deletes", () => {
   ]);
 });
 
+test("sync_labels takes names that differ in letter case as one label, and renames it", () => {
+  const wanted = [
+    { name: "Bug", color: "d73a4a", description: "A bug" },
+    { name: "area:Site", color: "c5def5", description: "The site" },
+  ];
+  const { root, env, calls } = setup(wanted, [
+    { name: "bug", color: "d73a4a", description: "A bug" },
+    { name: "AREA:site", color: "ffffff", description: "The site" },
+  ]);
+  const result = runScript("sync_labels.ts", [], root, env);
+  assert.equal(result.code, 1, result.output);
+  assert.equal(
+    result.output.replaceAll(/ Fix: [^\n]*/g, ""),
+    [
+      '.github/labels.json: label-case: label "Bug" is named "bug" in the repository; the two differ in letter case only.',
+      '.github/labels.json: label-case: label "area:Site" is named "AREA:site" in the repository; the two differ in letter case only.',
+      '.github/labels.json: label-differs: label "area:Site" color is ffffff in the repository, c5def5 in the file.',
+      "sync_labels: 3 finding(s)",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(calls(), []);
+
+  const applied = runScript("sync_labels.ts", ["--apply"], root, env);
+  assert.equal(applied.code, 0, applied.output);
+  assert.equal(
+    applied.output,
+    "sync_labels: applied rename bug to Bug, rename AREA:site to area:Site\n",
+  );
+  // The label is addressed by the name it has, and nothing is created.
+  assert.deepEqual(calls(), [
+    "label|edit|bug|--name|Bug|--color|d73a4a|--description|A bug|",
+    "label|edit|AREA:site|--name|area:Site|--color|c5def5|--description|The site|",
+  ]);
+});
+
+test("sync_labels takes a description of 100 characters and refuses one of 101", () => {
+  const label = (length: number) => [
+    { name: "long", color: "0e8a16", description: "y".repeat(length) },
+  ];
+  const fits = setup(label(100), label(100));
+  const accepted = runScript("sync_labels.ts", [], fits.root, fits.env);
+  assert.equal(accepted.code, 0, accepted.output);
+  assert.equal(accepted.output, "sync_labels: ok\n");
+  // Refused before the listing: this stand-in has no remote.json to answer with.
+  const over = setup(label(101));
+  const refused = runScript("sync_labels.ts", ["--apply"], over.root, over.env);
+  assert.equal(refused.code, 2, refused.output);
+  assert.match(refused.output, /label "long" description is 101 characters; GitHub allows 100/);
+  assert.deepEqual(over.calls(), []);
+});
+
 test("sync_labels exits 2 when gh fails or prints something else", () => {
   const failing = setup(WANTED);
   const refused = runScript("sync_labels.ts", [], failing.root, failing.env);
@@ -111,6 +163,7 @@ test("sync_labels rejects a malformed declaration before any gh call", () => {
     [[{ name: "bare", color: "0e8a16" }], /label "bare" needs a string "description"/],
     [[{ name: "--repo", color: "0e8a16", description: "x" }], /must not be empty or start with -/],
     [[WANTED[0], WANTED[0]], /label "type:bug" is declared twice/],
+    [[WANTED[0], { ...WANTED[0], name: "Type:Bug" }], /label "Type:Bug" is declared twice/],
     [{ labels: [] }, /expected an array of labels/],
   ];
   for (const [wanted, problem] of cases) {

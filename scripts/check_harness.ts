@@ -4,7 +4,24 @@
 // so these rules run next to the code checks (`just harness-check`).
 //
 // Usage: node scripts/check_harness.ts [<repo root>]
-import { readdirSync, readlinkSync, statSync } from "node:fs";
+//
+// Known limits of how the documents are read. Each one is a reference the
+// check does not see, or sees wrongly, and none is a reason to trust a
+// pointer written that way:
+// - a reference-style link (`[text][ref]` with `[ref]: target`), an
+//   autolink, and an HTML `<a href>` are not checked;
+// - a link target in angle brackets, or one that holds a space or a
+//   parenthesis, is not read as a link;
+// - a link or a code span that runs over a line break is not seen;
+// - a percent-encoded target (`a%20b.md`) is looked up as written;
+// - a code span opened with more than one backtick is read as several;
+// - a code block made by indentation alone, without a fence, is read as
+//   prose, and so is a fence inside a block quote or on the line of a list
+//   marker itself; indentation is counted in spaces, so a fence indented
+//   with tabs under a list item is prose too;
+// - a named path is checked only when it starts with one of TOP_LEVEL_DIRS
+//   or is one of ROOT_FILES, and a recipe only inside a code span.
+import { lstatSync, readdirSync, readlinkSync, statSync } from "node:fs";
 import { dirname, join, normalize, resolve } from "node:path";
 import { exists, Findings, fail, failUnexpected, readText } from "./lib/findings.ts";
 
@@ -78,7 +95,11 @@ const READ_WHEN_WINDOW = 10;
 /** Kept in a directory only so that git tracks it; never a skill or a link. */
 const PLACEHOLDER_FILE = ".gitkeep";
 
-const LINK_RE = /\[[^\]]*\]\(([^)\s]+)\)/g;
+// The target of an inline link, with or without a title after it:
+// `[text](target)`, `[text](target "title")`, `[text](target 'title')`.
+const LINK_RE = /\[[^\]]*\]\(\s*([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+// A list item's marker and the spaces after it; what follows is its content.
+const LIST_ITEM_RE = /^( *)(?:[-*+]|\d{1,9}[.)])( +)\S/;
 const CODE_SPAN_RE = /`([^`\n]+)`/g;
 const RECIPE_MENTION_RE = /(?<![\w-])just +([A-Za-z_][A-Za-z0-9_-]*)/g;
 // A span with one of these is a pattern or an example, not one path.
@@ -96,6 +117,8 @@ if (args.length > 1 || args[0]?.startsWith("-")) {
 }
 const root = resolve(args[0] ?? process.cwd());
 const findings = new Findings();
+/** The documents that are symbolic links: reported once, and never opened. */
+const linkedDocs = new Set<string>();
 
 try {
   if (!isDirectory(root)) fail(`${root} is not a directory`);
@@ -107,8 +130,16 @@ try {
 process.exit(findings.report("harness-check"));
 
 function main(): void {
-  const knowledge = knowledgeFiles();
-  const docs = (has(ENTRYPOINT) ? [ENTRYPOINT] : []).concat(knowledge, skillFiles());
+  checkSymlinks([
+    ENTRYPOINT,
+    JUSTFILE,
+    README,
+    README_MIRROR,
+    ...knowledgeFiles(),
+    ...projectSkills().map((name) => `${SKILLS}/${name}/${SKILL_FILE}`),
+  ]);
+  const knowledge = knowledgeFiles().filter(isDocument);
+  const docs = (isDocument(ENTRYPOINT) ? [ENTRYPOINT] : []).concat(knowledge, skillFiles());
   checkRequiredPaths();
   checkEntrypoint();
   checkDocs(docs);
@@ -123,6 +154,44 @@ function has(path: string): boolean {
 
 function read(path: string): string {
   return readText(join(root, path));
+}
+
+/**
+ * A harness document is a file of this repository. One that is a symbolic
+ * link, or that sits behind one, holds whatever the link points to, a file
+ * outside the repository included, and the other rules would quote from it.
+ */
+function checkSymlinks(paths: string[]): void {
+  for (const path of paths) {
+    const link = firstLink(path);
+    if (link === null) continue;
+    linkedDocs.add(path);
+    findings.add({
+      file: path,
+      rule: "doc-symlink",
+      problem:
+        link === path
+          ? "is a symbolic link, so it was not read."
+          : `is reached through the symbolic link ${link}, so it was not read.`,
+      fix: "replace the link with the file itself: a harness document is a regular file of this repository.",
+    });
+  }
+}
+
+/** The first part of `path`, from the root down, that is a symbolic link; null when none is. */
+function firstLink(path: string): string | null {
+  const parts = path.split("/");
+  for (let depth = 1; depth <= parts.length; depth++) {
+    const part = parts.slice(0, depth).join("/");
+    if (!has(part)) return null;
+    if (lstatSync(join(root, part)).isSymbolicLink()) return part;
+  }
+  return null;
+}
+
+/** A file the rules may open: it exists, and it is no symbolic link. */
+function isDocument(path: string): boolean {
+  return has(path) && !linkedDocs.has(path) && !hasDirectory(path);
 }
 
 /** Follows symbolic links: a link to a directory is a directory. */
@@ -164,19 +233,36 @@ function skillFiles(): string[] {
   return projectSkills()
     .filter((name) => !VENDORED_SKILLS.includes(name))
     .map((name) => `${SKILLS}/${name}/${SKILL_FILE}`)
-    .filter((path) => has(path) && !hasDirectory(path));
+    .filter(isDocument);
 }
 
 /**
  * The lines outside fenced code blocks. A fence holds an example or a
  * transcript, which may name paths and commands of some other project.
+ * A fence may be indented by up to three spaces, counted from the content
+ * of the list item it sits in.
  */
 function proseLines(text: string): Line[] {
   const lines: Line[] = [];
   let fence: string | null = null;
+  // The content columns of the list items the current line is inside of.
+  const items: number[] = [];
   text.split("\n").forEach((line, index) => {
-    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
-    if (marker !== undefined) {
+    const indent = line.length - line.trimStart().length;
+    const blank = indent === line.length;
+    if (fence === null && !blank) {
+      while (indent < (items.at(-1) ?? 0)) items.pop();
+      const item = LIST_ITEM_RE.exec(line);
+      if (item !== null) {
+        // Five spaces or more after the marker start an indented block.
+        const spaces = item[2]?.length ?? 1;
+        items.push(item[0].length - 1 - (spaces > 4 ? spaces - 1 : 0));
+      }
+    }
+    const marker = line.match(/^ *(`{3,}|~{3,})/)?.[1];
+    // An open fence is closed at any indentation: a missed end would hide
+    // the rest of the document from every rule.
+    if (marker !== undefined && (fence !== null || indent <= (items.at(-1) ?? 0) + 3)) {
       if (fence === null) fence = marker;
       else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null;
       return;
@@ -209,7 +295,7 @@ function checkRequiredPaths(): void {
 }
 
 function checkEntrypoint(): void {
-  if (has(ENTRYPOINT)) {
+  if (isDocument(ENTRYPOINT)) {
     // A final newline ends the last line; it does not start another one.
     const lines = read(ENTRYPOINT).replace(/\n$/, "").split("\n").length;
     if (lines > ENTRYPOINT_LIMIT) {
@@ -237,7 +323,7 @@ function checkEntrypoint(): void {
 function checkDocs(docs: string[]): void {
   // Without a justfile every mention would be reported; the missing file is
   // already one finding.
-  const recipes = has(JUSTFILE) && !hasDirectory(JUSTFILE) ? recipeNames(read(JUSTFILE)) : null;
+  const recipes = isDocument(JUSTFILE) ? recipeNames(read(JUSTFILE)) : null;
   for (const doc of docs) {
     for (const line of proseLines(read(doc))) {
       checkLinks(doc, line);
@@ -255,7 +341,8 @@ function checkLinks(doc: string, line: Line): void {
   for (const match of line.text.replace(CODE_SPAN_RE, "").matchAll(LINK_RE)) {
     const target = match[1] ?? "";
     if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
-    const path = target.split("#")[0] ?? "";
+    // A fragment and a query address something inside the file.
+    const path = target.split(/[?#]/)[0] ?? "";
     if (path === "") continue;
     const resolved = path.startsWith("/") ? path : join(dirname(doc), path);
     if (has(normalize(resolved))) continue;
@@ -320,7 +407,7 @@ function recipeNames(text: string): Set<string> {
 
 function checkKnowledge(knowledge: string[]): void {
   // A missing entrypoint is one finding already, not one more per file.
-  const entrypoint = has(ENTRYPOINT) ? read(ENTRYPOINT) : null;
+  const entrypoint = isDocument(ENTRYPOINT) ? read(ENTRYPOINT) : null;
   for (const file of knowledge) {
     if (entrypoint !== null && !entrypoint.includes(file)) {
       findings.add({
@@ -434,6 +521,8 @@ function checkMirror(): void {
     });
     return;
   }
+  // A link in either place is its own finding; nothing is compared with it.
+  if (!isDocument(README) || !isDocument(README_MIRROR)) return;
   const source = headings(read(README));
   const mirror = headings(read(README_MIRROR));
   const fix = `bring the mirror in line with ${README}: every section there has one section here, at the same level and in the same order.`;

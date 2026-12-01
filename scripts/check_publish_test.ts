@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeTree, runScript } from "./lib/testing.ts";
@@ -49,6 +49,15 @@ test("check_publish passes text with no secret or personal data", () => {
       "typescript@7.0.0-dev.next, pkg@1.0.0-rc.ab, foo@2x.png, icon@3x.SVG.",
       "Remote ssh://git@github.com/octo/app.git, about ~10/s, in src/root/ and ~/root/.",
       "写信到 t@example.com的地址。",
+      // A directory named `home`, `Users`, or `root` inside a URL or a
+      // relative path is nobody's home directory.
+      "See https://docs.example.com/home/getting-started and https://example.com/Users/list.",
+      "Pages site/src/pages/home/index.astro, ./home/index.md, ../Users/table.md, app/root/x.",
+      "At https://example.com/root/page, and the /root/ of the tree.",
+      "Built ${SITE}/home/index.html, $(pwd)/home/x, **/home/*.astro, and @/home/index.astro.",
+      // Accounts and folders that name no person.
+      "/home/vscode/.cache /home/node/app /home/ubuntu/x /home/codespace/x /home/root/x",
+      "/Users/Shared/tools /Users/Public/x /Users/runner/work C:\\Users\\Public\\Documents",
     ].join("\n"),
   });
   const result = runScript("check_publish.ts", ["body.md"], root, env);
@@ -155,6 +164,36 @@ test("check_publish still reports the addresses next to what it lets through", (
   );
 });
 
+test("check_publish reports an address with letters outside ASCII whole", () => {
+  const at = (local: string, domain: string): string => [local, domain].join("@");
+  const addresses = [
+    at("rené", "corp-mail.io"),
+    at("张伟", "corp-mail.io"),
+    at("josé.garcía", "corp-mail.io"),
+    // The same name with its accents as combining marks.
+    at("josé.garcía".normalize("NFD"), "corp-mail.io"),
+  ];
+  const { root, env } = setup({ "body.md": `${addresses.join("\n")}\n` });
+  const result = runScript("check_publish.ts", ["body.md"], root, env);
+  assert.equal(result.code, 1, result.output);
+  for (const [index, address] of addresses.entries()) {
+    assert.ok(
+      result.output.includes(`body.md:${index + 1}: publish-email: e-mail address ${address}. `),
+      `${address}\n${result.output}`,
+    );
+  }
+  assert.match(result.output, /check_publish: 4 finding/);
+  // The domain still ends where text in a script without spaces begins.
+  assertEachLineReported(
+    [
+      `写信到 ${at("t", "corp-mail.io")}的地址。`,
+      // A safe folder name does not cover a person's address beside it.
+      `${at("t", "example.com")}的地址和 ${at("someone", "corp-mail.io")}`,
+    ],
+    "publish-email",
+  );
+});
+
 test("check_publish reports home directories in every spelling", () => {
   const path = (...parts: string[]): string => parts.join("/");
   const lines = [
@@ -164,8 +203,70 @@ test("check_publish reports home directories in every spelling", () => {
     `cd ${path("~jane", "work")}`,
     path("", "home", "田中", "work"),
     path("", "Users", "josé", "work"),
+    // Under the roots other systems put in front, and the Windows forms.
+    path("", "var", "home", "jane", "work"),
+    path("", "mnt", "c", "Users", "jane"),
+    path("C:", "Users", "jane", "work"),
+    `see ${path("file://", "C:", "Users", "jane", "a.txt")}`,
+    path("file://", "home", "jane", "a.txt"),
+    // After each delimiter that can stand in front of an absolute path.
+    `cwd=${path("", "home", "jane")}`,
+    `"${path("", "home", "jane")}"`,
+    `(${path("", "Users", "jane")})`,
+    `[${path("", "home", "jane")}]`,
+    `<${path("", "home", "jane")}>`,
+    `\`${path("", "home", "jane", "x")}\``,
+    `host:${path("", "home", "jane", "x")}`,
+    `cc -I${path("", "home", "jane", "include")}`,
+    // A generic account does not cover the person beside it.
+    `${path("", "home", "vscode")} ${path("", "home", "jane")}`,
+    path("", "Users", "vscode", "x"),
+    path("", "home", "Shared", "x"),
   ];
   assertEachLineReported(lines, "publish-path");
+});
+
+test("check_publish passes a commit that adds, and one that renames, a directory named home", () => {
+  const { root, git, scan } = repository();
+  mkdirSync(join(root, "src/pages/home"), { recursive: true });
+  writeFileSync(join(root, "src/pages/home/index.astro"), "<h1>Home</h1>\n");
+  git("add", "src");
+  git("commit", "-qm", "feat: add src/pages/home/index.astro");
+  const added = scan("HEAD~1..HEAD");
+  assert.equal(added.code, 0, added.output);
+  git("mv", "src/pages/home", "src/pages/start");
+  git("commit", "-qm", "refactor: rename the home page");
+  const renamed = scan("HEAD~1..HEAD");
+  assert.equal(renamed.code, 0, renamed.output);
+  // A home directory in an added line of such a file is still reported.
+  writeFileSync(join(root, "src/pages/start/index.astro"), `${PERSON_HOME}/site\n`);
+  git("commit", "-qam", "chore: note a path");
+  const path = scan("HEAD~1..HEAD");
+  assert.equal(path.code, 1, path.output);
+  assert.match(
+    path.output,
+    /src\/pages\/start\/index\.astro\): publish-path: local path \/home\/jane /,
+  );
+  assert.match(path.output, /check_publish: 1 finding/);
+});
+
+test("check_publish reads the author a commit carries, not the one a .mailmap prints", () => {
+  const { root, scan } = repository();
+  const env = { GIT_AUTHOR_EMAIL: AUTHOR_EMAIL, GIT_COMMITTER_EMAIL: AUTHOR_EMAIL };
+  const commit = spawnSync(
+    "git",
+    ["-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"],
+    { cwd: root, encoding: "utf8", env: { ...process.env, ...env } },
+  );
+  assert.equal(commit.status, 0, commit.stderr);
+  // Untracked: the file never reaches the remote, the address does.
+  writeFileSync(join(root, ".mailmap"), `t <t@example.com> <${AUTHOR_EMAIL}>\n`);
+  const result = scan("HEAD~1..HEAD");
+  assert.equal(result.code, 1, result.output);
+  assert.match(
+    result.output,
+    /\(commit [0-9a-f]{7}\): publish-email: e-mail address me@private\.dev/,
+  );
 });
 
 test("check_publish refuses a file that is not UTF-8 text instead of passing it", () => {

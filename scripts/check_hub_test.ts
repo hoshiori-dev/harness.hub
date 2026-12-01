@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { type FileSpec, gitInit, makeTree, runScript } from "./lib/testing.ts";
 
@@ -145,7 +147,7 @@ test("tags written as a list fail with the validator's finding alone", () => {
 // Hub metadata
 
 test("an entry without a licence fails", () => {
-  for (const top of ["compatibility: any", 'license: " "']) {
+  for (const top of ["compatibility: any", 'license: " "', 'license: ""', "license: ''"]) {
     const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill({ top }) });
     assert.match(line, /^skills\/solo-library\/SKILL\.md:\d+: hub\/license: .* Fix: /);
   }
@@ -309,7 +311,11 @@ test("a project skill without the internal marker fails and says why", () => {
       frontmatter,
     );
     assert.match(line, /third-party skill installers scan/);
-    assert.match(line, /Fix: add `internal: true` under `metadata`/);
+    // The value is quoted: a metadata value is a string.
+    assert.match(
+      line,
+      /Fix: add `internal: "true"` under `metadata` .*` {2}internal: "true"` on the next/,
+    );
   }
 });
 
@@ -340,6 +346,60 @@ test("the internal marker as true, 'true', or '1' passes", () => {
       // Git lists a link to a directory as one path, so it is not read twice.
       ".claude/skills/review": { symlink: "../../.agents/skills/review" },
     });
+  }
+});
+
+test("a symlinked SKILL.md outside skills/ fails, whatever it points to", () => {
+  const marked = projectSkill(
+    'name: review\ndescription: Reviews a change.\nmetadata:\n  internal: "true"',
+  );
+  const targets: FileSpec[] = [marked, ""].map((content) => ({
+    symlink: `${makeTree({ "outside.md": content })}/outside.md`,
+  }));
+  // Inside the repository, to a file that carries the marker, and to nothing.
+  targets.push({ symlink: "REVIEW.md" }, { symlink: "gone.md" });
+  for (const target of targets) {
+    const line = oneFinding({
+      "skills/.gitkeep": "",
+      ".agents/skills/review/REVIEW.md": marked,
+      ".agents/skills/review/SKILL.md": target,
+    });
+    assert.match(
+      line,
+      /^\.agents\/skills\/review\/SKILL\.md: hub\/internal-skill: .* is a symbolic link, so its `metadata\.internal` cannot be checked here; .* Fix: replace the link with a regular file and add `internal: "true"`/,
+    );
+  }
+});
+
+test("a file that cannot be opened is a finding in its own words, with paths from the root", (t) => {
+  // The superuser opens a file whatever its mode says.
+  if (process.getuid?.() === 0) return t.skip("runs as root");
+  const cases: [string, RegExp][] = [
+    [
+      `${ENTRY}/SKILL.md`,
+      /^skills\/solo-library: hub\/unreadable: `skills\/solo-library\/SKILL\.md` could not be read: the system refused to open it \(EACCES\)\. Fix: fix its permissions /,
+    ],
+    [
+      ".agents/skills/review/SKILL.md",
+      /^\.agents\/skills\/review\/SKILL\.md: hub\/unreadable: `\.agents\/skills\/review\/SKILL\.md` could not be read: .*\(EACCES\)\. Fix: fix its permissions /,
+    ],
+  ];
+  for (const [locked, expected] of cases) {
+    const root = makeTree({
+      [`${ENTRY}/SKILL.md`]: skill(),
+      ".agents/skills/review/SKILL.md": projectSkill(
+        'name: review\ndescription: Reviews.\nmetadata:\n  internal: "true"',
+      ),
+    });
+    gitInit(root);
+    chmodSync(join(root, locked), 0o000);
+    const result = runScript("check_hub.ts", [], root);
+    assert.equal(result.code, 1, result.output);
+    const lines = result.output.trimEnd().split("\n");
+    assert.equal(lines.length, 2, result.output);
+    assert.match(lines[0] ?? "", expected);
+    // Neither the advice for a parser's limit nor a path of this machine.
+    assert.ok(!result.output.includes("simplify") && !result.output.includes(root), result.output);
   }
 });
 

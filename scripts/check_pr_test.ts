@@ -50,6 +50,19 @@ test("check_pr accepts a conventional title and a filled body", () => {
     "fix: correct a rule",
     "feat!: drop the old layout",
     "chore(deps): 2 updates",
+    // A scope that names a script, a path, or a file.
+    "fix(check_hub): correct a rule",
+    "feat(entry/solo): add example entry",
+    "docs(spec.zh): explain entries",
+    "chore(deps-dev): bump a tool",
+    // A noun that is also a verb form opens a subject that is right, and
+    // only the first word is looked at.
+    "docs: changes file moved",
+    "docs: fixes for the review round",
+    "test: tests for the label check",
+    "docs: updates policy and added notes",
+    "docs: docs for the hub rules",
+    "fix: uses of the old name removed",
   ]) {
     const result = check({ PR_TITLE: title, PR_BODY: GOOD_BODY, PR_AUTHOR: "someone" });
     assert.equal(result.code, 0, result.output);
@@ -68,7 +81,20 @@ test("check_pr rejects a title that is not a lowercase imperative subject of 72 
     ["feat:add example entry", /not a Conventional Commits subject/],
     ["feat(Entry): add example entry", /not a Conventional Commits subject/],
     ["feat: added example entry", /starts with "added"/],
-    ["fix(entry): fixes a rule", /starts with "fixes"/],
+    ["feat: adding example entry", /starts with "adding"/],
+    ["fix(entry): removed a rule", /starts with "removed"/],
+    ["fix(check_hub): fixing a rule", /starts with "fixing"/],
+    // Third person, for the verbs whose -s form is no noun.
+    ["feat: adds example entry", /starts with "adds"/],
+    ["fix: removes a rule", /starts with "removes"/],
+    ["fix: correct a rule.", /the subject ends with a period\. Fix: remove the period/],
+    // A scope that is not accepted, with the accepted form named.
+    [
+      "fix(check hub): correct a rule",
+      /not a Conventional Commits subject.*a scope of lowercase letters, digits, and `_ \. \/ -`/,
+    ],
+    ["fix(_hub): correct a rule", /`<type>\(<scope>\): <subject>`/],
+    ["fix(): correct a rule", /not a Conventional Commits subject/],
     [LONG_TITLE, /is 81 characters \(limit 72\)/],
   ];
   for (const [title, problem] of cases) {

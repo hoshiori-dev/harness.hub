@@ -34,7 +34,11 @@ Never push to a branch another agent or person owns.
 
 - Draft commits never leave the machine.
   Push only after the task's commit exists, `just check` passes,
-  and `just publish-check --commits <base>..HEAD` passes.
+  and `just publish-check --commits <base>..HEAD` passes,
+  where `<base>` is `@{u}` once the branch has an upstream
+  and `origin/main` for its first push: the gate reads what this push adds.
+  A finding in a commit that is already pushed cannot be fixed by rewriting it;
+  tell the maintainer.
 - Push one explicit ref: `git push origin HEAD`.
 - Only unpushed history is rewritten.
   A pushed commit that is wrong is corrected by a new commit

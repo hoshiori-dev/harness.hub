@@ -39,13 +39,18 @@ export class Findings {
 }
 
 const NAMED_ESCAPES: Record<string, string> = { "\n": "\\n", "\r": "\\r", "\t": "\\t" };
-// The C0 and C1 control characters and DEL (the category Cc), and the two
-// Unicode line separators.
-const CONTROL_CHARACTERS = /[\p{Cc}\u2028\u2029]/gu;
+// The C0 and C1 control characters and DEL (the category Cc), the two
+// Unicode line separators, and the format characters nobody sees: those that
+// turn the direction of the text around (U+202A to U+202E, U+2066 to U+2069,
+// U+200E, U+200F, U+061C) and those of no width (U+200B to U+200D, U+FEFF).
+// Left in, they show a reader one line while the terminal holds another.
+const CONTROL_CHARACTERS =
+  /\p{Cc}|[\u2028\u2029\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\u200b-\u200d\ufeff]/gu;
 
 /**
- * `text` with every control character and line separator written as a
- * visible escape (`\n`, `\x1b`, `\u2028`). Text taken from a contributed
+ * `text` with every control character, line separator, and invisible
+ * format character written as a visible escape (`\n`, `\x1b`, `\u2028`,
+ * `\u202e`). Text taken from a contributed
  * file, a file name, or the environment is printed only through this: a
  * newline in it would otherwise start an output line of its own, which a
  * reader takes for a finding, a summary, or a command of the CI runner.

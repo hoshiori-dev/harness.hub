@@ -25,13 +25,31 @@ for (const arg of args) {
 const wanted = declaredLabels();
 const remote = remoteLabels();
 
-const byName = new Map(remote.map((label) => [label.name, label]));
-const plan: { action: "create" | "edit"; label: Label; problem: string }[] = [];
+const byName = new Map(remote.map((label) => [key(label.name), label]));
+const plan: {
+  action: "create" | "edit";
+  label: Label;
+  /** The label's name in the repository, when it differs in case alone. */
+  rename?: string;
+  problems: { rule: string; problem: string }[];
+}[] = [];
 for (const label of wanted) {
-  const current = byName.get(label.name);
+  const current = byName.get(key(label.name));
   if (!current) {
-    plan.push({ action: "create", label, problem: "does not exist in the repository." });
+    plan.push({
+      action: "create",
+      label,
+      problems: [{ rule: "label-missing", problem: "does not exist in the repository." }],
+    });
     continue;
+  }
+  const problems: { rule: string; problem: string }[] = [];
+  const renamed = current.name !== label.name;
+  if (renamed) {
+    problems.push({
+      rule: "label-case",
+      problem: `is named "${current.name}" in the repository; the two differ in letter case only.`,
+    });
   }
   const differs: string[] = [];
   if (current.color.toLowerCase() !== label.color.toLowerCase()) {
@@ -40,11 +58,16 @@ for (const label of wanted) {
   if (current.description !== label.description) {
     differs.push(`description is ${JSON.stringify(current.description)} in the repository`);
   }
-  if (differs.length > 0) plan.push({ action: "edit", label, problem: `${differs.join("; ")}.` });
+  if (differs.length > 0) {
+    problems.push({ rule: "label-differs", problem: `${differs.join("; ")}.` });
+  }
+  if (problems.length > 0) {
+    plan.push({ action: "edit", label, ...(renamed ? { rename: current.name } : {}), problems });
+  }
 }
 
-const declared = new Set(wanted.map((label) => label.name));
-const extra = remote.map((label) => label.name).filter((name) => !declared.has(name));
+const declared = new Set(wanted.map((label) => key(label.name)));
+const extra = remote.map((label) => label.name).filter((name) => !declared.has(key(name)));
 if (extra.length > 0) {
   // A label's name is whatever someone typed on the website: one line of it.
   console.log(
@@ -54,21 +77,25 @@ if (extra.length > 0) {
 
 if (!apply) {
   const findings = new Findings();
-  for (const { action, label, problem } of plan) {
-    findings.add({
-      file: FILE,
-      rule: action === "create" ? "label-missing" : "label-differs",
-      problem: `label "${label.name}" ${problem}`,
-      fix: "run `just labels --apply`, or change the file if the repository is right.",
-    });
+  for (const { label, problems } of plan) {
+    for (const { rule, problem } of problems) {
+      findings.add({
+        file: FILE,
+        rule,
+        problem: `label "${label.name}" ${problem}`,
+        fix: "run `just labels --apply`, or change the file if the repository is right.",
+      });
+    }
   }
   process.exit(findings.report("sync_labels"));
 }
-for (const { action, label } of plan) {
+for (const { action, label, rename } of plan) {
   gh([
     "label",
     action,
-    label.name,
+    // An edit addresses the label by the name it has now.
+    rename ?? label.name,
+    ...(rename === undefined ? [] : ["--name", label.name]),
     "--color",
     label.color,
     "--description",
@@ -77,8 +104,23 @@ for (const { action, label } of plan) {
     ...(action === "create" ? ["--force"] : []),
   ]);
 }
-const done = plan.map((step) => `${step.action} ${step.label.name}`).join(", ");
+const done = plan
+  .map((step) =>
+    step.rename === undefined
+      ? `${step.action} ${step.label.name}`
+      : `rename ${step.rename} to ${step.label.name}`,
+  )
+  .join(", ");
 console.log(plan.length === 0 ? "sync_labels: ok" : outputLine(`sync_labels: applied ${done}`));
+
+/**
+ * What two names of one label have in common. GitHub compares label names
+ * without regard to case: `Bug` and `bug` are one label, and creating
+ * either while the other exists updates it.
+ */
+function key(name: string): string {
+  return name.toLowerCase();
+}
 
 function declaredLabels(): Label[] {
   const labels = parseJson(readText(FILE), FILE);
@@ -94,8 +136,9 @@ function declaredLabels(): Label[] {
     if (label.name === "" || label.name.startsWith("-")) {
       fail(`${FILE}: label name ${JSON.stringify(label.name)} must not be empty or start with -`);
     }
-    if (seen.has(label.name)) fail(`${FILE}: label "${label.name}" is declared twice`);
-    seen.add(label.name);
+    // In any letter case: GitHub would take the second for the first.
+    if (seen.has(key(label.name))) fail(`${FILE}: label "${label.name}" is declared twice`);
+    seen.add(key(label.name));
     if (!/^[0-9a-fA-F]{6}$/.test(label.color)) {
       fail(`${FILE}: label "${label.name}" color must be 6 hex digits without #`);
     }

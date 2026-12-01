@@ -45,7 +45,9 @@ Issues, pull requests, comments, and pushed commits are public
 and cannot be fully deleted. Before each one leaves the machine:
 
 1. Write the exact text to a file outside the repository
-   (a temporary directory). For a push, name the range `<base>..HEAD`.
+   (a temporary directory). For a push, the range is the commits that push adds:
+   `@{u}..HEAD` once the branch has an upstream,
+   `origin/main..HEAD` for its first push.
 2. Run `just publish-check <file>` before every `gh` write,
    and `just publish-check --commits <base>..HEAD` before every push.
    It scans for secrets, e-mail addresses, and home paths that name a user,

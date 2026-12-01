@@ -6,9 +6,9 @@
 // An entry has to be clean, so a warning of the format validator fails the
 // check exactly as an error does: the website and a reader's agent take an
 // entry as it is, with nobody there to judge whether a warning was intended.
-import { lstatSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { exists, Findings, fail, failUnexpected, gitFiles, readText } from "./lib/findings.ts";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import { exists, Findings, fail, failUnexpected, gitFiles } from "./lib/findings.ts";
 import {
   type Frontmatter,
   MAIN_FILE,
@@ -262,8 +262,9 @@ function checkInternalSkills(root: string, findings: Findings): void {
 
     const because =
       "third-party skill installers scan this directory too, and only that marker hides a skill from them.";
+    // Quoted: an Agent Skills metadata value is a string.
     const fix =
-      "add `internal: true` under `metadata` in the file's frontmatter (`metadata:` on one line, `  internal: true` on the next).";
+      'add `internal: "true"` under `metadata` in the file\'s frontmatter (`metadata:` on one line, `  internal: "true"` on the next).';
     if (lstatSync(path).isSymbolicLink()) {
       findings.add({
         file,
@@ -273,7 +274,16 @@ function checkInternalSkills(root: string, findings: Findings): void {
       });
       continue;
     }
-    const parsed = parseFrontmatter(readText(path));
+    let text: string;
+    try {
+      text = readFileSync(path, "utf8");
+    } catch (error) {
+      const problem = readFailure(root, error);
+      if (problem === undefined) throw error;
+      findings.add({ file, rule: "hub/unreadable", problem, fix: READ_FAILURE_FIX });
+      continue;
+    }
+    const parsed = parseFrontmatter(text);
     const internal =
       parsed.status === "ok" ? parsed.frontmatter.metadata.get("internal") : undefined;
     if (internal?.value === true || internal?.value === "true" || internal?.value === "1") continue;
@@ -285,6 +295,31 @@ function checkInternalSkills(root: string, findings: Findings): void {
       fix,
     });
   }
+}
+
+const READ_FAILURE_FIX =
+  "fix its permissions so that it can be read (`chmod u+r`, and `u+x` on a directory), or remove it, then run the check again.";
+
+/** `text` with every path under the repository root written relative to it. */
+function withoutRoot(root: string, text: string): string {
+  return text.replaceAll(root + sep, "").replaceAll(root, ".");
+}
+
+/**
+ * The words for a file or directory the system would not open (a permission
+ * or I/O error), or undefined when `error` is something else. The path is
+ * given relative to the repository root: the output of a check is pasted
+ * into issues and pull requests, where a local path does not belong.
+ */
+function readFailure(root: string, error: unknown): string | undefined {
+  const { code, path, syscall } = error as NodeJS.ErrnoException;
+  if (!(error instanceof Error) || typeof code !== "string" || typeof path !== "string") {
+    return undefined;
+  }
+  const inside = relative(root, path);
+  const where =
+    inside === "" || inside.startsWith("..") ? "a file outside the repository" : `\`${inside}\``;
+  return `${where} could not be read: the system refused to ${syscall ?? "read"} it (${code}).`;
 }
 
 function main(args: string[]): number {
@@ -313,11 +348,21 @@ function main(args: string[]): number {
       // What an entry holds must not stop the run: the other entries and the
       // remaining rules are still owed their findings. The usual cause is a
       // construct nested deeper than a parser can follow.
+      const unread = readFailure(root, error);
+      if (unread !== undefined) {
+        findings.add({
+          file: entry,
+          rule: "hub/unreadable",
+          problem: unread,
+          fix: READ_FAILURE_FIX,
+        });
+        continue;
+      }
       const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
       findings.add({
         file: entry,
         rule: "hub/unreadable",
-        problem: `The entry could not be validated: reading it failed with \`${message}\`.`,
+        problem: `The entry could not be validated: reading it failed with \`${withoutRoot(root, message)}\`.`,
         fix: "simplify the construct the message names (deep nesting of quotations or lists, YAML anchors, an unusual file name), then run the check again.",
       });
     }

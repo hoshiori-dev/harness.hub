@@ -10,6 +10,23 @@ test("printable writes every control character and line separator as a visible e
   assert.equal(printable("a\u2028b\u2029c"), "a\\u2028b\\u2029c");
 });
 
+test("printable writes bidirectional and invisible format characters as \\uXXXX", () => {
+  const codes = [
+    ...[0x202a, 0x202b, 0x202c, 0x202d, 0x202e],
+    ...[0x2066, 0x2067, 0x2068, 0x2069],
+    ...[0x200e, 0x200f, 0x061c],
+    ...[0x200b, 0x200c, 0x200d, 0xfeff],
+  ];
+  for (const code of codes) {
+    const written = `\\u${code.toString(16).padStart(4, "0")}`;
+    assert.equal(printable(`a${String.fromCharCode(code)}b`), `a${written}b`);
+  }
+  // A file name that reads as `…txt.exe` on screen is printed as it is stored.
+  assert.equal(outputLine("skills/a/\u202eexe.txt: rule"), "skills/a/\\u202eexe.txt: rule");
+  // Letters that only look unusual are text and stay.
+  assert.equal(printable("café 日本語 עברית"), "café 日本語 עברית");
+});
+
 test("outputLine never starts a line with a workflow command", () => {
   assert.equal(outputLine("::error file=a::x"), "./::error file=a::x");
   // The runner skips leading spaces before it looks for a command.

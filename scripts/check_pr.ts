@@ -17,14 +17,21 @@ import { Findings, fail, readText } from "./lib/findings.ts";
 
 const TEMPLATE = ".github/pull_request_template.md";
 const TYPES = "feat, fix, docs, refactor, test, chore, ci, build, perf, style, revert";
+// A scope names a part of the repository, often a script or a path:
+// `fix(check_hub): …`, `feat(entry/solo): …`, `chore(deps-dev): …`.
 const TITLE_RE =
-  /^(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)(\([a-z0-9][a-z0-9-]*\))?!?: ([a-z0-9].*)$/;
+  /^(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)(\([a-z0-9][a-z0-9_./-]*\))?!?: ([a-z0-9].*)$/;
+const TITLE_FORM =
+  "`<type>: <subject>` or `<type>(<scope>): <subject>`, with `!` before the colon for a breaking change";
 const TITLE_MAX = 72;
-// Mood cannot be decided by a pattern; this catches the usual slips, the
-// past, third-person, and -ing forms of the verbs that most often open a
-// subject.
+// Mood cannot be decided by a pattern; this catches the usual slips in the
+// first word of the subject: the past and -ing forms of the verbs that most
+// often open one. Of the third-person forms only those that are no noun are
+// listed: `changes`, `fixes`, `updates`, `moves`, `renames`, `deletes`,
+// `implements`, `bumps`, `drops`, `uses`, and `makes` also open a subject
+// that is right (`docs: fixes for the review round`), so they pass.
 const NOT_IMPERATIVE =
-  /^(add(ed|s|ing)|fix(ed|es|ing)|updat(ed|es|ing)|remov(ed|es|ing)|chang(ed|es|ing)|creat(ed|es|ing)|renam(ed|es|ing)|mov(ed|es|ing)|delet(ed|es|ing)|implement(ed|s|ing)|improv(ed|es|ing)|bump(ed|s|ing)|dropp(ed|ing)|drops|us(ed|es|ing)|ma(de|kes|king)|correct(ed|s|ing)|replac(ed|es|ing)|introduc(ed|es|ing))$/;
+  /^(add(ed|s|ing)|fix(ed|ing)|updat(ed|ing)|remov(ed|es|ing)|chang(ed|ing)|creat(ed|es|ing)|renam(ed|ing)|mov(ed|ing)|delet(ed|ing)|implement(ed|ing)|improv(ed|es|ing)|bump(ed|ing)|dropp(ed|ing)|us(ed|ing)|ma(de|king)|correct(ed|s|ing)|replac(ed|es|ing)|introduc(ed|es|ing))$/;
 // Accounts whose pull requests are exempt from the body rules and the title
 // length. A login in square brackets belongs to a GitHub App: no person can
 // register it.
@@ -46,7 +53,14 @@ if (subject === undefined) {
     file: "pull request title",
     rule: "pr-title",
     problem: `${JSON.stringify(title)} is not a Conventional Commits subject.`,
-    fix: `use \`<type>(<scope>)?: <lowercase subject>\` with a type from ${TYPES}.`,
+    fix: `write it as ${TITLE_FORM}: a type from ${TYPES}; a scope of lowercase letters, digits, and \`_ . / -\` that starts with a letter or digit; one space after the colon; a subject that starts with a lowercase letter or a digit.`,
+  });
+} else if (subject.endsWith(".")) {
+  findings.add({
+    file: "pull request title",
+    rule: "pr-title",
+    problem: "the subject ends with a period.",
+    fix: "remove the period: a subject is a title, not a sentence.",
   });
 } else if (NOT_IMPERATIVE.test(firstWord)) {
   findings.add({

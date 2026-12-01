@@ -22,40 +22,58 @@ const SAFE_EMAILS = new Set(["noreply@github.com", "support@github.com"]);
 // words are left out: in `t@example.com的地址` the address ends at `com`.
 const DOMAIN_LETTER = String.raw`(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}])\p{L})`;
 // The local part starts with a letter or digit, so a decorator on an added
-// diff line (`+@pytest.fixture`) is not read as an address. The domain may
-// be written in any alphabet (`name@bücher.example`).
+// diff line (`+@pytest.fixture`) is not read as an address. Both parts may
+// be written in any alphabet (`rené@…`, `name@bücher.example`); the local
+// part also takes combining marks, so a decomposed `é` does not cut it short.
 const EMAIL = new RegExp(
-  String.raw`[A-Za-z0-9][A-Za-z0-9._%+-]*@(?:(?:${DOMAIN_LETTER}|[\p{N}-])+\.)+${DOMAIN_LETTER}{2,}`,
+  String.raw`[\p{L}\p{N}][\p{L}\p{M}\p{N}._%+-]*@(?:(?:${DOMAIN_LETTER}|[\p{N}-])+\.)+${DOMAIN_LETTER}{2,}`,
   "gu",
 );
 // `name@7.0.0-dev.next` is a package at a version, not an address: no mail
 // domain starts with two labels of digits alone (`163.com` is still one).
 const VERSION_AFTER_AT = /^\d+\.\d+(?:\.|$)/;
 // `icon@2x.png` is an asset at a pixel density, and so on for the files a
-// repository holds. `md` is also a country's domain; the file wins here,
-// because a finding cannot be waived.
+// repository holds. Only image extensions are listed: `md` and the like
+// are also countries' domains, and an address there must be reported.
 const ASSET_EXTENSION = /\.(?:png|jpe?g|gif|svg|webp|ico)$/i;
 // `git@host:path` and `ssh://git@host/path` name the SSH user of a remote,
 // not a person; `git@host` anywhere else is an address like any other.
 const SSH_REMOTE_AFTER = /^:[^\s:]/;
 const SSH_URL_BEFORE = /:\/\/$/;
 
-// A home directory with a user name in it, in any alphabet. A Windows path
-// is also matched as JSON writes it, with doubled backslashes.
+// A home directory with a user name in it, in any alphabet.
 const USER_NAME = String.raw`[\p{L}\p{N}._-]+`;
+// Where an absolute path may start: at the start of the line or after a
+// delimiter (a space, a quote, `=`, `(`, `:`, the `+` of an added diff
+// line), never after what a longer path or a host name ends with, which
+// includes the end of an expression (`${base}/home/x`, `$(pwd)/home/x`), a
+// glob (`**/home/*`), and an import alias (`@/home/x`). That keeps
+// `site/src/pages/home/index.astro`, `https://host/home/start`, and the
+// `a/…` and `b/…` paths of a diff from reading as somebody's home; of a URL
+// only `file://` names a local path. A one-letter option glued to its value
+// (`-I/home/…`) is a start as well.
+const PATH_START = String.raw`(?:(?<![\p{L}\p{N}_.~\\/%@*})])|(?<=file:\/\/)|(?<=(?<![\p{L}\p{N}-])-[A-Za-z]))`;
+// `/home/<user>` and `/Users/<user>`, also under the roots other systems put
+// in front (`/var/home`, `/mnt/c/Users`, `/c/Users`), and the Windows forms:
+// `C:/Users/<user>` ends up in the first branch, `C:\Users\<user>` in the
+// second, which also takes the doubled backslashes JSON writes.
 const HOME_PATH = new RegExp(
-  String.raw`(?:\/home\/|\/Users\/|[A-Za-z]:\\{1,2}Users\\{1,2})(${USER_NAME})`,
+  String.raw`(?:${PATH_START}(?:(?:\/var|\/export)?\/(?<home>home)|(?:(?:\/mnt)?\/[A-Za-z]|\/System\/Volumes\/Data)?\/Users)\/|[A-Za-z]:\\{1,2}Users\\{1,2})(?<user>${USER_NAME})`,
   "gu",
 );
 // A tilde, a name, and a slash are that user's home directory; a bare `~/`
 // names nobody. The name starts with a letter so that `~10/s` is not one,
 // and nothing that belongs to a longer word or path may stand in front.
-const TILDE_PATH = /(?<![\p{L}\p{N}_./~\\-])~([\p{L}_][\p{L}\p{N}._-]*)(?=\/)/gu;
-// The home directory of root, as the start of a path and not a directory
-// named `root` further down one (`src/root/`).
-const ROOT_HOME = /(?<![\p{L}\p{N}_.~\\-])\/root(?=\/)/gu;
-// `runner` is GitHub's CI account.
-const SAFE_HOME_USERS = new Set(["runner"]);
+const TILDE_PATH = /(?<![\p{L}\p{N}_./~\\-])~(?<user>[\p{L}_][\p{L}\p{N}._-]*)(?=\/)/gu;
+// The home directory of root with something named inside it, as the start of
+// a path: not a directory named `root` further down one (`src/root/`), and
+// not the words "the /root/ of the tree".
+const ROOT_HOME = new RegExp(String.raw`${PATH_START}\/root(?=\/[\p{L}\p{N}._-])`, "gu");
+// Accounts that name no person: the default users of CI runners, dev
+// containers, and cloud images, and the shared folders beside the users'
+// own on macOS and Windows.
+const SAFE_HOME_USERS = new Set(["runner", "vscode", "node", "ubuntu", "codespace", "root"]);
+const SAFE_USERS_FOLDERS = new Set(["runner", "Shared", "Public"]);
 
 interface Input {
   label: string;
@@ -84,6 +102,9 @@ for (let i = 0; i < args.length; i++) {
       "--format=fuller",
       "--no-color",
       "--no-textconv",
+      // A `.mailmap` in the working tree rewrites the names and addresses
+      // git prints; the pushed commit still carries the real ones.
+      "--no-mailmap",
       // Without these two git prints no diff for a file it takes as binary
       // (a `-diff` attribute, a NUL byte, UTF-16) and none for what a merge
       // commit itself adds, and both would pass unread.
@@ -253,7 +274,10 @@ function scanPersonalData(input: Input, places: Place[]): void {
       });
     }
     for (const m of [...line.matchAll(HOME_PATH), ...line.matchAll(TILDE_PATH)]) {
-      if (SAFE_HOME_USERS.has(m[1] ?? "")) continue;
+      const user = m.groups?.user ?? "";
+      // A tilde path and `/home/` are Unix homes; everything else is `Users`.
+      const unixHome = m.groups?.home !== undefined || m[0].startsWith("~");
+      if ((unixHome ? SAFE_HOME_USERS : SAFE_USERS_FOLDERS).has(user)) continue;
       findings.add({
         ...place,
         rule: "publish-path",
