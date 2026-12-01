@@ -1,0 +1,12 @@
+{
+  "name": "harness-hub",
+  "description": "Ready-to-use HARNESS.md designs: each skill is an agent harness design, or one part of a harness, written for one kind of project. A reference to weigh while a project's own harness is designed, never a set of commands.",
+  "author": {
+    "name": "hoshiori-dev",
+    "url": "https://github.com/hoshiori-dev"
+  },
+  "repository": "https://github.com/hoshiori-dev/harness.hub",
+  "license": "Apache-2.0",
+  "keywords": ["harness", "harness-md", "agents-md", "agent-skills"],
+  "skills": "./skills"
+}

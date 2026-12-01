@@ -1,0 +1,43 @@
+name: Task
+description: Any work that is not an entry or a bug. A change to the entry rules, to what a check does, or to how the site behaves states its four things in full before work starts.
+labels: ["type:task"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: The maintainer adds the matching `area:` label.
+      options:
+        - "Entry rules"
+        - "Site"
+        - "Harness (checks, scripts, CI, repository tooling)"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What it has to achieve
+      description: What is true once this is done that is not true now.
+    validations:
+      required: true
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: What it will not do
+      description: The nearby changes that are explicitly left out.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: How it is verified
+      description: Commands that pass or facts that hold when the task is complete.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Which files it affects
+      description: The paths or directories the change touches.
+    validations:
+      required: true

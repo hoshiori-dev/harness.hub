@@ -1,0 +1,37 @@
+[
+  {
+    "name": "type:bug",
+    "color": "d73a4a",
+    "description": "Something published does not behave as it is documented"
+  },
+  {
+    "name": "type:feature",
+    "color": "0e8a16",
+    "description": "A new entry, or a change to what an entry says"
+  },
+  {
+    "name": "type:task",
+    "color": "1d76db",
+    "description": "A change to the entry rules, a check, the site, the harness, tooling, or documentation"
+  },
+  {
+    "name": "area:entry",
+    "color": "c5def5",
+    "description": "The entries under skills/ and the hub's entry rules"
+  },
+  {
+    "name": "area:site",
+    "color": "c5def5",
+    "description": "The website and its deployment"
+  },
+  {
+    "name": "area:harness",
+    "color": "c5def5",
+    "description": "AGENTS.md, knowledge, project skills, scripts, workflows, hooks"
+  },
+  {
+    "name": "dependencies",
+    "color": "0366d6",
+    "description": "Dependency or action version updates"
+  }
+]
