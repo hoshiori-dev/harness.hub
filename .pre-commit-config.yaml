@@ -1,0 +1,39 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-added-large-files
+      - id: check-case-conflict
+      - id: check-merge-conflict
+      - id: check-symlinks
+      - id: check-json
+        exclude: '(^|/)devcontainer\.json$|(^|/)tsconfig\.json$'
+      - id: check-yaml
+        exclude: '^pnpm-lock\.yaml$'
+      - id: check-toml
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: detect-private-key
+  - repo: local
+    hooks:
+      - id: biome-check
+        name: biome check (format, lint, import order)
+        entry: pnpm exec biome check
+        language: system
+        pass_filenames: false
+      - id: tsc
+        name: tsc --noEmit (checks under scripts/)
+        entry: pnpm exec tsc --noEmit
+        language: system
+        pass_filenames: false
+        files: ^(scripts/.*\.ts|tsconfig\.json)$
+      - id: betterleaks
+        name: betterleaks (secrets in staged files)
+        entry: betterleaks dir --no-banner --redact
+        language: system
+        pass_filenames: true
