@@ -96,6 +96,9 @@ const ROOT_FILES = [
   ".pre-commit-config.yaml",
 ];
 
+/** Gitignored build/install directories that do not exist in a fresh checkout. */
+const BUILD_OUTPUTS = ["site/dist", "site/.astro", "site/node_modules"];
+
 /** How many lines from the top a knowledge file has to say when it is read. */
 const READ_WHEN_WINDOW = 10;
 /** Kept in a directory only so that git tracks it; never a skill or a link. */
@@ -473,7 +476,13 @@ function checkNamedPath(doc: string, line: Line, span: string): void {
   const ofThisRepository = path.includes("/")
     ? TOP_LEVEL_DIRS.includes(first)
     : TOP_LEVEL_DIRS.includes(path) || ROOT_FILES.includes(path);
-  if (!ofThisRepository || existsInRepo(path)) return;
+  if (
+    !ofThisRepository ||
+    BUILD_OUTPUTS.some((out) => path === out || path.startsWith(`${out}/`)) ||
+    existsInRepo(path)
+  ) {
+    return;
+  }
   findings.add({
     file: doc,
     line: line.number,

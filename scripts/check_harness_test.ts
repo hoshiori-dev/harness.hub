@@ -295,7 +295,7 @@ test("doc-link and doc-path: paths that escape the repository are rejected", () 
 test("doc-path: a named path of this repository that does not exist", () => {
   const files = harness();
   files[knowledge("review")] +=
-    "\nSee `scripts/gone.ts:12`, `site/gone.ts`, `.github/workflows/gone.yml`,\n`.devcontainer/`, `biome.json`, `DESIGN.md`, `pnpm-workspace.yaml`, and `.gitignore`.\n";
+    "\nSee `scripts/gone.ts:12`, `site/gone.ts`, `site/dist/`, `.github/workflows/gone.yml`,\n`.devcontainer/`, `biome.json`, `DESIGN.md`, `pnpm-workspace.yaml`, and `.gitignore`.\n";
   assertFindings(files, [
     ".agents/knowledge/review.md:5: doc-path: names `scripts/gone.ts`, which does not exist.",
     ".agents/knowledge/review.md:5: doc-path: names `site/gone.ts`, which does not exist.",
