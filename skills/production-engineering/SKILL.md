@@ -428,10 +428,11 @@ one-line operations stay as task-runner entries.
 Two skills are part of this design:
 
 - **The issue-to-merge skill** walks one unit of work:
-  take the issue, branch, write or locate the specification,
-  wait for recorded approval, implement task by task with checkpoints, verify,
-  review what is about to be published, open the pull request,
-  respond to review, freeze the specification.
+  take the issue, branch, write or locate the specification (when required),
+  open a draft pull request carrying it and wait for recorded approval (`spec:approved`),
+  implement task by task with checkpoints, verify,
+  review what is about to be published, push and mark the pull request ready,
+  respond to review, archive the specification.
   Its publishing step is described under Authority.
 - **The harness maintenance skill** runs the periodic sweep described
   under Entropy.
@@ -577,10 +578,11 @@ A separate workflow scans the commits a push or pull request adds for secrets.
 A final job, named `gate` by default, depends on all the others
 and succeeds only when each of them succeeded.
 It fails when any failed, was cancelled, or was skipped:
-a skipped job is not a pass. Branch protection requires only this summary job,
-under whatever name the project gave it,
-so adding a job never requires a settings change,
-and a job cannot drop out of the requirement unnoticed.
+a skipped job is not a pass. Branch protection requires this summary job
+plus any standalone security workflow (such as the commit secret scan)
+that runs outside `gate`, under whatever names the project gave them,
+so adding a regular check never requires a settings change,
+and neither a regular check nor a separate security workflow can fail unnoticed.
 
 **CI is part of the control plane.**
 Workflows declare the least token permissions each job needs,
@@ -667,7 +669,8 @@ Each client in use gets its permission file,
 written in that client's current syntax after reading its documentation.
 The content is the same for every client.
 
-- **Allow:** every task-runner entry by name;
+- **Allow:** every local task-runner entry by name
+  (excluding `push-one` and any other entry that writes to a remote);
   the read-only commands of git and of the platform CLI;
   `git add`, `git commit`, `git switch`, `git branch`, `git worktree`;
   the package manager's install command;
@@ -844,6 +847,9 @@ A change to behaviour, an interface, a data structure,
 or a dependency starts from a specification.
 A change to the harness, CI, documentation, formatting,
 or a generated file does not; it goes straight to a pull request.
+For those spec-less changes, the maintainer's task assignment
+or the project's authority policy states whether the agent
+may push the issue branch and open the draft pull request without a specification.
 Specifications are written only for parts under change:
 a document describing code nobody
 is changing has nothing forcing it to stay true.
