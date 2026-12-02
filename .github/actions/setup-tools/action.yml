@@ -1,0 +1,46 @@
+name: Set up tools
+description: Installs the toolchain the justfile recipes need (node, pnpm, just, betterleaks). Versions are pinned here; the dev container pins Node and tracks feature defaults for the rest. The optional parts are skipped by workflows whose recipes do not need them.
+inputs:
+  node-deps:
+    description: Install pnpm and the Node dependencies from the lockfile ("true" or "false").
+    default: "true"
+  betterleaks:
+    description: Install betterleaks ("true" or "false").
+    default: "false"
+runs:
+  using: composite
+  steps:
+    # pnpm's version comes from package.json#packageManager.
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      if: inputs.node-deps == 'true'
+    # A pinned major that satisfies package.json#engines and runs the
+    # TypeScript checks without a build step.
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: "26"
+        cache: ${{ inputs.node-deps == 'true' && 'pnpm' || '' }}
+    - name: Install Node dependencies
+      if: inputs.node-deps == 'true'
+      shell: bash
+      run: pnpm install --frozen-lockfile --ignore-scripts
+    # pipx is preinstalled on the hosted Ubuntu runners and its bin directory
+    # is on PATH; rust-just is the just binary packaged as a wheel, so no
+    # further language toolchain is needed.
+    - name: Install just
+      shell: bash
+      run: pipx install rust-just==1.59.0
+    - name: Install betterleaks
+      if: inputs.betterleaks == 'true'
+      shell: bash
+      env:
+        VERSION: "1.10.1"
+        # From checksums.txt of the release; bump both together.
+        SHA256: "c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e"
+      run: |
+        set -euo pipefail
+        url="https://github.com/betterleaks/betterleaks/releases/download/v${VERSION}/betterleaks_${VERSION}_linux_x64.tar.gz"
+        curl -sSfL "$url" -o /tmp/betterleaks.tar.gz
+        echo "${SHA256}  /tmp/betterleaks.tar.gz" | sha256sum -c -
+        mkdir -p "$HOME/.local/bin"
+        tar -xzf /tmp/betterleaks.tar.gz -C "$HOME/.local/bin" betterleaks
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"

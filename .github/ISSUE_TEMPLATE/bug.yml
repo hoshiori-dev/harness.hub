@@ -1,0 +1,36 @@
+name: Bug
+description: An entry, a check, or the site does not behave as documented.
+labels: ["type:bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: The maintainer adds the matching `area:` label.
+      options:
+        - "Entry (a design under skills/)"
+        - "Site"
+        - "Harness (checks, scripts, CI, repository tooling)"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: Quote the sentence of the README, the entry, or the entry rules that is violated.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: What happened, with the entry name or the command used, and its output. Do not paste secrets or private repository content.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How a reviewer confirms the fix without reading the code.
+    validations:
+      required: true

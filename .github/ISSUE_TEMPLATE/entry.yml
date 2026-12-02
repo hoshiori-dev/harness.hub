@@ -1,0 +1,33 @@
+name: Entry
+description: Propose a new entry, or a change to an existing one.
+labels: ["type:feature", "area:entry"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Entry name
+      description: The directory under skills/ and the `name` in the frontmatter of its SKILL.md (lowercase letters, digits, hyphens).
+      placeholder: solo-open-source-library
+    validations:
+      required: true
+  - type: textarea
+    id: project
+    attributes:
+      label: The kind of project it is for
+      description: The given conditions the design fits (cost of a wrong change, how long the project lives, team, how unattended agents are, platform, clients).
+    validations:
+      required: true
+  - type: textarea
+    id: difference
+    attributes:
+      label: What it decides differently from existing entries
+      description: Name the closest existing entry and the decisions a project of this kind would have to change in it. For a change to an entry, name the decisions that change.
+    validations:
+      required: true
+  - type: textarea
+    id: usage
+    attributes:
+      label: Where it was used
+      description: A project where this design is in use, or the published material it draws on. Do not paste private repository content.
+    validations:
+      required: true

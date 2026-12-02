@@ -1,0 +1,14 @@
+{
+  "name": "harness-hub",
+  "owner": {
+    "name": "hoshiori-dev"
+  },
+  "description": "Ready-to-use HARNESS.md designs, one skill per design.",
+  "plugins": [
+    {
+      "name": "harness-hub",
+      "source": "./",
+      "description": "Ready-to-use HARNESS.md designs: each skill is an agent harness design, or one part of a harness, written for one kind of project."
+    }
+  ]
+}

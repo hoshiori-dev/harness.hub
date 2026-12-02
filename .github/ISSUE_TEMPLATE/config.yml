@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: HARNESS.md specification
+    url: https://hoshiori-dev.github.io/harness.md/
+    about: Questions about the format itself, not about an entry here, belong with the specification.

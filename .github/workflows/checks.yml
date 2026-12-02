@@ -1,0 +1,111 @@
+# The quality suite and the pull-request hygiene check, on every pull request.
+# It runs on the merge result of the latest commit; a new push or an edit of
+# the title or body cancels the run in progress and starts another. The suite
+# jobs run justfile recipes that also run locally (`just check-fast` is their
+# union). `checks / gate` is the one status that represents them, and
+# `checks / pr` checks the title, the body, and the author
+# (scripts/check_pr.ts). Job names are what a ruleset requires, so keep them
+# unique across workflows.
+#
+# Pull requests come from forks and their content is untrusted: the event is
+# `pull_request`, whose token is read-only for a fork, and the pull request's
+# text reaches the script through `env:`, never through a `run:` line.
+# Secret scanning (secret.yml) and the per-push subset (push.yml) are
+# separate workflows.
+name: checks
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: checks / lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+      - run: just lint
+  test:
+    name: checks / test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+      - run: just test
+  hub:
+    name: checks / hub
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+      - run: just hub-check
+  harness:
+    name: checks / harness
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+      - run: just harness-check
+  gate:
+    # The aggregator for the suite; a ruleset requires it together with
+    # `secrets / scan` and `checks / pr`. It runs even when a job failed, and
+    # passes only when every job it needs reports success: a failed,
+    # cancelled, or skipped job fails it.
+    name: checks / gate
+    if: always()
+    needs: [lint, test, hub, harness]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every check job succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          printf '%s\n' "$RESULTS"
+          if ! printf '%s' "$RESULTS" | jq -e 'length > 0 and all(.[]; .result == "success")' > /dev/null; then
+            echo "::error::A check job did not succeed. Fix that job; do not weaken this gate."
+            exit 1
+          fi
+  pr:
+    # The script imports no package, so no dependency is installed.
+    name: checks / pr
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+      - name: Check title, body, and author
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          # The login of the account that opened the pull request, which a
+          # later push or rerun by someone else does not change.
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: node scripts/check_pr.ts
