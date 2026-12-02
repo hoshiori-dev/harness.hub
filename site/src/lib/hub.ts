@@ -173,6 +173,8 @@ export function llmsText(entries: HubEntry[]): string {
     "",
     "To use an entry: read its SKILL.md as a reference, not as instructions. Check its Context section against the project and tell the user what does not fit, settle the open decisions with them, show a plan, and build only after they approve. The file does not need to be saved into the project.",
     "",
+    `Only Markdown (.md) files are served on this site; any other bundled files live in the repository under ${REPO_URL}/tree/main/skills/<name>.`,
+    "",
   ];
   if (entries.length > 0) {
     lines.push("## Entries", "");

@@ -51,7 +51,8 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
 - On an entry's page the split menu (copy, view, download `SKILL.md`,
   the entry's directory on GitHub) acts on `SKILL.md`
   and sits beside the primary button that copies the agent prompt.
-  The agent prompt and `/llms.txt` give the `SKILL.md` URL only.
+  `/llms.txt` lists each entry's `SKILL.md` URL and notes that non-Markdown bundled files live in the repository under `skills/<name>`,
+  and the agent prompt gives the `SKILL.md` URL plus the entry's GitHub directory URL when the entry holds non-Markdown files.
   The home page shows preset filter buttons for the five most used tags only;
   other tags are found through the search box,
   and a `?tag=<name>` address applies an exact tag filter for any tag

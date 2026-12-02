@@ -5,18 +5,21 @@
 // typed in the box. The default slot sits beside the copy button: the entry
 // page puts the actions on the entry's SKILL.md there.
 import { ui } from "../i18n/ui";
-import { absolute, type Lang, skillFile } from "../lib/paths";
+import { absolute, type Lang, REPO_URL, skillFile } from "../lib/paths";
 import Icon from "./Icon.astro";
 
 interface Props {
   lang: Lang;
   /** The hub entry's directory name. */
   entry: string;
+  /** True when the entry contains non-Markdown files hosted only on GitHub. */
+  hasOtherFiles?: boolean;
 }
 
-const { lang, entry } = Astro.props;
+const { lang, entry, hasOtherFiles = false } = Astro.props;
 const t = ui(lang).prompt;
-const text = t.text(absolute(skillFile(entry)));
+const repoDir = hasOtherFiles ? `${REPO_URL}/tree/main/skills/${entry}` : undefined;
+const text = t.text(absolute(skillFile(entry)), repoDir);
 ---
 
 <section class="agent-prompt" aria-labelledby="agent-prompt-heading" data-agent-prompt data-pagefind-ignore>

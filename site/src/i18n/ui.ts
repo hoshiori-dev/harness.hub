@@ -68,8 +68,8 @@ const en = {
   prompt: {
     heading: "Use it with your agent",
     lead: "Paste this prompt into your coding agent. The agent reads the entry online, so there is nothing to download. Say what the project is for in the box below before you copy, or type it after you paste.",
-    text: (url: string) =>
-      `Read this file and use it as a reference for this project's agent harness:\n${url}\n\nIt is a design to weigh, not a list of commands. Check its Context section against this project and tell me what does not fit, settle the open decisions with me, show me a plan of the files you will create or change, and build only after I approve the plan.\n\nAbout my project and what I need:`,
+    text: (url: string, repoDir?: string) =>
+      `Read this file and use it as a reference for this project's agent harness:\n${url}${repoDir ? `\nNon-Markdown bundled files are in the repository:\n${repoDir}` : ""}\n\nIt is a design to weigh, not a list of commands. Check its Context section against this project and tell me what does not fit, settle the open decisions with me, show me a plan of the files you will create or change, and build only after I approve the plan.\n\nAbout my project and what I need:`,
     ownLabel: "About your project and what you need",
     placeholder: "What the project is for, its language and tools, anything the agent should know",
     copy: "Copy prompt",
@@ -154,8 +154,8 @@ const zh: Strings = {
   prompt: {
     heading: "交给你的 Agent",
     lead: "把这段提示词贴给你的编码 Agent。Agent 会在线读取这个条目，不用下载任何东西。项目是做什么的，可以先写在下面的输入框里再复制，也可以粘贴之后接着写。",
-    text: (url: string) =>
-      `请阅读下面这份文件，把它作为这个项目 Agent harness 的参考：\n${url}\n\n它是供权衡的设计，不是一串命令。先对照这个项目核对文件的 Context 一节，告诉我哪些地方对不上；和我一起定下还没定的决定；再给我一份计划，列出你要新建或改动的文件；等我同意之后再动手。\n\n我的项目和需求：`,
+    text: (url: string, repoDir?: string) =>
+      `请阅读下面这份文件，把它作为这个项目 Agent harness 的参考：\n${url}${repoDir ? `\n非 Markdown 附带文件位于仓库目录：\n${repoDir}` : ""}\n\n它是供权衡的设计，不是一串命令。先对照这个项目核对文件的 Context 一节，告诉我哪些地方对不上；和我一起定下还没定的决定；再给我一份计划，列出你要新建或改动的文件；等我同意之后再动手。\n\n我的项目和需求：`,
     ownLabel: "你的项目和需求",
     placeholder: "项目做什么，用什么语言和工具，还有什么需要 Agent 知道的",
     copy: "复制提示词",

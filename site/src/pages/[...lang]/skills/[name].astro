@@ -5,7 +5,7 @@ import FileTree from "../../../components/FileTree.astro";
 import PageActions from "../../../components/PageActions.astro";
 import { ui } from "../../../i18n/ui";
 import Base from "../../../layouts/Base.astro";
-import { type HubEntry, hubEntries } from "../../../lib/hub";
+import { type HubEntry, hubEntries, isPublishedRawFile } from "../../../lib/hub";
 import { hasTopHeading } from "../../../lib/markdown";
 import { DEFAULT_LANG, href, LANGS, type Lang, langParam, REPO_URL, skillFile } from "../../../lib/paths";
 
@@ -29,6 +29,7 @@ const t = ui(lang);
 // The entry's Markdown version is its `SKILL.md`, the repository file itself.
 const rawUrl = skillFile(entry.id);
 const sections = entry.headings.filter((heading) => heading.depth === 2);
+const hasOtherFiles = entry.files.some((file) => !isPublishedRawFile(file));
 // The body may open with its own first-level heading; the page keeps one.
 const NameTag = hasTopHeading(entry.html) ? "p" : "h1";
 ---
@@ -111,7 +112,7 @@ const NameTag = hasTopHeading(entry.html) ? "p" : "h1";
       </dl>
       {entry.tags.map((tag) => <span hidden data-pagefind-filter="tag">{tag}</span>)}
 
-      <AgentPrompt lang={lang} entry={entry.id}>
+      <AgentPrompt lang={lang} entry={entry.id} hasOtherFiles={hasOtherFiles}>
         <PageActions
           lang={lang}
           align="start"
