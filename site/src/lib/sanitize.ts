@@ -20,7 +20,7 @@ function compactUrl(url: string): string {
 export function isSafeLinkUrl(url: string): boolean {
   const compact = compactUrl(url);
   if (compact === "" || compact.startsWith("#")) return true;
-  if (compact.startsWith("//")) return false;
+  if (/^[/\\]{2}/.test(compact)) return false;
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(compact)?.[1]?.toLowerCase();
   if (scheme === undefined) return true;
   return ALLOWED_SCHEMES.has(scheme);
