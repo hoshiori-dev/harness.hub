@@ -52,9 +52,10 @@ and the maintainer reads that part of the diff before merging.
 The secret scan has limits no flag removes.
 Its own rules skip some file names (lockfiles, images, PDFs),
 and the commit scan reads neither commit messages nor text in UTF-16.
-A secret-scan ignore file (`.gitleaksignore`, `.betterleaksignore`)
-at the repository root is refused by the hook and by `just secrets`,
-because one line in it waives a finding.
+A secret-scan ignore or config file
+(`.gitleaksignore`, `.betterleaksignore`, `.gitleaks.toml`, `.betterleaks.toml`)
+at the repository root is refused by the pre-commit hook and by `just secrets`,
+and `betterleaks` disables automatic config loading by default.
 
 Workflows, under `.github/workflows/`:
 
@@ -70,9 +71,10 @@ Workflows, under `.github/workflows/`:
 
 CI uses the `pull_request` event with a read-only token.
 `pull_request_target` is not used: content from a fork is untrusted.
-Toolchain versions for CI are pinned in `.github/actions/setup-tools/action.yml`;
-the dev container pins Node and tracks the feature defaults for the rest,
-so a container rebuild can run a newer patch release (such as `betterleaks` 1.10.1 vs CI 1.9.0).
+Toolchain versions for CI are pinned in `.github/actions/setup-tools/action.yml`
+(including `betterleaks` `1.10.1`, matching the container, with automatic config loading disabled by default);
+the dev container pins Node (`"26"`) and tracks the feature defaults for the rest,
+so a container rebuild can run a newer patch release for `pre-commit` or `rust-just`.
 When one changes, check the other.
 
 Not in CI: `just publish-check`,

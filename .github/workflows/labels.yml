@@ -1,18 +1,15 @@
 # Applies .github/labels.json to this repository when a push to main changes
-# it, or on dispatch (`just labels --apply`). The job holds `issues: write`,
+# it; manual syncing uses `just labels --apply`. The job holds `issues: write`,
 # the least permission that can edit labels, so this workflow never runs on a
 # pull-request event: that token stays out of reach of code nobody reviewed
-# yet. The checkout names main, so a rerun or a dispatch from any branch
-# applies what main holds now, never an older declaration. No Node dependency
-# is installed: the token is given only to a step that runs the repository's
-# own script.
+# yet. The checkout names main, and no Node dependency is installed: the token
+# is given only to a step that runs the repository's own script.
 name: labels
 
 on:
   push:
     branches: [main]
     paths: [".github/labels.json"]
-  workflow_dispatch:
 
 permissions: {}
 

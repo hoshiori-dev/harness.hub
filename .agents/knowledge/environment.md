@@ -20,9 +20,10 @@ and that is the narrower of the two.
   where it normally does; session logs never enter the repository.
 
 As of 2026-12-01 this container definition has not been built once.
-It pins Node (`"26"`) and tracks the `:1` feature defaults for `pre-commit`, `rust-just`, and `betterleaks`,
-so a container build can hold newer patch releases than `.github/actions/setup-tools/action.yml`
-(for example, `betterleaks` 1.10.1 vs CI 1.9.0).
+It pins Node (`"26"`) and tracks the `:1` feature defaults for `pre-commit`, `rust-just`, and `betterleaks`
+(note `betterleaks` is pinned to `1.10.1` in `.github/actions/setup-tools/action.yml` matching the container,
+with automatic config loading disabled by default),
+so a container build can hold newer patch releases than CI for the other feature tools.
 Rebuilding the container is done by a person.
 Report a tool that is missing after a rebuild; do not install it by hand.
 

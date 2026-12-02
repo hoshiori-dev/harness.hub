@@ -36,9 +36,9 @@ hub-check:
 harness-check:
     node scripts/check_harness.ts
 
-# Fails when the repository root holds a file that waives secret findings. The scanner reads such a file from the root of the tree it scans, tracked or not, so one line in it would turn a finding off.
+# Fails when the repository root holds an ignore or config file that could waive secret findings. The scanner disables automatic config loading by default, and refusing these files at root prevents any waiver file from taking effect.
 _no-scan-waiver:
-    @for name in .gitleaksignore .betterleaksignore; do if [ -e "$name" ] || [ -L "$name" ]; then echo "error: a secret-scan ignore file waives findings and is not allowed here; remove: $name" >&2; exit 2; fi; done
+    @for name in .gitleaksignore .betterleaksignore .gitleaks.toml .betterleaks.toml; do if [ -e "$name" ] || [ -L "$name" ]; then echo "error: a secret-scan ignore or config file waives findings and is not allowed here; remove: $name" >&2; exit 2; fi; done
 
 # Secret scan of the working tree. An inline allow comment waives nothing. The scanner's own rules skip some file names (lockfiles, images, PDFs): a secret there is not found.
 secrets: _no-scan-waiver

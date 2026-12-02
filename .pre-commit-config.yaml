@@ -22,11 +22,11 @@ repos:
   - repo: local
     hooks:
       - id: no-scan-waiver
-        name: no secret-scan ignore file
+        name: no secret-scan ignore or config file
         entry: >-
-          bash -c 'for f in .gitleaksignore .betterleaksignore; do
+          bash -c 'for f in .gitleaksignore .betterleaksignore .gitleaks.toml .betterleaks.toml; do
           if [ -e "$f" ] || [ -L "$f" ]; then
-          echo "error: a secret-scan ignore file waives findings and is not allowed here; remove: $f" >&2;
+          echo "error: a secret-scan ignore or config file waives findings and is not allowed here; remove: $f" >&2;
           exit 1; fi; done'
         language: system
         always_run: true

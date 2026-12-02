@@ -330,6 +330,11 @@ test("skill-file: a skill directory without SKILL.md", () => {
   files[".agents/skills/empty/notes.md"] = "notes\n";
   files[".claude/skills/empty"] = { symlink: "../../.agents/skills/empty" };
   assertFindings(files, [".agents/skills/empty: skill-file"]);
+
+  const dirSkill = harness();
+  dirSkill[".agents/skills/empty/SKILL.md/notes.md"] = "notes\n";
+  dirSkill[".claude/skills/empty"] = { symlink: "../../.agents/skills/empty" };
+  assertFindings(dirSkill, [".agents/skills/empty: skill-file"]);
 });
 
 test("skill-link: missing, a copy, a wrong target, and a stale entry", () => {

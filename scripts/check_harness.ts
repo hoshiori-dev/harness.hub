@@ -564,7 +564,7 @@ function checkProjectSkills(skills: string[]): void {
     }
     if (
       !linkedDocs.has(`${SKILLS}/${name}/${SKILL_FILE}`) &&
-      !has(`${SKILLS}/${name}/${SKILL_FILE}`)
+      !isDocument(`${SKILLS}/${name}/${SKILL_FILE}`)
     ) {
       findings.add({
         file: `${SKILLS}/${name}`,
