@@ -100,7 +100,6 @@ is never an agent's judgement, and never rides along with another change.
 
 ## Arriving later
 
-The entries (with `README.md`'s rules) and the website
-arrive in later tasks.
-Each adds its own knowledge file, routing row, and sync rows
+The website arrives in a later task.
+It adds its own knowledge file, routing row, and sync rows
 in the change that brings it.

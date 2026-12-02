@@ -1,0 +1,93 @@
+# harness.hub
+
+[English](README.md) ·
+[网站](https://hoshiori-dev.github.io/harness.hub/zh/) ·
+[格式规范](https://hoshiori-dev.github.io/harness.md/zh/spec/)
+
+`harness.hub` 收集现成的 `HARNESS.md` 设计。
+每个条目都是一个 `skills/<name>/` 目录，主文件是 `SKILL.md`，
+写明适合某一类项目的 Agent harness 设计，或者其中明确划出的一部分。
+
+所有条目都遵循 [HARNESS.md 格式规范](https://hoshiori-dev.github.io/harness.md/zh/spec/)，
+也可以在 [hub 网站](https://hoshiori-dev.github.io/harness.hub/zh/)上浏览和搜索。
+
+## 条目
+
+| 条目 | 适用于 |
+| --- | --- |
+| [exploratory-prototype](skills/exploratory-prototype/SKILL.md) | 原型、演示或实验：一个人，Agent 每一轮都有人看着，代码一个季度内就会丢弃。有意做得很薄。 |
+| [production-engineering](skills/production-engineering/SKILL.md) | 团队维护多年的生产代码库，改错了会影响用户、数据或资金。harness 的每一层都写全了，并由机器强制执行。 |
+| [solo-open-source-library](skills/solo-open-source-library/SKILL.md) | 一位维护者、接受外部贡献的公开库。守住公开 API 和发布，其余地方流程从简。 |
+
+## 使用条目
+
+1. 挑一份 Context 章节最接近你项目的条目。
+   先读 Context：它列出了这份设计默认成立的条件，
+   前提不对，搭出来的 harness 不是太重就是太轻。
+2. 在你的仓库里打开编码 Agent，把条目 `SKILL.md` 的地址交给它，
+   说明项目要做什么。例如：
+   “这是一个用 Go 写的支付 API，每周部署一次。请阅读
+   https://raw.githubusercontent.com/hoshiori-dev/harness.hub/main/skills/production-engineering/SKILL.md
+   作为参考，和我一起为这个项目设计 Agent harness。
+   提出方案前，先指出它的 Context 有哪些地方对不上；
+   写任何文件前，先给我看计划。”
+3. 和 Agent 一起核对计划。
+   理由在你的项目里成立的决定就保留，前提不合的就改掉，
+   计划确定之后再动手搭建。
+
+因为 `skills/` 下只放条目，仓库里其他位置的 `SKILL.md` 都带有 `metadata.internal: "true"`，
+所以 skill 安装器只会列出这些条目。
+不过，条目仍然是给你和 Agent 一起权衡的参考设计，不是拿来原地执行的命令。
+搭完 harness 之后，条目不必留在你的仓库里；
+`SKILL.md` 旁边附带的脚本或模板只是参考副本，由 Agent 按你同意的计划改写进项目，不要原地运行。
+条目不依赖任何插件，没见过这种格式的 Agent 凭地址就能直接读懂。
+
+## 条目规则
+
+每个条目都是符合 `HARNESS.md` 格式的 `skills/<name>/` 目录，主文件是 `SKILL.md`，旁边可以放其他文件。
+`skills/` 目录下只允许放条目目录，不能放别的东西。
+在格式规范之外，hub 还要求以下几点：
+
+- **目录结构与保留文件**：
+  `skills/<name>/` 根目录下不能有 `index.html`（网站会在这个地址提供条目页面），
+  不能有符号链接，不能有以点开头的文件或目录，
+  条目内任何位置也不能出现第二个 `SKILL.md`（不区分大小写）。
+- **Frontmatter 与元数据**：
+  frontmatter 里必须有非空的 `license`，例如 `license: Apache-2.0`；
+  `metadata.type` 必须是 `harness-design`；
+  `metadata.tags` 是一个字符串，
+  写一个或多个全小写、用连字符连接的标签，彼此不重复，用逗号分隔，例如 `tags: open-source, library`。
+  `metadata.based-on` 为可选项，用逗号分隔一个或多个带主机名且不含账号密码的 `http://` 或 `https://` 地址，
+  URL 本身若含逗号则写成 `%2C`。
+  `metadata` 下只允许 `type`、`version`、`tags` 和 `based-on` 这四个键。
+  不能出现规范未定义的顶层键，也不能使用 `allowed-tools`；
+  校验器会把所有警告一并判为不通过。
+- **链接与附带文件**：
+  条目内的相对链接必须都能在 `skills/<name>/` 内找到目标，
+  条目里的每个文件都要有链接指到，
+  任何相对链接都不能超出条目目录之外。
+  引用外部资料（包括本仓库其他位置的文件）时，请写完整 URL 或直接用文字说明。
+  `SKILL.md` 旁边的其他文件应紧扣主题，不绑死在单个项目上；
+  实在避不开项目信息的地方，要在 `SKILL.md` 里写清楚替换什么、怎么替换。
+- **语言、隐私与范围**：
+  所有文件都用英文写作，保持通用，不能包含私有项目名称、主机名、路径或凭证。
+  条目可以覆盖整套 harness，也可以只覆盖明确说明的一部分，
+  `description` 和 `SKILL.md` 的导言都要写清楚属于哪一种，部分条目还要交代哪些部分留给读者自行设计。
+  条目在声明的范围内必须足够完整，让没装插件的 Agent 单凭这些文件就能设计并搭建出对应内容：
+  每项决定都要交代理由和前提，文件名、命令、工具和阈值只作示例，不能代替决定本身。
+  条目从 `SKILL.md` 的地址就能直接使用，不要指示读者把它保存到哪里或何时删除。
+
+## 贡献条目
+
+新增条目或修改现有条目直接提交 pull request 即可，不需要先开 issue。
+合并前要满足两个条件：校验器全部通过，且维护者评审过实质内容。
+
+评审主要看实质内容：
+新条目应当面向现有条目覆盖不到的一类项目，做出不同的设计决定，而不是把同一套决定换种说法。
+如果能在 pull request 里写明这份设计用在了哪个项目上，以及让 Agent 照着搭建后你调整了哪些地方，会更有助于评审。
+
+在仓库根目录运行下面的命令，可以在本地检查所有条目：
+
+```sh
+just hub-check
+```

@@ -1,1 +1,121 @@
 # harness.hub
+
+[中文](README.zh.md) ·
+[Website](https://hoshiori-dev.github.io/harness.hub/) ·
+[Format Specification](https://hoshiori-dev.github.io/harness.md/spec/)
+
+`harness.hub` is the skill repository of ready-to-use `HARNESS.md` designs.
+Each entry is a directory `skills/<name>/` whose main file is `SKILL.md`:
+an agent harness design, or one stated part of a harness,
+for one kind of project.
+
+Every entry follows the
+[HARNESS.md specification](https://hoshiori-dev.github.io/harness.md/spec/)
+and can be browsed or searched on the
+[hub website](https://hoshiori-dev.github.io/harness.hub/).
+
+## Entries
+
+| Entry | For |
+| --- | --- |
+| [exploratory-prototype](skills/exploratory-prototype/SKILL.md) | A prototype, demo, or experiment: one person, an agent watched turn by turn, code that will be thrown away within a quarter. Thin on purpose. |
+| [production-engineering](skills/production-engineering/SKILL.md) | A production codebase a team maintains for years, where a wrong change reaches users, data, or money. Every layer of the harness is filled in and enforced by machine. |
+| [solo-open-source-library](skills/solo-open-source-library/SKILL.md) | A public library with one maintainer and outside contributors. Guards the public API and the release, and asks for little process elsewhere. |
+
+## Using an entry
+
+1. Pick the entry whose Context section is closest to your project.
+   Read Context first:
+   it states what the design takes for granted,
+   and a design built on the wrong assumptions will be too heavy or too light.
+2. Open your coding agent in your repository,
+   give it the address of the entry's `SKILL.md`,
+   and tell it what your project is for. For example:
+   "This is a payments API in Go, deployed weekly.
+   Read
+   https://raw.githubusercontent.com/hoshiori-dev/harness.hub/main/skills/production-engineering/SKILL.md
+   as a reference and design an agent harness for this project with me.
+   Tell me where its Context does not fit before you propose anything,
+   and show me a plan before you write a file."
+3. Review the plan with your agent.
+   Keep the decisions whose reasons hold for your project,
+   change the ones whose premises do not match,
+   and approve the plan before anything is built.
+
+Skill installers also find `skills/<name>/`,
+because `skills/` holds only entries and every project skill outside it
+carries `metadata.internal: "true"`.
+Even so, an entry is a reference to weigh with an agent,
+not a set of commands to run in place.
+You do not need to keep it in your repository after building your harness,
+and any script or template beside `SKILL.md` is a reference copy
+that your agent adapts into your project under your approved plan.
+No plugin is needed: an agent that has never seen this format
+can read an entry from its address alone.
+
+## Entry rules
+
+An entry is a directory `skills/<name>/` that conforms to `HARNESS.md`:
+its main file is `SKILL.md`, and other files may sit beside it.
+`skills/` holds entry directories and nothing else.
+Beyond the format specification, the hub enforces these rules:
+
+- **Layout and reserved files:**
+  no `index.html` directly inside `skills/<name>/`
+  (the website serves the entry's page at that address),
+  no symbolic links,
+  no file or directory whose name starts with a dot,
+  and no second `SKILL.md` anywhere inside the entry in any letter case.
+- **Frontmatter and metadata:**
+  `license` is present and non-empty (for example `license: Apache-2.0`),
+  `metadata.type` is `harness-design`,
+  and `metadata.tags` is a string of one or more distinct,
+  lowercase, hyphenated tags separated by commas
+  (for example `tags: open-source, library`).
+  `metadata.based-on` is optional:
+  a comma-separated string of `http://` or `https://` URLs with a host
+  and without credentials (encode any comma inside a URL as `%2C`).
+  Only `type`, `version`, `tags`, and `based-on` are allowed under `metadata`.
+  No unknown top-level key and no `allowed-tools` key may appear;
+  the validator treats every warning as a failure.
+- **Links and bundled files:**
+  every relative link resolves inside `skills/<name>/`,
+  a link reaches every file in the entry,
+  and no relative link leaves the entry directory.
+  External references, including files elsewhere in this repository,
+  use a full URL or plain text.
+  Any file beside `SKILL.md` stays on topic,
+  independent of any one project,
+  and clear about what to replace where project values are unavoidable.
+- **Language, privacy, and scope:**
+  every file is in English and generic,
+  with no private project names, hostnames, paths, or credentials.
+  The entry covers a complete harness or a stated part of one,
+  and states which in both `description` and the introduction of `SKILL.md`
+  (a partial entry says what it leaves to the reader).
+  It is sufficient within that scope:
+  an agent with no plugin can design and build what it covers
+  from the entry's files alone,
+  with decisions, reasons, and premises stated,
+  and paths, commands, tools, or thresholds given as examples rather than substitutes.
+  It works from the address of `SKILL.md` without telling the reader
+  where to save it or when to delete it.
+
+## Contributing an entry
+
+New entries and edits to existing ones go straight to a pull request;
+no issue is needed beforehand for an entry.
+Two things must hold before merge:
+the checks pass, and the maintainer has reviewed the substance.
+
+Substance review looks at whether the entry serves a kind of project
+the existing entries handle poorly,
+with different decisions rather than the same design reworded.
+Saying in the pull request which project you tested the design on
+and what you adjusted afterward helps review.
+
+Run the entry check locally from the repository root:
+
+```sh
+just hub-check
+```

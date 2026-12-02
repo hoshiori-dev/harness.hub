@@ -55,7 +55,7 @@ The other conditions are in `.agents/knowledge/conditions.md`.
 
 ```text
 skills/<name>/SKILL.md     <- the entries
-README.md                  <- for people; the entry rules arrive with the entries
+README.md  README.zh.md    <- for people; entry index, usage, and rules
 scripts/  scripts/lib/     <- the checks (TypeScript on Node) and their tests
 .agents/knowledge/         <- knowledge files, read on demand
 .agents/skills/            <- project skills (.claude/skills links to each)
@@ -106,9 +106,9 @@ further task commits → independent review, ready → maintainer squash-merges.
 
 | When this changes | Update |
 |---|---|
-| An entry rule | `README.md`, `scripts/check_hub.ts` and its test, `.agents/knowledge/entries.md` |
+| An entry rule | `README.md`, `README.zh.md`, `scripts/check_hub.ts` and its test, `.agents/knowledge/entries.md` |
 | A `justfile` recipe or CI job | the Validation table above, `.agents/knowledge/checks.md` |
-| `README.md` | its Chinese mirror, once one exists, same change |
+| `README.md` | `README.zh.md`, same change |
 | A project skill is added or removed | its `.claude/skills` link, `metadata.internal` in its frontmatter |
 | A remote setting | `.agents/knowledge/platform-settings.md` |
 | A premise above, a rule here, a check, a permission | this file and the knowledge file that explains it, same pull request |
