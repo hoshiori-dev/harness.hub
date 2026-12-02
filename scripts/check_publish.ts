@@ -7,6 +7,7 @@
 // waived: no ignore file, baseline, or inline allow comment is honoured.
 //
 //   check_publish.ts [<file>...] [--commits <range>]...
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,21 +89,19 @@ const SAFE_HOME_USERS = new Set([
   ...PLACEHOLDER_USERS,
 ]);
 const SAFE_USERS_FOLDERS = new Set(["runner", "Shared", "Public", ...PLACEHOLDER_USERS]);
-// A line of a file that is not text, as `git log --text` prints it: bytes
-// that are no UTF-8 arrive as U+FFFD, and compressed data holds control
-// characters. The patterns for addresses and paths match such bytes by
-// chance (a tilde, two letters, a slash in an image), and nobody can fix that finding, so the
-// personal-data scan leaves these lines out. The secret scan reads them.
-// Up to two such characters are let through: the byte order mark of a
-// UTF-16 file arrives as two U+FFFD in front of text that must be read.
-const NOT_TEXT = /(?![\t\r])\p{Cc}|\ufffd/gu;
-const NOT_TEXT_ALLOWED = 2;
+// Non-UTF-8 files (images, compressed archives) hold bytes that decode as
+// U+FFFD and match address or path patterns by chance; personal-data
+// scanning skips a file section whose added bytes are not valid UTF-8
+// (after removing NUL bytes and an optional leading UTF-16 BOM). The secret
+// scan still reads them.
 
 interface Input {
   label: string;
   lines: string[];
   /** A `git log -p` listing: findings name the commit, not a line of the listing. */
   isLog: boolean;
+  /** Line indices belonging to non-UTF-8 / binary file sections in `isLog`. */
+  skippedPersonalLines?: Set<number>;
 }
 
 interface Place {
@@ -113,7 +112,9 @@ interface Place {
 // A scanner configuration named in the environment for another project
 // could allow what this gate must report; the scan runs on the defaults.
 delete process.env.BETTERLEAKS_CONFIG;
+delete process.env.BETTERLEAKS_CONFIG_TOML;
 delete process.env.GITLEAKS_CONFIG;
+delete process.env.GITLEAKS_CONFIG_TOML;
 
 const inputs: Input[] = [];
 const args = process.argv.slice(2);
@@ -124,7 +125,7 @@ for (let i = 0; i < args.length; i++) {
     // A range that starts with a dash would be read by git as an option.
     if (range === undefined || range === "" || range.startsWith("-"))
       fail("--commits needs a git range, e.g. origin/main..HEAD");
-    const log = run("git", [
+    const log = runGitLogBytes([
       // With `log.showRoot=false` in somebody's configuration git prints no
       // diff for a commit without a parent, and it would pass unread.
       "-c",
@@ -154,22 +155,13 @@ for (let i = 0; i < args.length; i++) {
     if (log.code !== 0) fail(`git log ${range} exited ${log.code}: ${log.stderr.trim()}`);
     // A reversed or misspelt range lists nothing, and nothing scanned must
     // never read as a pass.
-    if (log.stdout.trim() === "") {
+    if (log.stdout.toString("utf8").trim() === "") {
       fail(
         `the range ${range} names no commit, so nothing would be scanned; write it as <base>..HEAD, for example origin/main..HEAD`,
       );
     }
-    // UTF-16 text arrives with a NUL byte beside every character; without
-    // them it reads as text again, for both scans.
-    //
-    // Removed lines are left out: they are already public on the base, and
-    // a commit that deletes a leak must not be blocked for showing it. A
-    // hunk header repeats a line of the base after its `@@`, so it goes too.
-    const lines = log.stdout
-      .replaceAll("\0", "")
-      .split("\n")
-      .filter((line) => !line.startsWith("-") && !line.startsWith("@@ "));
-    inputs.push({ label: `commits ${range}`, lines, isLog: true });
+    const { lines, skippedPersonalLines } = parseLogBytes(log.stdout);
+    inputs.push({ label: `commits ${range}`, lines, isLog: true, skippedPersonalLines });
   } else if (arg.startsWith("-")) {
     fail(`unknown argument ${arg}; pass files and --commits <range>`);
   } else {
@@ -296,9 +288,92 @@ function isPersonalEmail(address: string, line: string, index: number): boolean 
   return true;
 }
 
+function runGitLogBytes(args: string[]): { code: number; stdout: Buffer; stderr: string } {
+  const result = spawnSync("git", args, { maxBuffer: 64 * 1024 * 1024 });
+  if (result.error) fail(`cannot run git: ${result.error.message}`);
+  return {
+    code: result.status ?? 1,
+    stdout: result.stdout ?? Buffer.alloc(0),
+    stderr: result.stderr?.toString("utf8") ?? "",
+  };
+}
+
+function isValidUtf8Text(chunks: Buffer[]): boolean {
+  if (chunks.length === 0) return true;
+  let bytes = Buffer.concat(chunks);
+  // A UTF-16 BOM arrives as 0xff 0xfe or 0xfe 0xff at the start of the file.
+  if (
+    bytes.length >= 2 &&
+    ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff))
+  ) {
+    bytes = bytes.subarray(2);
+  }
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch (error) {
+    if (error instanceof TypeError) return false;
+    throw error;
+  }
+}
+
+/**
+ * Splits raw `git log -p` output into filtered text lines (NUL bytes stripped,
+ * removed lines and hunk headers dropped) and identifies lines belonging to
+ * non-UTF-8 file sections so the personal-data scan skips them per file.
+ */
+function parseLogBytes(raw: Buffer): { lines: string[]; skippedPersonalLines: Set<number> } {
+  const lines: string[] = [];
+  const skippedPersonalLines = new Set<number>();
+  const lossy = new TextDecoder("utf-8");
+
+  let inFile = false;
+  let fileLineIndices: number[] = [];
+  let fileAddedPayloads: Buffer[] = [];
+
+  const flushFile = (): void => {
+    if (fileLineIndices.length > 0 && !isValidUtf8Text(fileAddedPayloads)) {
+      for (const idx of fileLineIndices) skippedPersonalLines.add(idx);
+    }
+    fileLineIndices = [];
+    fileAddedPayloads = [];
+  };
+
+  let start = 0;
+  for (let i = 0; i <= raw.length; i++) {
+    if (i < raw.length && raw[i] !== 0x0a) continue;
+    const rawLine = raw.subarray(start, i);
+    start = i + 1;
+
+    // Strip NUL bytes (for UTF-16 and NUL-padded text) before line checks.
+    const clean = rawLine.includes(0) ? Buffer.from(rawLine.filter((byte) => byte !== 0)) : rawLine;
+    const text = lossy.decode(clean);
+    if (text.startsWith("-") || text.startsWith("@@ ")) continue;
+
+    const lineIndex = lines.length;
+    lines.push(text);
+
+    if (/^commit [0-9a-f]{7}/.test(text) || text.startsWith("diff --git ")) {
+      flushFile();
+      inFile = false;
+      continue;
+    }
+    if (text.startsWith("+++ ")) {
+      inFile = true;
+      continue;
+    }
+    if (inFile && clean[0] === 0x2b) {
+      fileLineIndices.push(lineIndex);
+      fileAddedPayloads.push(clean.subarray(1));
+    }
+  }
+  flushFile();
+  return { lines, skippedPersonalLines };
+}
+
 function scanPersonalData(input: Input, places: Place[]): void {
   for (const [index, line] of input.lines.entries()) {
-    if (input.isLog && (line.match(NOT_TEXT)?.length ?? 0) > NOT_TEXT_ALLOWED) continue;
+    if (input.skippedPersonalLines?.has(index)) continue;
     const place = places[index] ?? { file: input.label };
     for (const m of line.matchAll(EMAIL)) {
       if (!isPersonalEmail(m[0], line, m.index)) continue;

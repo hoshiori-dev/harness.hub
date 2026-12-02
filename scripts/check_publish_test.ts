@@ -388,19 +388,34 @@ test("check_publish exits 2 on a range that is a path or names no commit", () =>
 test("check_publish passes an added file that is not text", () => {
   const { root, git, scan } = repository();
   // Bytes no text holds, with what reads as a home path and an address
-  // between them, as compressed data has by chance.
+  // between them, as compressed data has by chance, plus a clean ASCII line.
   const noise = Buffer.from([0xff, 0xd8, 0x01, 0x02, 0x9c, 0xfe]);
-  const line = Buffer.concat([
+  const noisyLine = Buffer.concat([
     noise,
     Buffer.from(` ${["~yF", "x"].join("/")} ${["k", "V.EFy"].join("@")} ${PERSON_HOME}/x `),
     noise,
   ]);
-  writeFileSync(join(root, "img.png"), Buffer.concat([line, Buffer.from("\n"), line]));
+  const asciiLine = Buffer.from(
+    ` ${["~yF", "x"].join("/")} ${["k", "V.EFy"].join("@")} ${PERSON_HOME}/x `,
+  );
+  writeFileSync(join(root, "img.png"), Buffer.concat([noisyLine, Buffer.from("\n"), asciiLine]));
   git("add", "img.png");
   git("commit", "-qm", "chore: add an image");
   const result = scan("HEAD~1..HEAD");
   assert.equal(result.output, "check_publish: ok\n");
   assert.equal(result.code, 0);
+});
+
+test("check_publish scans UTF-8 added lines even with control characters", () => {
+  const { root, git, scan } = repository();
+  const ansiLine = `\x1b[31m\x1b[1m\x1b[4m ${PERSON_EMAIL}\x1b[0m \x1b[32m ${PERSON_HOME}/x\x1b[0m\n`;
+  writeFileSync(join(root, "ansi.log"), ansiLine);
+  git("add", "ansi.log");
+  git("commit", "-qm", "chore: add ansi log");
+  const result = scan("HEAD~1..HEAD");
+  assert.equal(result.code, 1, result.output);
+  assert.match(result.output, /\(commit [0-9a-f]{7}, ansi\.log\): publish-email/);
+  assert.match(result.output, /\(commit [0-9a-f]{7}, ansi\.log\): publish-path/);
 });
 
 test("check_publish leaves the unchanged lines around a change alone", () => {
@@ -441,15 +456,17 @@ test("check_publish passes the words a text uses in place of a user name", () =>
 
 test("check_publish ignores a scanner configuration named in the environment", () => {
   const { root, env } = setup({ "body.md": "fine\n" });
-  // This stand-in fails when either variable reaches it.
+  // This stand-in fails when any of these variables reaches it.
   writeFileSync(
     join(root, "bin/betterleaks"),
-    `#!/bin/sh\nif [ -n "\${BETTERLEAKS_CONFIG:-}\${GITLEAKS_CONFIG:-}" ]; then exit 3; fi\nexit 0\n`,
+    `#!/bin/sh\nif [ -n "\${BETTERLEAKS_CONFIG:-}\${BETTERLEAKS_CONFIG_TOML:-}\${GITLEAKS_CONFIG:-}\${GITLEAKS_CONFIG_TOML:-}" ]; then exit 3; fi\nexit 0\n`,
   );
   const result = runScript("check_publish.ts", ["body.md"], root, {
     ...env,
     BETTERLEAKS_CONFIG: "/x/allow.toml",
+    BETTERLEAKS_CONFIG_TOML: "allow = true",
     GITLEAKS_CONFIG: "/x/allow.toml",
+    GITLEAKS_CONFIG_TOML: "allow = true",
   });
   assert.equal(result.output, "check_publish: ok\n");
 });

@@ -23,8 +23,8 @@
 //   with tabs under a list item is prose too;
 // - a named path is checked only when it starts with one of TOP_LEVEL_DIRS
 //   or is one of ROOT_FILES, and a recipe only inside a code span.
-import { lstatSync, readdirSync, readlinkSync, statSync } from "node:fs";
-import { dirname, join, normalize, resolve } from "node:path";
+import { lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { join, posix, resolve, sep } from "node:path";
 import { exists, Findings, fail, failUnexpected, readText } from "./lib/findings.ts";
 
 const ENTRYPOINT = "AGENTS.md";
@@ -89,7 +89,6 @@ const ROOT_FILES = [
   "tsconfig.json",
   "package.json",
   ".pre-commit-config.yaml",
-  ".betterleaks.toml",
 ];
 
 /** How many lines from the top a knowledge file has to say when it is read. */
@@ -118,12 +117,14 @@ if (args.length > 1 || args[0]?.startsWith("-")) {
   process.exit(2);
 }
 const root = resolve(args[0] ?? process.cwd());
+let rootReal = root;
 const findings = new Findings();
 /** The documents that are symbolic links: reported once, and never opened. */
 const linkedDocs = new Set<string>();
 
 try {
   if (!isDirectory(root)) fail(`${root} is not a directory`);
+  rootReal = realpathSync(root);
   main();
 } catch (error) {
   // An error nobody planned for is the check failing, not a finding.
@@ -132,21 +133,27 @@ try {
 process.exit(findings.report("harness-check"));
 
 function main(): void {
+  const { files: knowledgeList, symlinks: knowledgeSymlinks } = scanKnowledge();
+  const skills = projectSkills();
   checkSymlinks([
     ENTRYPOINT,
     JUSTFILE,
     README,
     README_MIRROR,
-    ...knowledgeFiles(),
-    ...projectSkills().map((name) => `${SKILLS}/${name}/${SKILL_FILE}`),
+    KNOWLEDGE,
+    SKILLS,
+    SKILL_LINKS,
+    ...knowledgeSymlinks,
+    ...knowledgeList,
+    ...skills.map((name) => `${SKILLS}/${name}/${SKILL_FILE}`),
   ]);
-  const knowledge = knowledgeFiles().filter(isDocument);
+  const knowledge = knowledgeList.filter(isDocument);
   const docs = (isDocument(ENTRYPOINT) ? [ENTRYPOINT] : []).concat(knowledge, skillFiles());
   checkRequiredPaths();
   checkEntrypoint();
   checkDocs(docs);
   checkKnowledge(knowledge);
-  checkProjectSkills();
+  checkProjectSkills(skills);
   checkMirror();
 }
 
@@ -196,16 +203,38 @@ function isDocument(path: string): boolean {
   return has(path) && !linkedDocs.has(path) && !hasDirectory(path);
 }
 
-/** Follows symbolic links: a link to a directory is a directory. */
+/** Whether `relPath` stays inside `root` and resolves to an existing entry inside `rootReal`. */
+function existsInRepo(relPath: string): boolean {
+  const norm = posix.normalize(relPath.replaceAll("\\", "/").replace(/^\/+/, ""));
+  if (norm === ".." || norm.startsWith("../")) return false;
+  // A harness document that is a symlink already has a `doc-symlink` finding.
+  if (linkedDocs.has(norm)) return true;
+  const full = join(root, norm);
+  if (!exists(full)) return false;
+  try {
+    const real = realpathSync(full);
+    return real === rootReal || real.startsWith(rootReal + sep);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP" || code === "ENAMETOOLONG") {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** Follows symbolic links on `root` itself when validating the CLI argument. */
 function isDirectory(path: string): boolean {
   return exists(path) && statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
+/** Never follows symbolic links inside the repository. */
 function hasDirectory(path: string): boolean {
-  return isDirectory(join(root, path));
+  if (firstLink(path) !== null) return false;
+  return lstatSync(join(root, path), { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
-/** Entry names of a directory, sorted; none when the directory is missing. */
+/** Entry names of a directory, sorted; none when the directory is missing or behind a symlink. */
 function entries(path: string): string[] {
   if (!hasDirectory(path)) return [];
   return readdirSync(join(root, path))
@@ -213,21 +242,34 @@ function entries(path: string): string[] {
     .sort();
 }
 
-/** Every Markdown file under the knowledge directory, at any depth. */
-function knowledgeFiles(): string[] {
-  const walk = (directory: string): string[] =>
-    entries(directory).flatMap((name) => {
+/** Every Markdown file and any symlinked entries under the knowledge directory, at any depth. */
+function scanKnowledge(): { files: string[]; symlinks: string[] } {
+  if (firstLink(KNOWLEDGE) !== null) return { files: [], symlinks: [] };
+  const files: string[] = [];
+  const symlinks: string[] = [];
+  const walk = (directory: string): void => {
+    for (const name of entries(directory)) {
       const path = `${directory}/${name}`;
-      // A symbolic link to a directory is not followed: it could lead back here.
-      if (hasDirectory(path)) return linkTarget(path) === null ? walk(path) : [];
-      return name.endsWith(".md") ? [path] : [];
-    });
-  return walk(KNOWLEDGE);
+      if (lstatSync(join(root, path)).isSymbolicLink()) {
+        symlinks.push(path);
+        continue;
+      }
+      if (hasDirectory(path)) {
+        walk(path);
+      } else if (name.endsWith(".md")) {
+        files.push(path);
+      }
+    }
+  };
+  walk(KNOWLEDGE);
+  return { files, symlinks };
 }
 
-/** The directories under the skills directory: one project skill each. */
+/** The directories (and symlinked entries, for doc-symlink reporting) under the skills directory. */
 function projectSkills(): string[] {
-  return entries(SKILLS).filter((name) => hasDirectory(`${SKILLS}/${name}`));
+  return entries(SKILLS).filter(
+    (name) => firstLink(`${SKILLS}/${name}`) !== null || hasDirectory(`${SKILLS}/${name}`),
+  );
 }
 
 /** The main file of every project skill whose prose is this repository's own. */
@@ -278,6 +320,8 @@ function checkRequiredPaths(): void {
   for (const required of REQUIRED_PATHS) {
     const wantsDirectory = required.endsWith("/");
     const path = required.replace(/\/$/, "");
+    // Already reported by checkSymlinks; never probe through a symlink.
+    if (firstLink(path) !== null) continue;
     if (!has(path)) {
       findings.add({
         file: path,
@@ -346,8 +390,10 @@ function checkLinks(doc: string, line: Line): void {
     // A fragment and a query address something inside the file.
     const path = target.split(/[?#]/)[0] ?? "";
     if (path === "") continue;
-    const resolved = path.startsWith("/") ? path : join(dirname(doc), path);
-    if (has(normalize(resolved))) continue;
+    const resolved = path.startsWith("/")
+      ? path.replace(/^\/+/, "")
+      : posix.join(posix.dirname(doc), path);
+    if (existsInRepo(resolved)) continue;
     findings.add({
       file: doc,
       line: line.number,
@@ -366,7 +412,7 @@ function checkNamedPath(doc: string, line: Line, span: string): void {
   const ofThisRepository = path.includes("/")
     ? TOP_LEVEL_DIRS.includes(first)
     : TOP_LEVEL_DIRS.includes(path) || ROOT_FILES.includes(path);
-  if (!ofThisRepository || has(path)) return;
+  if (!ofThisRepository || existsInRepo(path)) return;
   findings.add({
     file: doc,
     line: line.number,
@@ -442,8 +488,8 @@ function linkTarget(path: string): string | null {
   }
 }
 
-function checkProjectSkills(): void {
-  const skills = projectSkills();
+function checkProjectSkills(skills: string[]): void {
+  if (firstLink(SKILLS) !== null || firstLink(SKILL_LINKS) !== null) return;
   const badName = (path: string): void => {
     findings.add({
       file: path,
@@ -460,7 +506,10 @@ function checkProjectSkills(): void {
       badName(`${SKILLS}/${name}`);
       continue;
     }
-    if (!has(`${SKILLS}/${name}/${SKILL_FILE}`)) {
+    if (
+      !linkedDocs.has(`${SKILLS}/${name}/${SKILL_FILE}`) &&
+      !has(`${SKILLS}/${name}/${SKILL_FILE}`)
+    ) {
       findings.add({
         file: `${SKILLS}/${name}`,
         rule: "skill-file",

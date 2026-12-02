@@ -16,14 +16,16 @@ Classify every action before taking it.
    edit files, create a branch, run checks, commit locally.
    Do it; ask nothing.
 2. **Outward, on your own task:**
-   create the task's issue, assign yourself to it or un-assign yourself,
+   create the task's issue (with its initial `type:*` and `area:*` labels),
+   assign yourself to it or un-assign yourself,
    push the task's branch,
    open and update its pull request, comment on that issue or pull request,
    mark the pull request ready,
    close your own draft pull request when you abandon the task.
    Do it without asking, after the publishing gate.
 3. **Outward, beyond the task:**
-   label or close anything, comment anywhere else,
+   add or remove a label on any existing issue or pull request,
+   close anything, comment anywhere else,
    open an issue for something found along the way,
    delete anything a person wrote.
    Add it to the pending decisions list and continue with the rest.

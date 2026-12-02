@@ -1,5 +1,5 @@
 name: Set up tools
-description: Installs the toolchain the justfile recipes need (node, pnpm, just, betterleaks). Versions are pinned here; the dev container pins its own through features. The optional parts are skipped by workflows whose recipes do not need them.
+description: Installs the toolchain the justfile recipes need (node, pnpm, just, betterleaks). Versions are pinned here; the dev container pins Node and tracks feature defaults for the rest. The optional parts are skipped by workflows whose recipes do not need them.
 inputs:
   node-deps:
     description: Install pnpm and the Node dependencies from the lockfile ("true" or "false").
@@ -22,7 +22,7 @@ runs:
     - name: Install Node dependencies
       if: inputs.node-deps == 'true'
       shell: bash
-      run: pnpm install --frozen-lockfile
+      run: pnpm install --frozen-lockfile --ignore-scripts
     # pipx is preinstalled on the hosted Ubuntu runners and its bin directory
     # is on PATH; rust-just is the just binary packaged as a wheel, so no
     # further language toolchain is needed.

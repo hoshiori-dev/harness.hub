@@ -612,6 +612,16 @@ test("a file that a symbolic link places outside the directory is reached and no
   assert.deepEqual(validateHarnessMd(join(root, NAME)).findings, []);
 });
 
+test("a link through a symlinked directory that leaves the root is missing", () => {
+  const root = makeTree({
+    "outside/secret.md": "secret\n",
+    [`${NAME}/SKILL.md`]: skill({ body: "\n# T\n\n[ref](sub/secret.md)\n" }),
+    [`${NAME}/sub`]: { symlink: "../outside" },
+  });
+  const result = validateHarnessMd(join(root, NAME));
+  assert.deepEqual(places(result), ["SKILL.md:10 link-missing", "sub:1 file-unreachable"]);
+});
+
 test("a symbolic link whose target is gone is a missing link", () => {
   const result = validate({
     "SKILL.md": skill({ body: "\n# T\n\n[ref](ref.md)\n" }),

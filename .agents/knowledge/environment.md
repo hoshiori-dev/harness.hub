@@ -20,6 +20,9 @@ and that is the narrower of the two.
   where it normally does; session logs never enter the repository.
 
 As of 2026-12-01 this container definition has not been built once.
+It pins Node (`"26"`) and tracks the `:1` feature defaults for `pre-commit`, `rust-just`, and `betterleaks`,
+so a container build can hold newer patch releases than `.github/actions/setup-tools/action.yml`
+(for example, `betterleaks` 1.10.1 vs CI 1.9.0).
 Rebuilding the container is done by a person.
 Report a tool that is missing after a rebuild; do not install it by hand.
 
@@ -31,7 +34,7 @@ Report a tool that is missing after a rebuild; do not install it by hand.
 | `pnpm` | installs the development dependencies from the lockfile | the npm registry |
 | `just` | every documented command is a recipe in the `justfile` | whatever the recipe runs |
 | `pre-commit` | runs the hooks at commit time (`.pre-commit-config.yaml`) | staged files; downloads its hooks once |
-| `betterleaks` | secret scan of files and commits (`.betterleaks.toml`) | local files and git history |
+| `betterleaks` | secret scan of files and commits (default rules) | local files and git history |
 | `gh` | issues, pull requests, comments, readback of settings | everything the logged-in person may write on GitHub |
 | client CLIs (Claude Code, Codex, Antigravity) | run an agent in this checkout | their own login and network access |
 
@@ -66,7 +69,6 @@ and it includes the workflow edit (`.agents/knowledge/checks.md`):
 
 - `.claude/settings.json`
 - `.pre-commit-config.yaml`
-- `.betterleaks.toml`
 - `.github/workflows/`
 - `.devcontainer/`
 

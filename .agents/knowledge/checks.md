@@ -42,7 +42,7 @@ A pull request computes its own statuses: CI runs the workflows, the `justfile`,
 the scripts, and the scan configuration of the pull request itself.
 So green proves nothing about a pull request that changes a file
 the checks run or obey: `.github/`, the `justfile`, `scripts/`,
-`.betterleaks.toml`, `.gitattributes`, `.pre-commit-config.yaml`,
+`.gitattributes`, `.pre-commit-config.yaml`,
 and whatever configures the tools (`package.json`, `pnpm-lock.yaml`,
 `.npmrc`, `.pnpmfile.cjs`, `pnpm-workspace.yaml`, `biome.json`, `tsconfig.json`).
 In short, anything outside `skills/` that is not prose:
@@ -70,8 +70,10 @@ Workflows, under `.github/workflows/`:
 
 CI uses the `pull_request` event with a read-only token.
 `pull_request_target` is not used: content from a fork is untrusted.
-Toolchain versions for CI live in `.github/actions/setup-tools/action.yml`;
-the dev container pins its own. When one changes, check the other.
+Toolchain versions for CI are pinned in `.github/actions/setup-tools/action.yml`;
+the dev container pins Node and tracks the feature defaults for the rest,
+so a container rebuild can run a newer patch release (such as `betterleaks` 1.10.1 vs CI 1.9.0).
+When one changes, check the other.
 
 Not in CI: `just publish-check`,
 which runs on text that is not yet in the repository.
@@ -105,8 +107,8 @@ rerun the job once before investigating.
 whitespace and file basics, Biome, `tsc`, and betterleaks on the staged files.
 
 - Budget: the whole hook finishes in 10 seconds.
-  A slower hook gets bypassed, so a check that does not fit
-  goes into `just check` and CI instead.
+  A slower hook gets bypassed,
+  so a check that does not fit goes into `just check` and CI instead.
 - Never commit with `--no-verify`.
   When the hook refuses a commit, fix what it reports.
 - The hook scans every draft commit,

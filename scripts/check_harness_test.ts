@@ -244,6 +244,54 @@ test("doc-symlink: a document behind a linked directory is not read either", () 
   assert.ok(!result.output.includes("PRIVATE-TEXT") && !result.output.includes("gone.ts"));
 });
 
+test("doc-symlink: symlinked knowledge subdirectories and harness directories are rejected", () => {
+  const outside = makeTree({ "secret.md": "# Outside\n\nPRIVATE-TEXT `scripts/gone.ts`\n" });
+  const sub = harness();
+  sub[".agents/knowledge/sub"] = { symlink: outside };
+  assertFindings(sub, [".agents/knowledge/sub: doc-symlink: is a symbolic link"]);
+
+  for (const dir of [".agents/knowledge", ".agents/skills", ".claude/skills"]) {
+    const linked = harness();
+    for (const key of Object.keys(linked)) {
+      if (key.startsWith(`${dir}/`)) delete linked[key];
+    }
+    linked[dir] = { symlink: outside };
+    const result = check(linked);
+    assert.equal(result.code, 1, `${dir}: ${result.output}`);
+    assert.ok(result.output.includes(`${dir}: doc-symlink: is a symbolic link`), result.output);
+    assert.ok(!result.output.includes("PRIVATE-TEXT") && !result.output.includes("gone.ts"));
+  }
+
+  const emptyOutside = makeTree({});
+  const emptySkill = harness();
+  delete emptySkill[".agents/skills/helper/SKILL.md"];
+  emptySkill[".agents/skills/helper"] = { symlink: emptyOutside };
+  assertFindings(emptySkill, [
+    ".agents/skills/helper/SKILL.md: doc-symlink: is reached through the symbolic link .agents/skills/helper",
+  ]);
+});
+
+test("doc-link and doc-path: paths that escape the repository are rejected", () => {
+  const outside = makeTree({ "secret.txt": "x\n" });
+  const files = harness();
+  files["scripts/escape"] = { symlink: outside };
+  files[knowledge("review")] += [
+    "",
+    `See [up](../../../${outside.split("/").slice(-1)[0]}/secret.txt),`,
+    "[root-up](/../../../etc/passwd),",
+    "and [via-link](../../scripts/escape/secret.txt).",
+    "Paths: `scripts/../../etc/passwd` and `scripts/escape/secret.txt`.",
+    "",
+  ].join("\n");
+  assertFindings(files, [
+    ".agents/knowledge/review.md:5: doc-link: link target ../../../",
+    ".agents/knowledge/review.md:6: doc-link: link target /../../../etc/passwd does not exist.",
+    ".agents/knowledge/review.md:7: doc-link: link target ../../scripts/escape/secret.txt does not exist.",
+    ".agents/knowledge/review.md:8: doc-path: names `scripts/../../etc/passwd`, which does not exist.",
+    ".agents/knowledge/review.md:8: doc-path: names `scripts/escape/secret.txt`, which does not exist.",
+  ]);
+});
+
 test("doc-path: a named path of this repository that does not exist", () => {
   const files = harness();
   files[knowledge("review")] +=

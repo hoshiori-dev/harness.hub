@@ -7,7 +7,7 @@
 // files a second time and cannot disagree with the validator about what a
 // link or a key is.
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, join, posix, resolve, sep } from "node:path";
+import { basename, dirname, join, posix, resolve, sep } from "node:path";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { isMap, isScalar, LineCounter, type Node, parseDocument } from "yaml";
 
@@ -602,6 +602,18 @@ function isFileInside(path: string, rootReal: string): boolean {
   return real.startsWith(rootReal + sep) && statSync(real).isFile();
 }
 
+/** Whether `path` resolves to a directory equal to or inside `rootReal`. */
+function isDirInside(path: string, rootReal: string): boolean {
+  let real: string;
+  try {
+    real = realpathSync(path);
+  } catch (error) {
+    if (isAbsent(error)) return false;
+    throw error;
+  }
+  return (real === rootReal || real.startsWith(rootReal + sep)) && statSync(real).isDirectory();
+}
+
 /** The text of a file, or undefined when its bytes are not valid UTF-8. */
 function readUtf8(path: string): string | undefined {
   const bytes = readFileSync(path);
@@ -745,9 +757,10 @@ export function validateHarnessMd(directory: string): Validation {
       const path = join(root, ...resolved.split("/"));
 
       let kind: "missing" | "directory" | "file";
-      if (resolved.includes("\0")) {
+      if (resolved.includes("\0") || !isDirInside(dirname(path), rootReal)) {
         // No file name holds a null byte (`%00` in a link), and Node throws
-        // on one before asking the system: that target is missing as well.
+        // on one before asking the system; an intermediate symbolic link
+        // that leaves the directory must not be traversed either.
         kind = "missing";
       } else {
         try {
