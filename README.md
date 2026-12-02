@@ -111,8 +111,9 @@ the checks pass, and the maintainer has reviewed the substance.
 Substance review looks at whether the entry serves a kind of project
 the existing entries handle poorly,
 with different decisions rather than the same design reworded.
-Saying in the pull request which project you tested the design on
-and what you adjusted afterward helps review.
+Describing in the pull request what kind of project you tested the design on
+and what you adjusted afterward helps review;
+name the project only when it is already public.
 
 Run the entry check locally from the repository root:
 
