@@ -1,0 +1,77 @@
+---
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-400-italic.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
+import "../styles/global.css";
+import LangMenu from "../components/LangMenu.astro";
+import { ui } from "../i18n/ui";
+import { absolute, asset, DEFAULT_LANG, href, htmlLang, LANGS, type Lang, REPO_URL, specSiteUrl } from "../lib/paths";
+
+interface Props {
+  lang: Lang;
+  /** Page title; the site name is appended. */
+  title?: string;
+  description?: string;
+  /** Path without base or language prefix, starting and ending with `/`. */
+  path: string;
+  /**
+   * Site URL of the page's Markdown version (e.g. an entry's raw SKILL.md);
+   * `false` or omitted for pages that have none.
+   */
+  markdown?: string | false;
+}
+
+const { lang, title, description, path, markdown = false } = Astro.props;
+const t = ui(lang);
+const fullTitle = title ? `${title} | harness.hub` : "harness.hub";
+const markdownHref = markdown || false;
+const nav = [
+  { href: specSiteUrl("/spec/", lang), label: t.nav.spec },
+  { href: specSiteUrl("/plugin/", lang), label: t.nav.plugin },
+  { href: REPO_URL, label: t.nav.github },
+] as const;
+---
+
+<!doctype html>
+<html lang={htmlLang(lang)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description ?? t.siteDescription} />
+    <link rel="icon" type="image/svg+xml" href={asset("/favicon.svg")} />
+    <link rel="canonical" href={absolute(href(path, lang))} />
+    {LANGS.map((code) => <link rel="alternate" hreflang={htmlLang(code)} href={absolute(href(path, code))} />)}
+    <link rel="alternate" hreflang="x-default" href={absolute(href(path, DEFAULT_LANG))} />
+    {markdownHref && <link rel="alternate" type="text/markdown" href={markdownHref} />}
+    <link rel="alternate" type="text/plain" title="llms.txt" href={absolute(asset("/llms.txt"))} />
+  </head>
+  <body>
+    <a class="skip" href="#content">{t.skip}</a>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="wordmark" href={href("/", lang)}>harness.hub</a>
+        <nav class="site-nav" aria-label={t.navLabel}>
+          {nav.map((item) => <a href={item.href}>{item.label}</a>)}
+          <LangMenu lang={lang} path={path} />
+        </nav>
+      </div>
+    </header>
+    <main id="content">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <a href={REPO_URL}>{t.footer.source}</a>
+        <a href={`${REPO_URL}/blob/main/LICENSE`}>{t.footer.license}</a>
+        <a href={asset("/llms.txt")}>llms.txt</a>
+      </div>
+    </footer>
+    <script>
+      import "../scripts/menu";
+    </script>
+  </body>
+</html>

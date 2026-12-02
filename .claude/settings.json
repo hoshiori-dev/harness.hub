@@ -20,7 +20,9 @@
       "Bash(just secrets)",
       "Bash(just secrets-commits *)",
       "Bash(just publish-check *)",
-      "Bash(just labels)"
+      "Bash(just labels)",
+      "Bash(just site-check)",
+      "Bash(just site-build)"
     ],
     "deny": [
       "Bash(git reset --hard*)",

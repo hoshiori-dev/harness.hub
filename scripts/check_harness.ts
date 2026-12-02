@@ -76,6 +76,7 @@ const TOP_LEVEL_DIRS = [
   ".github",
   ".devcontainer",
   "scripts",
+  "site",
   "skills",
 ];
 
@@ -85,9 +86,13 @@ const ROOT_FILES = [
   ENTRYPOINT,
   README,
   README_MIRROR,
+  "DESIGN.md",
   "biome.json",
   "tsconfig.json",
   "package.json",
+  "pnpm-workspace.yaml",
+  "pnpm-lock.yaml",
+  ".gitignore",
   ".pre-commit-config.yaml",
 ];
 

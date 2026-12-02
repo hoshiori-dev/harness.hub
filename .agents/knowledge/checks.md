@@ -22,8 +22,15 @@ The `justfile` is the source of truth; this file is the map.
 | `just publish-check <file>`, `just publish-check --commits <range>` | secrets and personal data in text or commits about to leave the machine |
 | `just pre-commit` | every pre-commit hook on every file |
 | `just labels` | compares `.github/labels.json` with the repository's labels; `--apply` writes and is a remote setting change |
+| `just site-install` | installs the workspace's Node dependencies (checks and website) from `pnpm-lock.yaml` |
+| `just site-stop` | stops background Astro dev and preview servers |
+| `just site-dev` | serves the website locally with live reload (no Pagefind search index) |
+| `just site-preview` | builds and serves the website locally with Pagefind search |
+| `just site-check` | static checks of the website's source (Astro check, Biome) |
+| `just site-build` | builds the static website and Pagefind index into `site/dist/` |
+| `just clean` | removes `site/dist/` |
 | `just check-fast` | `lint`, `hub-check`, `harness-check`, `test` |
-| `just check` | `check-fast` plus `secrets`; CI adds `checks / pr` and the scan of the added commits |
+| `just check` | `check-fast` plus `site-check`, `site-build`, and `secrets`; CI adds `checks / pr` and the scan of the added commits |
 
 ## CI statuses
 
@@ -33,6 +40,7 @@ The `justfile` is the source of truth; this file is the map.
 | `checks / test` | unit tests of the checks | `just test` |
 | `checks / hub` | entries and the entry rules | `just hub-check` |
 | `checks / harness` | harness integrity | `just harness-check` |
+| `checks / site` | website static check and build | `just site-check`, `just site-build` |
 | `checks / gate` | none of its own: succeeds only when every job above succeeded; **required** | fix the job that failed |
 | `checks / pr` | the pull request's title, body, and author (`scripts/check_pr.ts`): Conventional Commits title of at most 72 characters, every template heading kept with text under it (a pull request Dependabot opened is checked on the form of its title only); **required** | edit the title or body; the check reruns on the edit |
 | `secrets / scan` | secret scan of every commit the pull request adds, from its base; a merge commit is read against its first parent, a binary file as text, and an inline allow comment waives nothing; **required** | `just secrets-commits <base>..HEAD` |
@@ -68,6 +76,8 @@ Workflows, under `.github/workflows/`:
   It is separate so that a change to it stands out in review.
 - `labels.yml` applies `.github/labels.json` on `main` (status `labels / sync`).
   It is never a required check.
+- `site.yml` builds `site/dist` (`just site-build`) and deploys to GitHub Pages
+  on pushes to `main` touching the website or `skills/`.
 
 CI uses the `pull_request` event with a read-only token.
 `pull_request_target` is not used: content from a fork is untrusted.

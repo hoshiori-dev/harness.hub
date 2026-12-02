@@ -1,0 +1,80 @@
+---
+import HubSearch from "../../components/HubSearch.astro";
+import { ui } from "../../i18n/ui";
+import Base from "../../layouts/Base.astro";
+import { hubEntries } from "../../lib/hub";
+import { type Lang, langPaths, REPO_URL, specSiteUrl } from "../../lib/paths";
+
+export const getStaticPaths = langPaths;
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = ui(lang);
+const entries = await hubEntries();
+const [beforeSpec = "", afterSpec = ""] = (t.home.intro[1] ?? "").split("{specLink}");
+const [beforeContrib = "", afterContrib = ""] = t.home.contribute.split("{link}");
+---
+
+<Base lang={lang} path="/" markdown={false}>
+  <div class="wrap">
+    <section class="finder">
+      <h1>{t.home.heading}</h1>
+      <HubSearch lang={lang} entries={entries} showTags size="large" />
+    </section>
+
+    <section class="about" aria-labelledby="intro-heading">
+      <h2 id="intro-heading">{t.home.introHeading}</h2>
+      <p set:html={t.home.intro[0]} />
+      <p>
+        <Fragment set:html={beforeSpec} /><a href={specSiteUrl("/", lang)}>{t.home.specLinkLabel}</a><Fragment set:html={afterSpec} />
+      </p>
+      <p class="contribute">
+        <Fragment set:text={beforeContrib} /><a href={`${REPO_URL}/tree/main/skills`}>{t.home.contributeLink}</a><Fragment set:text={afterContrib} />
+      </p>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .finder {
+    max-width: 46rem;
+    padding-block: clamp(2rem, 6vh, 4rem) 1rem;
+  }
+
+  .finder h1 {
+    font-size: clamp(1.75rem, 1.1rem + 2.6vw, 2.5rem);
+    letter-spacing: -0.015em;
+    margin-bottom: 1.5rem;
+  }
+
+  .about {
+    max-width: var(--measure);
+    margin-top: 3.5rem;
+    padding-top: 2.5rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  h2 {
+    font-size: 1.375rem;
+  }
+
+  .about p {
+    margin-top: 1rem;
+    font-size: 1.0625rem;
+    line-height: 1.7;
+  }
+
+  .about :global(code) {
+    background: var(--wash);
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+  }
+
+  .contribute {
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+</style>

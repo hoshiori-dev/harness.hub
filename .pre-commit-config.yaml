@@ -36,6 +36,12 @@ repos:
         entry: pnpm exec biome check
         language: system
         pass_filenames: false
+      - id: site-biome
+        name: site biome check (format, lint, import order)
+        entry: pnpm --filter ./site exec biome check --no-errors-on-unmatched
+        language: system
+        files: ^site/
+        pass_filenames: false
       - id: tsc
         name: tsc --noEmit (checks under scripts/)
         entry: pnpm exec tsc --noEmit
