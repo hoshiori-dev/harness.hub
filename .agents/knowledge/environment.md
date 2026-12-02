@@ -96,5 +96,3 @@ propose it in its own pull request and leave the decision to the maintainer.
 - No hook that runs on an agent's turn, and no check at session start:
   no agent here runs unattended.
 - No specification tool: rules are `README.md` plus the checks.
-- Nothing to run or serve yet.
-  The website arrives in a later task, with its own commands.

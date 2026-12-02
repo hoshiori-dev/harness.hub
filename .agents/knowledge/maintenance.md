@@ -97,9 +97,3 @@ One change, finished with `just check`:
 
 A change that makes any check, hook, workflow, or permission weaker
 is never an agent's judgement, and never rides along with another change.
-
-## Arriving later
-
-The website arrives in a later task.
-It adds its own knowledge file, routing row, and sync rows
-in the change that brings it.

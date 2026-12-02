@@ -6,7 +6,14 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["scripts/**", "*.json", ".github/**/*.json", ".claude-plugin/*.json", "!skills"]
+    "includes": [
+      "scripts/**",
+      "*.json",
+      ".github/**/*.json",
+      ".claude-plugin/*.json",
+      "!skills",
+      "!site"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

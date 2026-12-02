@@ -11,13 +11,15 @@ Run the narrowest check that covers what you changed, then widen.
    - a script under `scripts/`: `just lint`, then `just test <path>`
      with the path of its `*_test.ts` file;
    - an entry: `just hub-check`;
+   - `site/` or `DESIGN.md`: `just site-check`, then `just site-build`;
    - `AGENTS.md`, a knowledge file, a project skill, or `README.md`:
      `just harness-check`.
 2. **`just check-fast`**, before every commit of a finished task:
    lint, types, the hub check, the harness check, and every unit test.
    It takes about a minute.
 3. **`just check`**, before every push:
-   `just check-fast` plus the secret scan of the working tree.
+   `just check-fast`, `just site-check`, `just site-build`,
+   plus the secret scan of the working tree.
    CI adds two things a session cannot run this way:
    the pull request's title and body, and the scan of the added commits.
    Its duration has not been measured yet;
@@ -69,8 +71,7 @@ Report each of these as unverified. Never imply it was checked.
   The checks test its form only.
 - Whether prose reads well to a person.
 - How an entry behaves when a client loads or installs it.
-- How the website looks. The site arrives in a later task;
-  until then there is nothing to look at.
+- How the website looks. An agent without a browser tool cannot see a built page.
 - Whether a rebuilt dev container works: a person rebuilds it.
 - Whether a remote setting holds its intended value,
   unless you read it back (`.agents/knowledge/platform-settings.md`).

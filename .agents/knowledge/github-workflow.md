@@ -50,7 +50,7 @@ A change to any of these needs an issue to exist before the work starts:
 
 - the entry rules;
 - what a check does (what it reports, accepts, or refuses);
-- what the site does (once the site arrives, in a later task).
+- what the site does.
 
 The issue states four things:
 

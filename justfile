@@ -6,6 +6,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 set positional-arguments
 
 export CI := "true"
+export ASTRO_TELEMETRY_DISABLED := "1"
 export PAGER := "cat"
 export GIT_PAGER := "cat"
 export GIT_TERMINAL_PROMPT := "0"
@@ -62,8 +63,39 @@ pre-commit:
 labels *flags:
     node scripts/sync_labels.ts "$@"
 
-# The checks that need no secret scanner; the push workflow runs them on every branch but main.
+# Install the workspace's Node dependencies (the checks and the website) from the lockfile.
+site-install:
+    pnpm install --frozen-lockfile --ignore-scripts
+
+# Stop any website server left running in the background (dev or preview). Astro keeps a server alive after its terminal closes, and one that outlived a restructuring of site/ serves broken pages.
+site-stop:
+    pnpm --filter ./site exec astro dev stop
+    pnpm --filter ./site exec astro preview stop
+
+# Serve the website locally with live reload, on a fresh server (no search: the index exists only in a build).
+site-dev: site-stop
+    @echo "Open http://localhost:4321/harness.hub/ (Chinese: /harness.hub/zh/). The path is required; the first page takes about 30 seconds."
+    pnpm --filter ./site run dev
+
+# Build the website and serve the result as GitHub Pages will, search included.
+site-preview: site-stop site-build
+    @echo "Open http://localhost:4321/harness.hub/ (Chinese: /harness.hub/zh/). The path is required."
+    pnpm --filter ./site run preview
+
+# Build the website into site/dist.
+site-build:
+    pnpm --filter ./site run build
+
+# Static checks of the website's source.
+site-check:
+    pnpm --filter ./site run check
+
+# Remove build output.
+clean:
+    rm -rf site/dist
+
+# The checks that need neither the website build nor the secret scanner; the push workflow runs them on every branch but main.
 check-fast: lint hub-check harness-check test
 
-# The full local check: the fast subset and the secret scan of the working tree.
-check: check-fast secrets
+# The full local check: the fast subset, the website checks and build, and the secret scan of the working tree.
+check: check-fast site-check site-build secrets

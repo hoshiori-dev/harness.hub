@@ -56,6 +56,7 @@ The other conditions are in `.agents/knowledge/conditions.md`.
 ```text
 skills/<name>/SKILL.md     <- the entries
 README.md  README.zh.md    <- for people; entry index, usage, and rules
+site/  DESIGN.md           <- the website (Astro, Pagefind; own pnpm package) and its visual design
 scripts/  scripts/lib/     <- the checks (TypeScript on Node) and their tests
 .agents/knowledge/         <- knowledge files, read on demand
 .agents/skills/            <- project skills (.claude/skills links to each)
@@ -67,6 +68,7 @@ scripts/  scripts/lib/     <- the checks (TypeScript on Node) and their tests
 | Situation | Read |
 |---|---|
 | Adding, changing, or reviewing an entry | `.agents/knowledge/entries.md` |
+| Editing `site/` or its workflow | `.agents/knowledge/site.md`; `DESIGN.md` before anything visual |
 | Taking an issue, opening or finishing a pull request, any `gh` write | the `github-project-workflow` skill, `.agents/knowledge/github-workflow.md` |
 | Branching, committing, squashing, pushing | `.agents/knowledge/git-workflow.md` |
 | Before any issue, push, comment, or label; an action was refused | `.agents/knowledge/agent-authority.md` |
@@ -95,6 +97,7 @@ Never store a credential in the repository.
 | Harness links, recipes, budget, skill links, README mirror | `just harness-check` |
 | Secret scan of working tree; commit range | `just secrets`; `just secrets-commits <range>` |
 | Pre-commit hooks on all files; compare labels (read-only) | `just pre-commit`; `just labels` |
+| Site checks and static build | `just site-check`; `just site-build` |
 | Text or commits about to be published hold no secret or personal data | `just publish-check <file>`; `just publish-check --commits <range>` |
 
 ## Workflow
@@ -109,6 +112,7 @@ further task commits → independent review, ready → maintainer squash-merges.
 | An entry rule | `README.md`, `README.zh.md`, `scripts/check_hub.ts` and its test, `.agents/knowledge/entries.md` |
 | A `justfile` recipe or CI job | the Validation table above, `.agents/knowledge/checks.md` |
 | `README.md` | `README.zh.md`, same change |
+| The site's colours, type, spacing, or components | `DESIGN.md`, same change |
 | A project skill is added or removed | its `.claude/skills` link, `metadata.internal` in its frontmatter |
 | A remote setting | `.agents/knowledge/platform-settings.md` |
 | A premise above, a rule here, a check, a permission | this file and the knowledge file that explains it, same pull request |

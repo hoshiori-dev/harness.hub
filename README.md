@@ -87,6 +87,8 @@ Beyond the format specification, the hub enforces these rules:
   Any file beside `SKILL.md` stays on topic,
   independent of any one project,
   and clear about what to replace where project values are unavoidable.
+  The website serves only Markdown (`.md`) files directly under `/skills/<name>/`;
+  any other bundled file opens on GitHub in a new tab.
 - **Language, privacy, and scope:**
   every file is in English and generic,
   with no private project names, hostnames, paths, or credentials.

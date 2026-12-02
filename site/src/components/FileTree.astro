@@ -1,0 +1,105 @@
+---
+// The file structure of a hub entry: its files as nested lists, a directory
+// as a name with the list of what it holds, a file as a link to its published
+// address. The lines of the tree are borders, so assistive technology meets
+// plain lists and no drawing characters.
+import { ui } from "../i18n/ui";
+import { entryFileHref } from "../lib/hub";
+import type { Lang } from "../lib/paths";
+
+interface Node {
+  name: string;
+  /** Path inside the entry's directory; set on a file, absent on a directory. */
+  file?: string;
+  children: Node[];
+}
+
+interface Props {
+  lang: Lang;
+  /** The hub entry's directory name. */
+  entry: string;
+  /** Paths inside the entry's directory, `/`-separated, in the order to show. */
+  files: string[];
+  /** Set by the component on itself for the lists below the first. */
+  nodes?: Node[];
+}
+
+function tree(files: string[]): Node[] {
+  const root: Node[] = [];
+  for (const file of files) {
+    const parts = file.split("/");
+    let level = root;
+    for (const [index, name] of parts.entries()) {
+      if (index === parts.length - 1) {
+        level.push({ name, file, children: [] });
+        break;
+      }
+      let directory = level.find((node) => node.name === name && node.file === undefined);
+      if (!directory) {
+        directory = { name, children: [] };
+        level.push(directory);
+      }
+      level = directory.children;
+    }
+  }
+  return root;
+}
+
+const { lang, entry, files, nodes } = Astro.props;
+const t = ui(lang);
+const top = nodes === undefined;
+const items = nodes ?? tree(files);
+---
+
+<ul class:list={{ "file-tree": top }} aria-label={top ? t.hub.files : undefined}>
+  {
+    items.map((node) =>
+      node.file === undefined ? (
+        <li>
+          <span class="directory">{node.name}/</span>
+          <Astro.self lang={lang} entry={entry} files={files} nodes={node.children} />
+        </li>
+      ) : (
+        <li>
+          <a href={entryFileHref(entry, node.file)} target="_blank" rel="noopener">
+            {node.name}
+            <span class="visually-hidden">{t.parens(t.actions.newTab)}</span>
+          </a>
+        </li>
+      ),
+    )
+  }
+</ul>
+
+<style>
+  /* An empty marker, not `list-style: none`: with `none` Safari stops
+     announcing the element as a list. */
+  ul {
+    list-style-type: "";
+    margin: 0;
+    padding: 0;
+  }
+
+  .file-tree {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    line-height: 1.6;
+  }
+
+  /* What a directory holds hangs from a hairline under its name. */
+  ul:not(.file-tree) {
+    margin-left: 0.375rem;
+    padding-left: 1rem;
+    border-left: 1px solid var(--rule);
+  }
+
+  li {
+    overflow-wrap: anywhere;
+  }
+
+  .directory,
+  a {
+    display: inline-block;
+    padding-block: 0.125rem;
+  }
+</style>
