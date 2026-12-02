@@ -138,7 +138,10 @@ function checkMetadata(file: string, frontmatter: Frontmatter, findings: Finding
 /** Files an entry must not hold: a copy of the entry carries them, the site and the validator do not. */
 function checkFiles(root: string, entry: string, findings: Findings): void {
   const walk = (directory: string): void => {
-    for (const item of readdirSync(join(root, directory), { withFileTypes: true })) {
+    const items = readdirSync(join(root, directory), { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+    );
+    for (const item of items) {
       const path = `${directory}/${item.name}`;
       if (item.isSymbolicLink()) {
         findings.add({

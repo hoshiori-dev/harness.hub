@@ -388,17 +388,14 @@ test("check_publish exits 2 on a range that is a path or names no commit", () =>
 test("check_publish passes an added file that is not text", () => {
   const { root, git, scan } = repository();
   // Bytes no text holds, with what reads as a home path and an address
-  // between them, as compressed data has by chance, plus a clean ASCII line.
-  const noise = Buffer.from([0xff, 0xd8, 0x01, 0x02, 0x9c, 0xfe]);
+  // between them, as compressed data has by chance.
+  const noise = Buffer.from([0xff, 0xd8, 0x01, 0x02, 0x9c, 0xfe, 0x03, 0x80]);
   const noisyLine = Buffer.concat([
     noise,
     Buffer.from(` ${["~yF", "x"].join("/")} ${["k", "V.EFy"].join("@")} ${PERSON_HOME}/x `),
     noise,
   ]);
-  const asciiLine = Buffer.from(
-    ` ${["~yF", "x"].join("/")} ${["k", "V.EFy"].join("@")} ${PERSON_HOME}/x `,
-  );
-  writeFileSync(join(root, "img.png"), Buffer.concat([noisyLine, Buffer.from("\n"), asciiLine]));
+  writeFileSync(join(root, "img.png"), Buffer.concat([noisyLine, Buffer.from("\n"), noisyLine]));
   git("add", "img.png");
   git("commit", "-qm", "chore: add an image");
   const result = scan("HEAD~1..HEAD");
@@ -471,13 +468,16 @@ test("check_publish scans non-ASCII UTF-16 files and mixed-encoding text files",
   assert.match(beSingleResult.output, /utf16be-single\.txt\): publish-path/);
   assert.match(beSingleResult.output, /utf16be-single\.txt\): publish-secret/);
 
-  // BOM-less edit to an existing UTF-16LE file with non-ASCII characters.
+  // BOM-less edit to an existing UTF-16LE file with CJK-heavy non-ASCII characters (`一` has low byte 0x00).
   writeFileSync(join(root, "utf16le-edit.txt"), Buffer.from("\ufeffheader\n", "utf16le"));
   git("add", "utf16le-edit.txt");
   git("commit", "-qm", "chore: add utf16le header");
   writeFileSync(
     join(root, "utf16le-edit.txt"),
-    Buffer.from(`\ufeffheader\ncafé résumé ${PERSON_EMAIL}\n${PERSON_HOME}/le\n`, "utf16le"),
+    Buffer.from(
+      `\ufeffheader\n一${"二".repeat(25)} rené ${PERSON_EMAIL}\n${PERSON_HOME}/le\n`,
+      "utf16le",
+    ),
   );
   git("commit", "-qam", "chore: edit utf16le without bom");
   const leEditResult = scan("HEAD~1..HEAD");
@@ -485,12 +485,12 @@ test("check_publish scans non-ASCII UTF-16 files and mixed-encoding text files",
   assert.match(leEditResult.output, /utf16le-edit\.txt\): publish-email/);
   assert.match(leEditResult.output, /utf16le-edit\.txt\): publish-path/);
 
-  // Text file with isolated invalid UTF-8 bytes (Latin-1 accents) alongside an email and path.
+  // Text file with isolated invalid UTF-8 bytes (Latin-1 accents) and isolated BEL control bytes.
   writeFileSync(
     join(root, "mixed.txt"),
     Buffer.concat([
-      Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x20, 0xe9, 0xe9, 0xe9, 0xe9, 0xe9, 0x20]),
-      Buffer.from(`${PERSON_EMAIL}\n${PERSON_HOME}/work\n`),
+      Buffer.from([0x07, 0x63, 0x61, 0x66, 0xe9, 0x20, 0xe9, 0xe9, 0xe9, 0xe9, 0xe9, 0x20]),
+      Buffer.from(`${PERSON_EMAIL} ${PERSON_HOME}/work\n`),
     ]),
   );
   git("add", "mixed.txt");
@@ -499,6 +499,14 @@ test("check_publish scans non-ASCII UTF-16 files and mixed-encoding text files",
   assert.equal(mixedResult.code, 1, mixedResult.output);
   assert.match(mixedResult.output, /mixed\.txt\): publish-email/);
   assert.match(mixedResult.output, /mixed\.txt\): publish-path/);
+
+  // Added lines starting with `++ ` must not be read as `+++ ` diff file headers.
+  writeFileSync(join(root, "real.txt"), `++ b/spoofed.ts\n++ ${PERSON_EMAIL}\n`);
+  git("add", "real.txt");
+  git("commit", "-qm", "chore: add ++ lines");
+  const plusPlusResult = scan("HEAD~1..HEAD");
+  assert.equal(plusPlusResult.code, 1, plusPlusResult.output);
+  assert.match(plusPlusResult.output, /\(commit [0-9a-f]{7}, real\.txt\): publish-email/);
 });
 
 test("check_publish leaves the unchanged lines around a change alone", () => {

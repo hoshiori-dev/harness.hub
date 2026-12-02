@@ -196,12 +196,21 @@ function locate(input: Input): Place[] {
   if (!input.isLog) return input.lines.map((_, index) => ({ file: input.label, line: index + 1 }));
   let commit = "";
   let path = "";
+  let expectHeader = false;
   return input.lines.map((line) => {
     const header = /^commit ([0-9a-f]{7})/.exec(line);
-    if (header) commit = header[1] ?? "";
-    if (header || line.startsWith("diff --git ")) path = "";
-    const added = /^\+\+\+ b\/(.+)$/.exec(line);
-    if (added) path = added[1] ?? "";
+    if (header) {
+      commit = header[1] ?? "";
+      path = "";
+      expectHeader = false;
+    } else if (line.startsWith("diff --git ")) {
+      path = "";
+      expectHeader = true;
+    } else if (expectHeader && line.startsWith("+++ ")) {
+      const added = /^\+\+\+ b\/(.+)$/.exec(line);
+      if (added) path = added[1] ?? "";
+      expectHeader = false;
+    }
     return { file: `${input.label} (commit ${commit}${path === "" ? "" : `, ${path}`})` };
   });
 }
@@ -382,7 +391,7 @@ function hasBinaryControlChar(text: string): boolean {
   return false;
 }
 
-function decodeUtf16WithoutBom(rawLines: Buffer[]): string | undefined {
+function decodeUtf16WithoutBom(rawLines: Buffer[], cleanJoined: Buffer): string | undefined {
   if (rawLines.length === 0) return undefined;
   const joined = joinAddedRaw(rawLines);
   if (joined.length < 4) return undefined;
@@ -390,12 +399,10 @@ function decodeUtf16WithoutBom(rawLines: Buffer[]): string | undefined {
   for (const b of joined) {
     if (b === 0x00) nulCount++;
   }
-  if (nulCount * 4 < joined.length) return undefined;
+  if (nulCount < 4) return undefined;
+  if (nulCount * 4 < joined.length && byteStats(cleanJoined).nonText === 0) return undefined;
   // A mid-file hunk after a UTF-16LE `\n` (`0a 00`) begins with its stray `00`.
-  const leSlice =
-    joined[0] === 0x00 && joined[1] !== 0x00 && joined.length % 2 === 1
-      ? joined.subarray(1)
-      : joined;
+  const leSlice = joined[0] === 0x00 && joined.length % 2 === 1 ? joined.subarray(1) : joined;
   const beSlice =
     joined.length % 2 === 1 && joined[joined.length - 1] === 0x00
       ? Buffer.concat([joined, Buffer.from([0x0a])])
@@ -430,32 +437,33 @@ function decodeUtf16WithoutBom(rawLines: Buffer[]): string | undefined {
 /**
  * Splits raw `git log -p` output into filtered text lines (NUL bytes stripped,
  * UTF-16 sections decoded, removed lines and hunk headers dropped) and
- * marks lines belonging to genuinely binary file sections so personal-data
- * scanning skips them per file.
+ * marks genuinely binary lines so personal-data scanning skips them per line.
  */
 function parseLogBytes(raw: Buffer): { lines: string[]; skippedPersonalLines: Set<number> } {
   const lines: string[] = [];
   const skippedPersonalLines = new Set<number>();
   const lossy = new TextDecoder("utf-8");
 
-  let inFile = false;
+  let headerState: "message" | "diffHeader" | "inFile" = "message";
   let rawAdded: Buffer[] = [];
   let cleanAddedWithPlus: Buffer[] = [];
   let cleanAddedPayloads: Buffer[] = [];
 
   const flushFile = (): void => {
     if (rawAdded.length === 0) return;
-    const utf16 = decodeUtf16WithBom(rawAdded) ?? decodeUtf16WithoutBom(rawAdded);
+    const cleanJoined = Buffer.concat(cleanAddedPayloads);
+    const utf16 = decodeUtf16WithBom(rawAdded) ?? decodeUtf16WithoutBom(rawAdded, cleanJoined);
     if (utf16 !== undefined) {
       for (const line of utf16.split("\n")) lines.push(`+${line}`);
     } else {
-      const joined = Buffer.concat(cleanAddedPayloads);
-      const { nonText, controlBytes } = byteStats(joined);
-      const isBinary = controlBytes > 0 && nonText > 4 && nonText * 10 > joined.length;
       for (const buf of cleanAddedWithPlus) {
         const idx = lines.length;
         lines.push(lossy.decode(buf));
-        if (isBinary) skippedPersonalLines.add(idx);
+        const payload = buf.subarray(1);
+        const { nonText, controlBytes } = byteStats(payload);
+        if (controlBytes > 2 && nonText > 4 && nonText * 3 > payload.length) {
+          skippedPersonalLines.add(idx);
+        }
       }
     }
     rawAdded = [];
@@ -474,18 +482,24 @@ function parseLogBytes(raw: Buffer): { lines: string[]; skippedPersonalLines: Se
     const text = lossy.decode(clean);
     if (text.startsWith("-") || text.startsWith("@@ ")) continue;
 
-    if (/^commit [0-9a-f]{7}/.test(text) || text.startsWith("diff --git ")) {
+    if (/^commit [0-9a-f]{7}/.test(text)) {
       flushFile();
-      inFile = false;
+      headerState = "message";
       lines.push(text);
       continue;
     }
-    if (text.startsWith("+++ ")) {
-      inFile = true;
+    if (text.startsWith("diff --git ")) {
+      flushFile();
+      headerState = "diffHeader";
       lines.push(text);
       continue;
     }
-    if (inFile && rawLine[0] === 0x2b) {
+    if (headerState === "diffHeader" && text.startsWith("+++ ")) {
+      headerState = "inFile";
+      lines.push(text);
+      continue;
+    }
+    if (headerState === "inFile" && rawLine[0] === 0x2b) {
       rawAdded.push(rawLine.subarray(1));
       cleanAddedWithPlus.push(clean);
       cleanAddedPayloads.push(clean.subarray(1));
