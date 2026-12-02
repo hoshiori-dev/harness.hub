@@ -316,14 +316,18 @@ function utf8SeqLength(buf: Buffer, i: number): number {
   return 0;
 }
 
-function countNonTextBytes(buf: Buffer): number {
+function byteStats(buf: Buffer): { nonText: number; controlBytes: number } {
   let nonText = 0;
+  let controlBytes = 0;
   let i = 0;
   while (i < buf.length) {
     const b = buf[i] ?? 0;
     if (b < 0x80) {
       // Allow tab, carriage return, and ESC (ANSI formatting) in text.
-      if ((b < 0x20 && b !== 0x09 && b !== 0x0d && b !== 0x1b) || b === 0x7f) nonText++;
+      if ((b < 0x20 && b !== 0x09 && b !== 0x0d && b !== 0x1b) || b === 0x7f) {
+        nonText++;
+        controlBytes++;
+      }
       i++;
       continue;
     }
@@ -335,33 +339,97 @@ function countNonTextBytes(buf: Buffer): number {
       i++;
     }
   }
-  return nonText;
+  return { nonText, controlBytes };
 }
 
-function decodeUtf16WithBom(rawLines: Buffer[]): string | undefined {
-  if (rawLines.length === 0) return undefined;
+function joinAddedRaw(rawLines: Buffer[]): Buffer {
   const parts: Buffer[] = [];
   for (const [index, line] of rawLines.entries()) {
     if (index > 0) parts.push(Buffer.from([0x0a]));
     parts.push(line);
   }
-  const joined = Buffer.concat(parts);
+  return Buffer.concat(parts);
+}
+
+function decodeUtf16WithBom(rawLines: Buffer[]): string | undefined {
+  if (rawLines.length === 0) return undefined;
+  const joined = joinAddedRaw(rawLines);
   if (joined.length < 2) return undefined;
   let encoding: "utf-16le" | "utf-16be" | undefined;
   if (joined[0] === 0xff && joined[1] === 0xfe) encoding = "utf-16le";
   else if (joined[0] === 0xfe && joined[1] === 0xff) encoding = "utf-16be";
   if (encoding === undefined) return undefined;
+  let payload = joined.subarray(2);
+  // Splitting `git log` on 0x0a strips the trailing 0x0a of a newline-terminated UTF-16BE file.
+  if (encoding === "utf-16be" && payload.length % 2 === 1 && payload[payload.length - 1] === 0x00) {
+    payload = Buffer.concat([payload, Buffer.from([0x0a])]);
+  }
   try {
-    return new TextDecoder(encoding, { fatal: true }).decode(joined.subarray(2));
+    return new TextDecoder(encoding, { fatal: true }).decode(payload);
   } catch (error) {
     if (error instanceof TypeError) return undefined;
     throw error;
   }
 }
 
+function hasBinaryControlChar(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d && code !== 0x1b) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function decodeUtf16WithoutBom(rawLines: Buffer[]): string | undefined {
+  if (rawLines.length === 0) return undefined;
+  const joined = joinAddedRaw(rawLines);
+  if (joined.length < 4) return undefined;
+  let nulCount = 0;
+  for (const b of joined) {
+    if (b === 0x00) nulCount++;
+  }
+  if (nulCount * 4 < joined.length) return undefined;
+  // A mid-file hunk after a UTF-16LE `\n` (`0a 00`) begins with its stray `00`.
+  const leSlice =
+    joined[0] === 0x00 && joined[1] !== 0x00 && joined.length % 2 === 1
+      ? joined.subarray(1)
+      : joined;
+  const beSlice =
+    joined.length % 2 === 1 && joined[joined.length - 1] === 0x00
+      ? Buffer.concat([joined, Buffer.from([0x0a])])
+      : joined;
+  const countNuls = (buf: Buffer, offset: number): number => {
+    let n = 0;
+    for (let i = offset; i < buf.length; i += 2) if (buf[i] === 0x00) n++;
+    return n;
+  };
+  const tryOrder: ["utf-16le" | "utf-16be", Buffer][] =
+    countNuls(leSlice, 1) >= countNuls(beSlice, 0)
+      ? [
+          ["utf-16le", leSlice],
+          ["utf-16be", beSlice],
+        ]
+      : [
+          ["utf-16be", beSlice],
+          ["utf-16le", leSlice],
+        ];
+  for (const [encoding, slice] of tryOrder) {
+    if (slice.length % 2 !== 0) continue;
+    try {
+      const decoded = new TextDecoder(encoding, { fatal: true }).decode(slice);
+      if (!hasBinaryControlChar(decoded)) return decoded;
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Splits raw `git log -p` output into filtered text lines (NUL bytes stripped,
- * UTF-16 BOM sections decoded, removed lines and hunk headers dropped) and
+ * UTF-16 sections decoded, removed lines and hunk headers dropped) and
  * marks lines belonging to genuinely binary file sections so personal-data
  * scanning skips them per file.
  */
@@ -377,13 +445,13 @@ function parseLogBytes(raw: Buffer): { lines: string[]; skippedPersonalLines: Se
 
   const flushFile = (): void => {
     if (rawAdded.length === 0) return;
-    const utf16 = decodeUtf16WithBom(rawAdded);
+    const utf16 = decodeUtf16WithBom(rawAdded) ?? decodeUtf16WithoutBom(rawAdded);
     if (utf16 !== undefined) {
       for (const line of utf16.split("\n")) lines.push(`+${line}`);
     } else {
       const joined = Buffer.concat(cleanAddedPayloads);
-      const nonText = countNonTextBytes(joined);
-      const isBinary = nonText > 4 && nonText * 10 > joined.length;
+      const { nonText, controlBytes } = byteStats(joined);
+      const isBinary = controlBytes > 0 && nonText > 4 && nonText * 10 > joined.length;
       for (const buf of cleanAddedWithPlus) {
         const idx = lines.length;
         lines.push(lossy.decode(buf));

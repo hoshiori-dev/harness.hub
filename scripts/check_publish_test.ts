@@ -418,6 +418,16 @@ test("check_publish scans UTF-8 added lines even with control characters", () =>
   assert.match(result.output, /\(commit [0-9a-f]{7}, ansi\.log\): publish-path/);
 });
 
+function encodeUtf16Be(text: string): Buffer {
+  const le = Buffer.from(text, "utf16le");
+  for (let i = 0; i + 1 < le.length; i += 2) {
+    const low = le[i] ?? 0;
+    le[i] = le[i + 1] ?? 0;
+    le[i + 1] = low;
+  }
+  return le;
+}
+
 test("check_publish scans non-ASCII UTF-16 files and mixed-encoding text files", () => {
   const { root, git, scan } = repository();
   // Non-ASCII UTF-16LE with BOM (café cannot be decoded by stripping NUL alone).
@@ -426,18 +436,60 @@ test("check_publish scans non-ASCII UTF-16 files and mixed-encoding text files",
     Buffer.from(`\ufeffcafé ${PERSON_EMAIL}\r\n${PERSON_HOME}/x\r\nFAKE-SECRET\r\n`, "utf16le"),
   );
   git("add", "utf16-nonascii.txt");
-  git("commit", "-qm", "chore: add non-ascii utf16");
+  git("commit", "-qm", "chore: add non-ascii utf16le");
   const utf16Result = scan("HEAD~1..HEAD");
   assert.equal(utf16Result.code, 1, utf16Result.output);
   assert.match(utf16Result.output, /utf16-nonascii\.txt\): publish-email/);
   assert.match(utf16Result.output, /utf16-nonascii\.txt\): publish-path/);
   assert.match(utf16Result.output, /utf16-nonascii\.txt\): publish-secret/);
 
-  // Text file with an isolated invalid UTF-8 byte (Latin-1 é) alongside an email and path.
+  // Non-ASCII UTF-16BE with BOM and LF line endings (no \r), plus a BOM-less edit hunk.
+  writeFileSync(join(root, "utf16be.txt"), encodeUtf16Be("\ufeffcafé header\n"));
+  git("add", "utf16be.txt");
+  git("commit", "-qm", "chore: add utf16be header");
+  writeFileSync(
+    join(root, "utf16be.txt"),
+    encodeUtf16Be(`\ufeffcafé header\nrésumé ${PERSON_EMAIL}\n${PERSON_HOME}/be\nFAKE-SECRET\n`),
+  );
+  git("commit", "-qam", "chore: edit utf16be without bom");
+  const beEditResult = scan("HEAD~1..HEAD");
+  assert.equal(beEditResult.code, 1, beEditResult.output);
+  assert.match(beEditResult.output, /utf16be\.txt\): publish-email/);
+  assert.match(beEditResult.output, /utf16be\.txt\): publish-path/);
+  assert.match(beEditResult.output, /utf16be\.txt\): publish-secret/);
+
+  // Newline-terminated UTF-16BE with BOM directly in one commit.
+  writeFileSync(
+    join(root, "utf16be-single.txt"),
+    encodeUtf16Be(`\ufeffcafé ${PERSON_EMAIL}\n${PERSON_HOME}/x\nFAKE-SECRET\n`),
+  );
+  git("add", "utf16be-single.txt");
+  git("commit", "-qm", "chore: add non-ascii utf16be");
+  const beSingleResult = scan("HEAD~1..HEAD");
+  assert.equal(beSingleResult.code, 1, beSingleResult.output);
+  assert.match(beSingleResult.output, /utf16be-single\.txt\): publish-email/);
+  assert.match(beSingleResult.output, /utf16be-single\.txt\): publish-path/);
+  assert.match(beSingleResult.output, /utf16be-single\.txt\): publish-secret/);
+
+  // BOM-less edit to an existing UTF-16LE file with non-ASCII characters.
+  writeFileSync(join(root, "utf16le-edit.txt"), Buffer.from("\ufeffheader\n", "utf16le"));
+  git("add", "utf16le-edit.txt");
+  git("commit", "-qm", "chore: add utf16le header");
+  writeFileSync(
+    join(root, "utf16le-edit.txt"),
+    Buffer.from(`\ufeffheader\ncafé résumé ${PERSON_EMAIL}\n${PERSON_HOME}/le\n`, "utf16le"),
+  );
+  git("commit", "-qam", "chore: edit utf16le without bom");
+  const leEditResult = scan("HEAD~1..HEAD");
+  assert.equal(leEditResult.code, 1, leEditResult.output);
+  assert.match(leEditResult.output, /utf16le-edit\.txt\): publish-email/);
+  assert.match(leEditResult.output, /utf16le-edit\.txt\): publish-path/);
+
+  // Text file with isolated invalid UTF-8 bytes (Latin-1 accents) alongside an email and path.
   writeFileSync(
     join(root, "mixed.txt"),
     Buffer.concat([
-      Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x20]),
+      Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x20, 0xe9, 0xe9, 0xe9, 0xe9, 0xe9, 0x20]),
       Buffer.from(`${PERSON_EMAIL}\n${PERSON_HOME}/work\n`),
     ]),
   );

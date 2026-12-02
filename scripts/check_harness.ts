@@ -96,9 +96,6 @@ const READ_WHEN_WINDOW = 10;
 /** Kept in a directory only so that git tracks it; never a skill or a link. */
 const PLACEHOLDER_FILE = ".gitkeep";
 
-// The target of an inline link, with or without a title after it:
-// `[text](target)`, `[text](target "title")`, `[text](target 'title')`.
-const LINK_RE = /\[[^[\]]*\]\(\s*([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
 // A list item's marker and the spaces after it; what follows is its content.
 const LIST_ITEM_RE = /^( *)(?:[-*+]|\d{1,9}[.)])( +)\S/;
 const CODE_SPAN_RE = /`([^`\n]+)`/g;
@@ -382,11 +379,69 @@ function checkDocs(docs: string[]): void {
   }
 }
 
+/** Extracts targets of inline links `[text](target)` in linear time without backtracking. */
+function extractLinkTargets(text: string): string[] {
+  const targets: string[] = [];
+  const lastDoubleQuote = text.lastIndexOf('"');
+  const lastSingleQuote = text.lastIndexOf("'");
+  let open = -1;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "[") {
+      open = i;
+      i++;
+      continue;
+    }
+    if (ch !== "]" || text[i + 1] !== "(" || open === -1) {
+      if (ch === "]") open = -1;
+      i++;
+      continue;
+    }
+    open = -1;
+    let cursor = i + 2;
+    while (cursor < text.length && (text[cursor] === " " || text[cursor] === "\t")) cursor++;
+    const targetStart = cursor;
+    while (
+      cursor < text.length &&
+      text[cursor] !== ")" &&
+      text[cursor] !== "(" &&
+      !/\s/.test(text[cursor] ?? "")
+    ) {
+      cursor++;
+    }
+    if (cursor === text.length) break;
+    if (cursor === targetStart || text[cursor] === "(") {
+      i += 2;
+      continue;
+    }
+    const target = text.slice(targetStart, cursor);
+    while (cursor < text.length && (text[cursor] === " " || text[cursor] === "\t")) cursor++;
+    const quote = text[cursor];
+    if (quote === '"' || quote === "'") {
+      const last = quote === '"' ? lastDoubleQuote : lastSingleQuote;
+      const endQuote = cursor < last ? text.indexOf(quote, cursor + 1) : -1;
+      if (endQuote === -1) {
+        i += 2;
+        continue;
+      }
+      cursor = endQuote + 1;
+      while (cursor < text.length && (text[cursor] === " " || text[cursor] === "\t")) cursor++;
+    }
+    if (text[cursor] === ")") {
+      targets.push(target);
+      i = cursor + 1;
+    } else {
+      i += 2;
+    }
+  }
+  return targets;
+}
+
 function checkLinks(doc: string, line: Line): void {
   if (!line.text.includes("](")) return;
   // A link written inside a code span shows syntax; it points nowhere.
-  for (const match of line.text.replace(CODE_SPAN_RE, "").matchAll(LINK_RE)) {
-    const target = match[1] ?? "";
+  for (const target of extractLinkTargets(line.text.replace(CODE_SPAN_RE, ""))) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
     // A fragment and a query address something inside the file.
     const path = target.split(/[?#]/)[0] ?? "";

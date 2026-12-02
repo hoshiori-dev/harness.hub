@@ -429,9 +429,14 @@ test("readme-mirror: a different level, a different order, a different number of
 
 test("doc-link reads many brackets in linear time", () => {
   const files = harness();
-  files[knowledge("review")] +=
-    `\n${"[".repeat(100_000)}(not-a-link)\n${"[".repeat(100_000)}](a b)\n`;
+  files[knowledge("review")] += [
+    "",
+    `${"[".repeat(100_000)}(not-a-link)`,
+    `${"[".repeat(100_000)}](a b)`,
+    "[a](".repeat(50_000),
+    "",
+  ].join("\n");
   const started = Date.now();
   assert.equal(check(files).code, 0);
-  assert.ok(Date.now() - started < 5000, "100 000 brackets took over five seconds");
+  assert.ok(Date.now() - started < 5000, "many brackets took over five seconds");
 });
