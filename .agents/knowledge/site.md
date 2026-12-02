@@ -24,15 +24,18 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
   and the page-actions menu.
   The home page (`/` and `/zh/`) is navigation and search, and has no Markdown version.
   `/llms.txt` (`llmsText()` in `site/src/lib/hub.ts`) is the index an agent starts from:
-  it lists every entry's `SKILL.md` with its description and links to
-  `https://hoshiori-dev.github.io/harness.md/llms.txt` for the format specification and plugin docs.
-- Safe non-executable files of an entry's directory (the allowlist in
-  `isPublishedRawFile()` in `site/src/lib/hub.ts`) are published at
+  it lists every entry's `SKILL.md` with a plain-text description
+  (Markdown link targets stripped and brackets and angle brackets escaped)
+  and links to `https://hoshiori-dev.github.io/harness.md/llms.txt`
+  for the format specification and plugin docs.
+- Only Markdown (`.md`) files of an entry's directory
+  (`isPublishedRawFile()` in `site/src/lib/hub.ts`) are published at
   `/skills/<name>/<path>`, byte for byte (`site/src/pages/skills/[name]/[...path].ts`),
   except files and directories whose name starts with a dot:
   the same set the format validator counts.
-  Other files (such as `.html`, `.xhtml`, `.xht`, `.svg`, `.svgz`, `.xml`, `.xsl`, `.xslt`)
-  are not published on Pages and link to GitHub (`blob/main/skills/...`) instead.
+  Every other file is not published on Pages and opens on GitHub
+  (`blob/main/skills/...`) in a new tab (`target="_blank" rel="noopener"`)
+  from both `FileTree.astro` and rewritten relative body links.
   The list comes from `entryFiles()` and `isPublishedRawFile()` in `site/src/lib/hub.ts`;
   a file added under `skills/<name>/` needs no edit under `site/`.
   An entry may not hold `index.html` at its top, the address of its own page:
@@ -49,9 +52,12 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
   the entry's directory on GitHub) acts on `SKILL.md`
   and sits beside the primary button that copies the agent prompt.
   The agent prompt and `/llms.txt` give the `SKILL.md` URL only.
-  The home page shows filter buttons for the five most used tags only;
+  The home page shows preset filter buttons for the five most used tags only;
   other tags are found through the search box,
-  and a `?tag=` address for one of them fills the box.
+  and a `?tag=<name>` address applies an exact tag filter for any tag
+  (showing a removable active tag button when outside the top five)
+  without filling the search box;
+  clicking "All" clears it.
 - `just site-dev` serves the site with live reload
   and `just site-preview` serves a fresh build (search works only there);
   both are at `http://localhost:4321/harness.hub/`, and the bare root is a 404.

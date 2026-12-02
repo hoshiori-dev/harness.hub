@@ -28,20 +28,29 @@ export function rewriteLinks(html: string, sourceDir: string, known: Record<stri
     })
     .replace(/<img\b[^>]*>/gi, "");
 
-  return sanitized.replace(/(<a\b[^>]*?\shref=")([^"]+)(")/g, (match, before, target, after) => {
-    if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(target)) return match;
-    const [path = "", hash] = target.split("#");
-    // The renderer escapes ampersands in href attributes before this lookup.
-    const lookup = path.replaceAll("&amp;", "&");
-    const normalized = normalize(lookup);
-    const mapped = Object.hasOwn(known, lookup)
-      ? known[lookup]
-      : Object.hasOwn(known, normalized)
-        ? known[normalized]
-        : undefined;
-    const url = mapped ?? `${REPO_URL}/blob/main/${sourceDir}/${path}`;
-    return `${before}${url}${hash ? `#${hash}` : ""}${after}`;
-  });
+  return sanitized.replace(
+    /(<a\b[^>]*?)\shref="([^"]+)"([^>]*)>/g,
+    (match, before: string, target: string, after: string) => {
+      if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(target)) return match;
+      const [path = "", hash] = target.split("#");
+      // The renderer escapes ampersands in href attributes before this lookup.
+      const lookup = path.replaceAll("&amp;", "&");
+      const normalized = normalize(lookup);
+      const mapped = Object.hasOwn(known, lookup)
+        ? known[lookup]
+        : Object.hasOwn(known, normalized)
+          ? known[normalized]
+          : undefined;
+      const url = mapped ?? `${REPO_URL}/blob/main/${sourceDir}/${path}`;
+      const resolved = `${url}${hash ? `#${hash}` : ""}`;
+      if (url.startsWith(`${REPO_URL}/`)) {
+        const attrs = `${before}${after}`;
+        const extra = `${/\btarget=/i.test(attrs) ? "" : ' target="_blank"'}${/\brel=/i.test(attrs) ? "" : ' rel="noopener"'}`;
+        return `${before} href="${resolved}"${after}${extra}>`;
+      }
+      return `${before} href="${resolved}"${after}>`;
+    },
+  );
 }
 
 /** True when rendered Markdown carries its own first-level heading. */

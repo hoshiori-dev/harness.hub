@@ -1,7 +1,7 @@
 import { getCollection } from "astro:content";
 import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import type { MarkdownHeading } from "astro";
 import { prepare } from "./markdown";
 import { absolute, HARNESS_MD_SITE, REPO_URL, skillFile } from "./paths";
@@ -34,54 +34,12 @@ export interface HubEntry {
 const MARKER = /^\[HARNESS\.md\]\s*/;
 
 /**
- * Allowlist of non-executable file extensions and extensionless names safe to
- * serve directly from GitHub Pages. Everything else (such as `.html`, `.htm`,
- * `.xhtml`, `.xht`, `.svg`, `.svgz`, `.xml`, `.xsl`, `.xslt`) links to
- * GitHub (`blob/main/skills/...`) instead of being published on the Pages
- * origin.
+ * Only Markdown (`.md`) files are published directly on GitHub Pages.
+ * Every other file links to GitHub (`blob/main/skills/...`) and opens in a
+ * new tab.
  */
-const SAFE_RAW_EXTENSIONS = new Set([
-  ".md",
-  ".txt",
-  ".py",
-  ".sh",
-  ".bash",
-  ".zsh",
-  ".fish",
-  ".ps1",
-  ".ts",
-  ".mts",
-  ".cts",
-  ".js",
-  ".mjs",
-  ".cjs",
-  ".json",
-  ".jsonc",
-  ".toml",
-  ".yaml",
-  ".yml",
-  ".ini",
-  ".cfg",
-  ".conf",
-  ".csv",
-  ".tsv",
-  ".sql",
-  ".graphql",
-  ".proto",
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".webp",
-  ".gif",
-  ".pdf",
-]);
-
-const SAFE_RAW_NAMES = new Set(["justfile", "makefile", "license", "notice", "readme", "changelog"]);
-
 export function isPublishedRawFile(file: string): boolean {
-  const ext = extname(file).toLowerCase();
-  if (ext !== "") return SAFE_RAW_EXTENSIONS.has(ext);
-  return SAFE_RAW_NAMES.has(basename(file).toLowerCase());
+  return extname(file).toLowerCase() === ".md";
 }
 
 export function entryFileHref(entryId: string, file: string): string {
@@ -148,8 +106,8 @@ export async function hubEntries(): Promise<HubEntry[]> {
       const metadata = entry.data.metadata ?? {};
       const dir = resolve(dirname(entry.filePath));
       const files = entryFiles(entry.id, dir);
-      // A relative link in the body to a file of the entry leads to the
-      // published file (or GitHub blob for active document extensions).
+      // A relative link in the body to a Markdown file of the entry leads to the
+      // published file on Pages; any other file links to GitHub in a new tab.
       const published = Object.fromEntries(files.map((file) => [file, entryFileHref(entry.id, file)]));
       return {
         id: entry.id,
@@ -172,8 +130,8 @@ export async function hubEntries(): Promise<HubEntry[]> {
 
 /**
  * The `limit` tags carried by the most entries, most used first (ties by
- * name). The hub index offers only these as filter buttons; any other tag is
- * found through the search box, which matches tags too.
+ * name). The hub index offers these as preset filter buttons; any other tag is
+ * still matched exactly via `?tag=` or found through the search box.
  */
 export function topTags(entries: HubEntry[], limit: number): string[] {
   const counts = new Map<string, number>();
@@ -182,6 +140,25 @@ export function topTags(entries: HubEntry[], limit: number): string[] {
     .sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b))
     .slice(0, limit)
     .map(([tag]) => tag);
+}
+
+/**
+ * Plain-text form of a description for `llms.txt`: strips Markdown link and
+ * image targets and escapes remaining brackets and angle brackets so
+ * contributor descriptions cannot inject extra followable links into the
+ * Markdown index.
+ */
+function llmsDescription(text: string): string {
+  let out = text;
+  let prev = "";
+  while (out !== prev) {
+    prev = out;
+    out = out.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+  }
+  return out
+    .replace(/[\\[\]<>]/g, "\\$&")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
@@ -200,7 +177,7 @@ export function llmsText(entries: HubEntry[]): string {
   if (entries.length > 0) {
     lines.push("## Entries", "");
     for (const entry of entries) {
-      lines.push(`- [${entry.name}](${absolute(skillFile(entry.id))}): ${entry.description}`);
+      lines.push(`- [${entry.name}](${absolute(skillFile(entry.id))}): ${llmsDescription(entry.description)}`);
     }
     lines.push("");
   }
