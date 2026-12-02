@@ -91,9 +91,9 @@ const SAFE_HOME_USERS = new Set([
 const SAFE_USERS_FOLDERS = new Set(["runner", "Shared", "Public", ...PLACEHOLDER_USERS]);
 // Non-UTF-8 files (images, compressed archives) hold bytes that decode as
 // U+FFFD and match address or path patterns by chance; personal-data
-// scanning skips a file section whose added bytes are not valid UTF-8
-// (after removing NUL bytes and an optional leading UTF-16 BOM). The secret
-// scan still reads them.
+// scanning skips a file section only when non-UTF-8 or binary control
+// bytes dominate its added payload. UTF-16 files with a BOM are decoded
+// to UTF-8 first, and the secret scan always reads every file.
 
 interface Input {
   label: string;
@@ -298,29 +298,72 @@ function runGitLogBytes(args: string[]): { code: number; stdout: Buffer; stderr:
   };
 }
 
-function isValidUtf8Text(chunks: Buffer[]): boolean {
-  if (chunks.length === 0) return true;
-  let bytes = Buffer.concat(chunks);
-  // A UTF-16 BOM arrives as 0xff 0xfe or 0xfe 0xff at the start of the file.
-  if (
-    bytes.length >= 2 &&
-    ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff))
-  ) {
-    bytes = bytes.subarray(2);
+function utf8SeqLength(buf: Buffer, i: number): number {
+  const b0 = buf[i] ?? 0;
+  const b1 = buf[i + 1] ?? -1;
+  const b2 = buf[i + 2] ?? -1;
+  const b3 = buf[i + 3] ?? -1;
+  const isCont = (b: number): boolean => b >= 0x80 && b <= 0xbf;
+  if (b0 >= 0xc2 && b0 <= 0xdf && isCont(b1)) return 2;
+  if (b0 === 0xe0 && b1 >= 0xa0 && b1 <= 0xbf && isCont(b2)) return 3;
+  if (((b0 >= 0xe1 && b0 <= 0xec) || (b0 >= 0xee && b0 <= 0xef)) && isCont(b1) && isCont(b2)) {
+    return 3;
   }
+  if (b0 === 0xed && b1 >= 0x80 && b1 <= 0x9f && isCont(b2)) return 3;
+  if (b0 === 0xf0 && b1 >= 0x90 && b1 <= 0xbf && isCont(b2) && isCont(b3)) return 4;
+  if (b0 >= 0xf1 && b0 <= 0xf3 && isCont(b1) && isCont(b2) && isCont(b3)) return 4;
+  if (b0 === 0xf4 && b1 >= 0x80 && b1 <= 0x8f && isCont(b2) && isCont(b3)) return 4;
+  return 0;
+}
+
+function countNonTextBytes(buf: Buffer): number {
+  let nonText = 0;
+  let i = 0;
+  while (i < buf.length) {
+    const b = buf[i] ?? 0;
+    if (b < 0x80) {
+      // Allow tab, carriage return, and ESC (ANSI formatting) in text.
+      if ((b < 0x20 && b !== 0x09 && b !== 0x0d && b !== 0x1b) || b === 0x7f) nonText++;
+      i++;
+      continue;
+    }
+    const len = utf8SeqLength(buf, i);
+    if (len > 0) {
+      i += len;
+    } else {
+      nonText++;
+      i++;
+    }
+  }
+  return nonText;
+}
+
+function decodeUtf16WithBom(rawLines: Buffer[]): string | undefined {
+  if (rawLines.length === 0) return undefined;
+  const parts: Buffer[] = [];
+  for (const [index, line] of rawLines.entries()) {
+    if (index > 0) parts.push(Buffer.from([0x0a]));
+    parts.push(line);
+  }
+  const joined = Buffer.concat(parts);
+  if (joined.length < 2) return undefined;
+  let encoding: "utf-16le" | "utf-16be" | undefined;
+  if (joined[0] === 0xff && joined[1] === 0xfe) encoding = "utf-16le";
+  else if (joined[0] === 0xfe && joined[1] === 0xff) encoding = "utf-16be";
+  if (encoding === undefined) return undefined;
   try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return true;
+    return new TextDecoder(encoding, { fatal: true }).decode(joined.subarray(2));
   } catch (error) {
-    if (error instanceof TypeError) return false;
+    if (error instanceof TypeError) return undefined;
     throw error;
   }
 }
 
 /**
  * Splits raw `git log -p` output into filtered text lines (NUL bytes stripped,
- * removed lines and hunk headers dropped) and identifies lines belonging to
- * non-UTF-8 file sections so the personal-data scan skips them per file.
+ * UTF-16 BOM sections decoded, removed lines and hunk headers dropped) and
+ * marks lines belonging to genuinely binary file sections so personal-data
+ * scanning skips them per file.
  */
 function parseLogBytes(raw: Buffer): { lines: string[]; skippedPersonalLines: Set<number> } {
   const lines: string[] = [];
@@ -328,15 +371,28 @@ function parseLogBytes(raw: Buffer): { lines: string[]; skippedPersonalLines: Se
   const lossy = new TextDecoder("utf-8");
 
   let inFile = false;
-  let fileLineIndices: number[] = [];
-  let fileAddedPayloads: Buffer[] = [];
+  let rawAdded: Buffer[] = [];
+  let cleanAddedWithPlus: Buffer[] = [];
+  let cleanAddedPayloads: Buffer[] = [];
 
   const flushFile = (): void => {
-    if (fileLineIndices.length > 0 && !isValidUtf8Text(fileAddedPayloads)) {
-      for (const idx of fileLineIndices) skippedPersonalLines.add(idx);
+    if (rawAdded.length === 0) return;
+    const utf16 = decodeUtf16WithBom(rawAdded);
+    if (utf16 !== undefined) {
+      for (const line of utf16.split("\n")) lines.push(`+${line}`);
+    } else {
+      const joined = Buffer.concat(cleanAddedPayloads);
+      const nonText = countNonTextBytes(joined);
+      const isBinary = nonText > 4 && nonText * 10 > joined.length;
+      for (const buf of cleanAddedWithPlus) {
+        const idx = lines.length;
+        lines.push(lossy.decode(buf));
+        if (isBinary) skippedPersonalLines.add(idx);
+      }
     }
-    fileLineIndices = [];
-    fileAddedPayloads = [];
+    rawAdded = [];
+    cleanAddedWithPlus = [];
+    cleanAddedPayloads = [];
   };
 
   let start = 0;
@@ -345,27 +401,29 @@ function parseLogBytes(raw: Buffer): { lines: string[]; skippedPersonalLines: Se
     const rawLine = raw.subarray(start, i);
     start = i + 1;
 
-    // Strip NUL bytes (for UTF-16 and NUL-padded text) before line checks.
+    // Strip NUL bytes (for NUL-padded text) before line-prefix checks.
     const clean = rawLine.includes(0) ? Buffer.from(rawLine.filter((byte) => byte !== 0)) : rawLine;
     const text = lossy.decode(clean);
     if (text.startsWith("-") || text.startsWith("@@ ")) continue;
 
-    const lineIndex = lines.length;
-    lines.push(text);
-
     if (/^commit [0-9a-f]{7}/.test(text) || text.startsWith("diff --git ")) {
       flushFile();
       inFile = false;
+      lines.push(text);
       continue;
     }
     if (text.startsWith("+++ ")) {
       inFile = true;
+      lines.push(text);
       continue;
     }
-    if (inFile && clean[0] === 0x2b) {
-      fileLineIndices.push(lineIndex);
-      fileAddedPayloads.push(clean.subarray(1));
+    if (inFile && rawLine[0] === 0x2b) {
+      rawAdded.push(rawLine.subarray(1));
+      cleanAddedWithPlus.push(clean);
+      cleanAddedPayloads.push(clean.subarray(1));
+      continue;
     }
+    lines.push(text);
   }
   flushFile();
   return { lines, skippedPersonalLines };

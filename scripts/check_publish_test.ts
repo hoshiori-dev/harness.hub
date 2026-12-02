@@ -418,6 +418,37 @@ test("check_publish scans UTF-8 added lines even with control characters", () =>
   assert.match(result.output, /\(commit [0-9a-f]{7}, ansi\.log\): publish-path/);
 });
 
+test("check_publish scans non-ASCII UTF-16 files and mixed-encoding text files", () => {
+  const { root, git, scan } = repository();
+  // Non-ASCII UTF-16LE with BOM (café cannot be decoded by stripping NUL alone).
+  writeFileSync(
+    join(root, "utf16-nonascii.txt"),
+    Buffer.from(`\ufeffcafé ${PERSON_EMAIL}\r\n${PERSON_HOME}/x\r\nFAKE-SECRET\r\n`, "utf16le"),
+  );
+  git("add", "utf16-nonascii.txt");
+  git("commit", "-qm", "chore: add non-ascii utf16");
+  const utf16Result = scan("HEAD~1..HEAD");
+  assert.equal(utf16Result.code, 1, utf16Result.output);
+  assert.match(utf16Result.output, /utf16-nonascii\.txt\): publish-email/);
+  assert.match(utf16Result.output, /utf16-nonascii\.txt\): publish-path/);
+  assert.match(utf16Result.output, /utf16-nonascii\.txt\): publish-secret/);
+
+  // Text file with an isolated invalid UTF-8 byte (Latin-1 é) alongside an email and path.
+  writeFileSync(
+    join(root, "mixed.txt"),
+    Buffer.concat([
+      Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x20]),
+      Buffer.from(`${PERSON_EMAIL}\n${PERSON_HOME}/work\n`),
+    ]),
+  );
+  git("add", "mixed.txt");
+  git("commit", "-qm", "chore: add mixed-encoding text");
+  const mixedResult = scan("HEAD~1..HEAD");
+  assert.equal(mixedResult.code, 1, mixedResult.output);
+  assert.match(mixedResult.output, /mixed\.txt\): publish-email/);
+  assert.match(mixedResult.output, /mixed\.txt\): publish-path/);
+});
+
 test("check_publish leaves the unchanged lines around a change alone", () => {
   const { root, git, scan } = repository();
   const rest = `contact ${PERSON_EMAIL}\nlog at ${PERSON_HOME}/x\n`;

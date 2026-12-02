@@ -426,3 +426,12 @@ test("readme-mirror: a different level, a different order, a different number of
   files["README.zh.md"] = "# 示例\n\n## 使用\n\n### 细节\n";
   assertFindings(files, ["README.zh.md: readme-mirror: has 3 heading(s); README.md has 4."]);
 });
+
+test("doc-link reads many brackets in linear time", () => {
+  const files = harness();
+  files[knowledge("review")] +=
+    `\n${"[".repeat(100_000)}(not-a-link)\n${"[".repeat(100_000)}](a b)\n`;
+  const started = Date.now();
+  assert.equal(check(files).code, 0);
+  assert.ok(Date.now() - started < 5000, "100 000 brackets took over five seconds");
+});

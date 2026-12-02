@@ -622,6 +622,13 @@ test("a link through a symlinked directory that leaves the root is missing", () 
   assert.deepEqual(places(result), ["SKILL.md:10 link-missing", "sub:1 file-unreachable"]);
 });
 
+test("a relative link to the directory itself (.) or (./) is valid", () => {
+  const result = validate({
+    "SKILL.md": skill({ body: "\n# T\n\n[here](.) and [also](./).\n" }),
+  });
+  assert.deepEqual(result.findings, []);
+});
+
 test("a symbolic link whose target is gone is a missing link", () => {
   const result = validate({
     "SKILL.md": skill({ body: "\n# T\n\n[ref](ref.md)\n" }),

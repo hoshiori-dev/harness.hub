@@ -98,7 +98,7 @@ const PLACEHOLDER_FILE = ".gitkeep";
 
 // The target of an inline link, with or without a title after it:
 // `[text](target)`, `[text](target "title")`, `[text](target 'title')`.
-const LINK_RE = /\[[^\]]*\]\(\s*([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+const LINK_RE = /\[[^[\]]*\]\(\s*([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
 // A list item's marker and the spaces after it; what follows is its content.
 const LIST_ITEM_RE = /^( *)(?:[-*+]|\d{1,9}[.)])( +)\S/;
 const CODE_SPAN_RE = /`([^`\n]+)`/g;
@@ -383,6 +383,7 @@ function checkDocs(docs: string[]): void {
 }
 
 function checkLinks(doc: string, line: Line): void {
+  if (!line.text.includes("](")) return;
   // A link written inside a code span shows syntax; it points nowhere.
   for (const match of line.text.replace(CODE_SPAN_RE, "").matchAll(LINK_RE)) {
     const target = match[1] ?? "";

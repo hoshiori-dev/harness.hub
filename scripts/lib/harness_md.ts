@@ -757,7 +757,7 @@ export function validateHarnessMd(directory: string): Validation {
       const path = join(root, ...resolved.split("/"));
 
       let kind: "missing" | "directory" | "file";
-      if (resolved.includes("\0") || !isDirInside(dirname(path), rootReal)) {
+      if (resolved.includes("\0") || (resolved !== "." && !isDirInside(dirname(path), rootReal))) {
         // No file name holds a null byte (`%00` in a link), and Node throws
         // on one before asking the system; an intermediate symbolic link
         // that leaves the directory must not be traversed either.

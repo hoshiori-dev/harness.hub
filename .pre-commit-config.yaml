@@ -41,6 +41,6 @@ repos:
         name: betterleaks (secrets in staged files)
         # The `--` keeps a staged file whose name starts with a dash from being
         # read as an option of the scanner.
-        entry: betterleaks dir --no-banner --redact --ignore-gitleaks-allow --
+        entry: env -u BETTERLEAKS_CONFIG -u BETTERLEAKS_CONFIG_TOML -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML betterleaks dir --no-banner --redact --ignore-gitleaks-allow --
         language: system
         pass_filenames: true
