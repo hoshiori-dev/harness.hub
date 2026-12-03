@@ -248,8 +248,9 @@ and `AGENTS.md` names both paths.
 - The network is open:
   a library's development needs registries and documentation,
   and the maintainer reviews between tasks.
-  What makes this acceptable is the absence of valuable credentials,
-  not trust in the content.
+  What makes this acceptable is the absence of release, administrative,
+  and host credentials, plus keeping untrusted public browsing out of the
+  token-bearing work mode, not trust in the content.
 
 ### Two modes for public content
 
@@ -260,7 +261,7 @@ and `public-content.md` states them.
 
 | Mode | Used for | Token | May read | Produces |
 |---|---|---|---|---|
-| Work | implementing a task the maintainer assigned | the repository token | the repository, and the specific issue or pull request the maintainer pointed at | commits on a branch; a pull request when the maintainer said so |
+| Work | implementing a task the maintainer assigned | the repository token | the repository, and only maintainer-vetted text (or a specific issue or pull request the maintainer has already screened for injected instructions) | commits on a branch; a pull request when the maintainer said so |
 | Triage | going through new issues, reviewing a stranger's pull request, researching on the web | none, or read-only | anything public | a report to the maintainer; nothing is posted |
 
 Running a contributor's branch
@@ -615,7 +616,7 @@ The maintainer applies these; the agent supplies the values.
   The `prepare-release` skill: confirm the default branch is green;
   work out the next version from the Unreleased entries
   and the snapshot diff since the last tag
-  (any removal or incompatible change means major);
+  (any removal or incompatible change means major at 1.0.0 and above, or minor before 1.0.0);
   move Unreleased under the new version with the date;
   set the version in the package metadata;
   run `just check` and `just test-matrix`;
