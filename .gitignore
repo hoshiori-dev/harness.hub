@@ -1,3 +1,4 @@
+### Node.js ###
 # Logs
 logs
 *.log
@@ -147,8 +148,6 @@ vite.config.ts.timestamp-*
 
 # Astro generated types
 .astro/
-site/.astro/
-site/dist/
 
 # Turbo Repo (https://turborepo.dev/)
 .turbo
@@ -157,3 +156,16 @@ site/dist/
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+### Site ###
+site/.astro/
+site/dist/
+
+### Devcontainer ###
+devcontainer-lock.json
+
+### Skills Lock ###
+skills-lock.json
+
+### Claude Code ###
+.claude/settings.local.json
