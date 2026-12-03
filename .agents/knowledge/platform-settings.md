@@ -9,9 +9,7 @@ Every one is applied by the maintainer.
 An agent reads them back, and never changes one
 (`.agents/knowledge/agent-authority.md`).
 
-**State as of 2026-12-02: merge methods, the ruleset on `main`, and secret scanning and push protection are applied; only Pages remains unapplied.**
-Until a row's last column says otherwise, do not rely on it:
-Pages is not configured yet.
+**State as of 2026-12-02: merge methods, the ruleset on `main`, secret scanning and push protection, and Pages are all applied and read back.**
 
 ## Register
 
@@ -20,10 +18,9 @@ Pages is not configured yet.
 | Merge methods | squash only: squash allowed, merge commit and rebase not allowed | `gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed` → `true`, `false`, `false` | applied by the maintainer; read back as squash-only (`true`, `false`, `false`) on 2026-12-02 |
 | Ruleset on `main` | required statuses `checks / gate`, `secrets / scan`, `checks / pr`, each bound to GitHub Actions as its source so that nothing else can report them; the branch must be up to date with `main`; no direct push (changes arrive by pull request) | `gh api repos/{owner}/{repo}/rulesets` lists a ruleset for `main` with enforcement `active`; `gh api repos/{owner}/{repo}/rulesets/<id>` shows its rules | applied by the maintainer; read back on 2026-12-02 as ruleset ID `28538762` (`enforcement: "active"`, deletion/non-fast-forward blocked, squash-only PRs with `required_review_thread_resolution: true`, `strict_required_status_checks_policy: true`, and `checks / gate`, `secrets / scan`, `checks / pr` bound to GitHub Actions `integration_id: 15368`) |
 | Secret scanning and push protection | both enabled | `gh api repos/{owner}/{repo} --jq .security_and_analysis` → `secret_scanning` and `secret_scanning_push_protection` both `enabled` | applied by the maintainer; read back as enabled on 2026-12-01 |
-| Pages | source "GitHub Actions"; `.github/workflows/site.yml` exists (deploys `refs/heads/main` only) | `gh api repos/{owner}/{repo}/pages --jq .build_type` → `workflow` | applied by the maintainer; not yet applied |
+| Pages | source "GitHub Actions"; `.github/workflows/site.yml` exists (deploys `refs/heads/main` only) | `gh api repos/{owner}/{repo}/pages --jq .build_type` → `workflow` | applied by the maintainer; read back on 2026-12-02 as `build_type: "workflow"` (`https_enforced: true`, `https://hoshiori-dev.github.io/harness.hub/`), deployed via `site.yml` and verified returning HTTP 200 |
 
-The readback commands have been run against this repository,
-except the one for Pages, which has nothing to read yet.
+All four readback commands have been run against this repository.
 When one returns something else, report the output; do not guess the state.
 
 ## Order of application
