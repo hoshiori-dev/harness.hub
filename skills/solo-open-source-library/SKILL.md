@@ -14,7 +14,6 @@ metadata:
   type: harness-design
   version: "1.0.0"
   tags: open-source, library, solo-maintainer, public-api, outside-contributions, long-lived, github
-  based-on: https://github.com/hoshiori-dev/harness-builder
 ---
 
 # Solo Open-Source Library Harness

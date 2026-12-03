@@ -13,7 +13,6 @@ metadata:
   type: harness-design
   version: "1.0.0"
   tags: prototype, exploration, solo, short-lived, thin-harness
-  based-on: https://github.com/hoshiori-dev/harness-builder
 ---
 
 # Exploratory Prototype Harness
