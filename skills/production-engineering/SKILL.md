@@ -16,7 +16,6 @@ metadata:
   type: harness-design
   version: "1.0.0"
   tags: production, team, long-lived, github, gitlab, spec-driven, full-harness
-  based-on: https://github.com/hoshiori-dev/harness-builder
 ---
 
 # Production Engineering Harness
