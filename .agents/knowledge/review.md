@@ -25,7 +25,7 @@ or a scan configuration, say so in the record.
 | The change touches | Reviewers |
 |---|---|
 | an entry only | one round: one reviewer, by "What review judges" in `.agents/knowledge/entries.md` and the entry row below |
-| a script, a harness file, or the site | one implementation reviewer and one security reviewer |
+| a script, a harness file, an environment bootstrap file, or the site | one implementation reviewer and one security reviewer |
 | a workflow, or a script, recipe, or hook configuration that a workflow runs | the two above, plus one pipeline reviewer that looks only at the pipeline: which event starts each job, and with which permissions |
 
 Each reviewer is a separate subagent, started in parallel, one job each.
