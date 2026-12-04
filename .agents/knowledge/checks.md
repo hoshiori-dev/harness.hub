@@ -84,8 +84,9 @@ CI uses the `pull_request` event with a read-only token.
 Toolchain versions for CI are pinned in `.github/actions/setup-tools/action.yml`
 (including `betterleaks` `1.10.1`, matching the container, with automatic config loading disabled by default);
 the dev container pins Node (`"26"`) and tracks the feature defaults for the rest,
-so a container rebuild can run a newer patch release for `pre-commit` or `rust-just`.
-When one changes, check the other.
+so a container rebuild can run a newer patch release for `pre-commit` or `rust-just`;
+cloud environments pin their toolchain in `.agents/environment.json`.
+When one changes, check the others.
 
 Not in CI: `just publish-check`,
 which runs on text that is not yet in the repository.

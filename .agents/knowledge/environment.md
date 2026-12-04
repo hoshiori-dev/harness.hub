@@ -72,6 +72,7 @@ and it includes the workflow edit (`.agents/knowledge/checks.md`):
 - `.pre-commit-config.yaml`
 - `.github/workflows/`
 - `.devcontainer/`
+- `.agents/environment.json`
 
 **Soft read-only.**
 Edit one when the task needs it, and say so in the pull request body;
