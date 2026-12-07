@@ -368,10 +368,23 @@ test("README.md missing, empty, or multiple level-1 headings fail", () => {
   );
   assert.match(missing, /^skills\/solo-library\/README\.md:6: hub\/readme-title-missing: /);
 
-  for (const title of ["#   ", "# <!-- hidden -->", "# ` `", "# []()", "# &nbsp;"]) {
-    const empty = oneFinding(entryFiles({ [`${ENTRY}/README.md`]: readme({ title }) }));
+  for (const title of ["#   ", "# <!-- hidden -->", "# ` `", "# []()", "# ![][logo]", "# &nbsp;"]) {
+    const empty = oneFinding(
+      entryFiles({
+        [`${ENTRY}/README.md`]: readme({ title, body: "[logo]: https://example.com/logo.png\n" }),
+      }),
+    );
     assert.match(empty, /^skills\/solo-library\/README\.md:7: hub\/readme-title-missing: .*empty/);
   }
+
+  passes(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({
+        title: "# ![Solo library][logo]",
+        body: "Overview.\n\n[logo]: https://example.com/logo.png\n",
+      }),
+    }),
+  );
 
   const multiple = oneFinding(
     entryFiles({
@@ -379,6 +392,16 @@ test("README.md missing, empty, or multiple level-1 headings fail", () => {
     }),
   );
   assert.match(multiple, /^skills\/solo-library\/README\.md:11: hub\/readme-title-multiple: /);
+
+  const setextMultiple = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({ body: "Overview.\n\nSecond Title\n============\n" }),
+    }),
+  );
+  assert.match(
+    setextMultiple,
+    /^skills\/solo-library\/README\.md:11: hub\/readme-title-multiple: /,
+  );
 });
 
 test("based-on in README.md validates URLs, non-lists, and duplicates", () => {

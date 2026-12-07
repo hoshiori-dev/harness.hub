@@ -93,21 +93,24 @@ function atxTitleText(line: string): string | undefined {
 
 function visibleHeadingText(node: MarkdownNode): string {
   if (node.type === "text" || node.type === "inlineCode") return node.value ?? "";
-  if (node.type === "image") return node.alt ?? "";
+  if (node.type === "image" || node.type === "imageReference") return node.alt ?? "";
   if (node.type === "html") return "";
   return (node.children ?? []).map(visibleHeadingText).join("");
 }
 
-function collectAtxTitles(tree: MarkdownNode, lines: string[]): { line: number; text: string }[] {
-  const titles: { line: number; text: string }[] = [];
+function collectH1Titles(
+  tree: MarkdownNode,
+  lines: string[],
+): { line: number; text: string; isAtx: boolean }[] {
+  const titles: { line: number; text: string; isAtx: boolean }[] = [];
   for (const node of tree.children ?? []) {
     if (node.type !== "heading" || node.depth !== 1) continue;
     const line = node.position?.start.line ?? 1;
-    if (atxTitleText(lines[line - 1] ?? "") === undefined) continue;
+    const isAtx = atxTitleText(lines[line - 1] ?? "") !== undefined;
     const text = visibleHeadingText(node)
       .replace(/\u00a0/g, " ")
       .trim();
-    titles.push({ line, text });
+    titles.push({ line, text, isAtx });
   }
   return titles;
 }
@@ -406,8 +409,9 @@ function checkReadme(root: string, rootReal: string, entry: string, findings: Fi
 
   const blanked = lines.map((line, index) => (index + 1 < bodyLine ? "" : line)).join("\n");
   const tree = fromMarkdown(blanked) as unknown as MarkdownNode;
-  const titles = collectAtxTitles(tree, lines);
-  if (titles.length === 0) {
+  const allH1 = collectH1Titles(tree, lines);
+  const atxTitles = allH1.filter((title) => title.isAtx);
+  if (atxTitles.length === 0) {
     findings.add({
       file,
       line: bodyLine,
@@ -415,18 +419,18 @@ function checkReadme(root: string, rootReal: string, entry: string, findings: Fi
       problem: `\`${README_FILE}\` has no first-level heading.`,
       fix: `add one \`# Title\` line at the start of \`${README_FILE}\`'s body.`,
     });
-  } else if (titles.length > 1) {
+  } else if (allH1.length > 1) {
     findings.add({
       file,
-      line: titles[1]?.line ?? bodyLine,
+      line: allH1[1]?.line ?? bodyLine,
       rule: "hub/readme-title-multiple",
       problem: `\`${README_FILE}\` has more than one first-level heading.`,
       fix: "keep one `# Title` and make the others second-level headings.",
     });
-  } else if (titles[0]?.text === "") {
+  } else if (atxTitles[0]?.text === "") {
     findings.add({
       file,
-      line: titles[0].line,
+      line: atxTitles[0].line,
       rule: "hub/readme-title-missing",
       problem: `\`${README_FILE}\` has an empty first-level heading.`,
       fix: `add a title after \`# \` in \`${README_FILE}\`.`,
