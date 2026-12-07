@@ -110,9 +110,9 @@ Because the repository root mixes distributable plugin files with internal devel
   optional v1.1.0 `hooks.json`, `hooks/`, and `assets/`,
   generated client adapters for the chosen clients (such as `.claude-plugin/` and `mcp_config.json`),
   supported `com.<vendor>.<client>/` directories, and user-facing root files (`README.md`, `LICENSE`, `CHANGELOG.md`).
-- **Excluded:** internal project harness and CI directories (`.agents/`, `.claude/`, `.codex/`,
-  any hosting-platform directory such as `.github/` or `.gitlab/`,
-  `.devcontainer/`, `openspec/`, `scripts/`, `AGENTS.md`, `justfile`, `.pre-commit-config.yaml`),
+- **Excluded:** internal project harness and hosting directories (`.agents/`, `.claude/`, `.codex/`,
+  any hosting-platform or CI directory, `.devcontainer/`, `openspec/`, `scripts/`,
+  `AGENTS.md`, `justfile`, `.pre-commit-config.yaml`),
   test files that are not part of runtime distribution, and local build outputs (`dist/`).
 
 ## The compatibility watch register
@@ -137,7 +137,7 @@ CI environments rarely include proprietary client CLIs or user logins,
 so separate automated CI checks from local real-client validation (`just clients-validate`):
 
 - Run each supported client's built-in validator against the working tree;
-- Exercise local install/list/uninstall round-trips where safe (such as `agy plugin install .`, Codex local marketplace add/remove);
+- Exercise local install/list/uninstall round-trips where safe (for example client-provided local marketplace or directory install/remove commands);
 - Build the release archive (`just dist`) and re-run client validators against the unpacked archive
   to catch files accidentally excluded or included by packaging rules.
 

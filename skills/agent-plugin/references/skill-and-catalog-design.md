@@ -106,7 +106,7 @@ For every shipped skill:
    so implicit assumptions cannot mask missing instructions.
 3. **Record results with the change.**
    List which model tier ran which scenarios and what passed or required revision
-   (in the pull/merge request or change review record);
+   in the project's change review record;
    never let mechanical CI greenness stand in for behavioral verification.
 4. **Diagnose from observed symptoms:**
 

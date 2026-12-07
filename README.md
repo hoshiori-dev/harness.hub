@@ -18,7 +18,7 @@ and can be browsed or searched on the
 
 | Entry | For |
 | --- | --- |
-| [agent-plugin](skills/agent-plugin/SKILL.md) | An Agent Plugin repository (skills, MCP servers, and optional client-specific components), whether targeting one client or many. Isolates the root plugin from the project harness, keeps adapters derived from one source, lets the project pick its client scope and weakest supported model tier, and pairs spec approval with real-client and behavioral checks. |
+| [agent-plugin](skills/agent-plugin/SKILL.md) | A composable harness for an Agent Plugin repository (skills, MCP servers, and optional client-specific components), targeting one client or many. Isolates the root plugin from the project harness, derives client adapters from one source, lets the project pick its client scope and weakest model tier, and leaves hosting platform and general project management open. |
 | [exploratory-prototype](skills/exploratory-prototype/SKILL.md) | A prototype, demo, or experiment: one person, an agent watched turn by turn, code that will be thrown away within a quarter. Thin on purpose. |
 | [production-engineering](skills/production-engineering/SKILL.md) | A production codebase a team maintains for years, where a wrong change reaches users, data, or money. Every layer of the harness is filled in and enforced by machine. |
 | [solo-open-source-library](skills/solo-open-source-library/SKILL.md) | A public library with one maintainer and outside contributors. Guards the public API and the release, and asks for little process elsewhere. |
