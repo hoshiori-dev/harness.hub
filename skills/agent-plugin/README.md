@@ -3,59 +3,60 @@ tags:
   - agent-plugin
   - agent-skills
   - mcp
-  - spec-driven
   - composable
 based-on:
   - https://github.com/hoshiori-dev/harness.md
+  - https://github.com/ryan-minato/skills/tree/main/skills/core/great-skill-writing
 ---
 
 # Agent Plugin
 
-A composable harness design for repositories that package skills,
-MCP servers, and optional client-specific agents under the Agent Plugins standard.
+A composable harness design for repositories that ship skills,
+MCP servers, and optional client-specific components under the Agent Plugins standard.
 
 ## What makes a plugin repository different
 
-In a normal package, source code lives in one directory and build output ships elsewhere.
-In an Agent Plugin repository, the repository root is itself the plugin that clients install,
+Most packages separate source code from build artifacts.
+An Agent Plugin repository turns the repository root into the distributable plugin itself,
 while the same tree holds your `AGENTS.md`, knowledge files, internal project skills,
-and CI/validation scripts.
-Without explicit boundaries, internal project skills show up in users' skill installers,
-generated client manifests drift out of sync, and shipped helper scripts break
-on someone else's machine.
+and release scripts.
+Without clear boundaries, internal project workflows leak into users' skill installers,
+generated client manifests drift away from portable declarations,
+and helper scripts or skills built on one model fail on weaker models or other people's machines.
 
-## What this design covers—and what it leaves open
+## Scope and boundaries
 
-This entry constrains only what belongs to Agent Plugins so you can pair it
-with any project-management or repository-engineering harness:
+This design governs only what is specific to Agent Plugins so you can combine it
+with your project's own harness or companion entries:
 
-- **Covered here:** isolating the shipped plugin root from the internal harness,
-  choosing your target client scope (single client, chosen subset, or multi-client)
-  and weakest supported model tier, deriving client adapters from one portable source,
-  1-to-1 specification pairing for shipped components, portable runtime and MCP smoke-test rules,
-  release archive boundaries (`dist/<name>-<version>.zip`), local real-client validation,
-  and clean-context skill behavioral testing.
-- **Left to your project or a companion harness:** hosting platform (GitHub, GitLab, or none),
-  branching and merge workflows, commit conventions, team structure,
-  and general repository permissions.
+- **Included:** isolating the shipped root plugin from internal project workflows,
+  choosing target client scope and the weakest supported model tier,
+  deriving client adapters mechanically from one portable source,
+  writing and pruning skills to the capability floor with clean-context behavioral tests,
+  keeping bundled scripts and MCP servers portable across user environments,
+  tracking client workarounds and archive boundaries (`dist/<name>-<version>.zip`),
+  and optionally pairing shipped components 1-to-1 with Spec-Driven Development (SDD).
+- **Left open:** general repository layout and entrypoint budgets,
+  container sandboxing and secret scanning, formatting and lint stacks,
+  hosting platforms, CI wiring, branching, commit style, and team roles.
 
-## Decide first with your agent
+## Questions to settle before building
 
-Before creating files from [SKILL.md](SKILL.md), settle three questions with your coding agent:
+Before generating files from [SKILL.md](SKILL.md), decide four things with your coding agent:
 
-1. **Target client scope:** are you targeting one client natively, a chosen subset,
-   or multiple clients through the portable floor?
-2. **Weakest supported model tier:** what is the lowest model tier that must follow
-   the harness and execute your shipped skills reliably?
-3. **Catalogs and runtimes:** which catalogs do you ship (`skills/`, `mcp/`,
-   client-specific `agents/`, or v1.1.0 `hooks/`), and which runtimes power
-   your management scripts and shipped tools?
+1. **Target client scope:** one client natively, a chosen subset, or multiple clients on the portable floor?
+2. **Weakest supported model tier:** which lowest model tier must follow and run your shipped skills reliably?
+3. **Catalogs and runtimes:** `skills/` alone, or also `mcp/`, client-specific `agents/`, v1.1.0 `hooks/`,
+   plus how shipped helper scripts declare dependencies?
+4. **Optional SDD adoption:** pair shipped components 1-to-1 with specs (recommended for stable releases),
+   or track acceptance scenarios directly beside each skill's tests?
 
-## Detailed references
+## Reference files
 
 - [Client Scope, Compatibility, and Adapter Generation](references/client-compatibility.md):
-  how to choose client scope, avoid workspace pollution, track client limitations,
-  define the `just dist` archive boundary, and run local `clients-validate`.
-- [Catalog Governance, Portability, and Behavioral Testing](references/skill-and-catalog-design.md):
-  catalog-to-spec pairing, shared skill context budgets, portable script/MCP rules,
-  and clean-context subagent behavioral verification.
+  client scope trade-offs, three-tier adapter generation, explicit client registries,
+  root isolation and `dist` archive boundaries, compatibility watch registers, and local CLI validation.
+- [Skill Authoring, Catalogs, Portability, and Behavioral Testing](references/skill-and-catalog-design.md):
+  capability-floor authoring, instruction patterns, shared description caps, pruning passes,
+  non-interactive script and `mcp.json` contracts, optional SDD pairing,
+  clean-context subagent evaluation, and failure-mode diagnosis.
