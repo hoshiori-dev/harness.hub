@@ -172,9 +172,10 @@ Code bundled inside `skills/` or `mcp/` runs on users' machines, not inside the 
   allowing `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` **only** in `args`, `env`, and `cwd`
   (never in `command` or `url`, where Agent Plugins requires a bare `PATH` executable, `./`-relative path, or literal URL).
   Include an automated smoke test for every bundled local `stdio` server:
-  launch using `mcp.json`'s exact `command` and `args` (expanding `${PLUGIN_ROOT}`),
+  launch in a credential-free environment using `mcp.json`'s exact `command`, `args`, `env`, and `cwd`
+  (expanding `${PLUGIN_ROOT}` to the repository root and `${PLUGIN_DATA}` to a disposable temporary directory),
   verify `tools/list` schemas, and automatically invoke only declared read-only or fixture/dry-run-safe tools
-  (never call side-effecting tools blindly; validate remote `streamable-http` or `sse` entries offline by URL/header/placeholder structure, or against a dedicated local test endpoint).
+  (never call side-effecting tools blindly or use live credentials; validate remote `streamable-http` or `sse` entries offline by URL/header/placeholder structure, or against a dedicated local test endpoint, and mark any unexercised mutating or credential-gated tools/endpoints as unverified).
 - **Client-specific agents (`com.<vendor>.<client>/agents/`):**
   ship packaged agents only for clients declared agent-capable in the client registry;
   keep `name` and `description` identical across client copies while confining client-specific model/tool names to each client's file;

@@ -234,9 +234,11 @@ Beyond the repository's general lint and unit-test suite, run plugin-specific ve
    exercise every changed helper script in isolation for `--help` with a usage example,
    representative success, repeated-run idempotence, non-zero exit with actionable diagnostics on invalid arguments,
    and bounded default summaries for large outputs;
-   for bundled local `stdio` servers declared in `mcp.json`, launch using their exact `command` and `args` (expanding `${PLUGIN_ROOT}`),
+   for bundled local `stdio` servers declared in `mcp.json`, launch in a credential-free environment using their exact `command`, `args`, `env`, and `cwd`
+   (expanding `${PLUGIN_ROOT}` to the repository root and `${PLUGIN_DATA}` to a disposable temporary directory),
    verify `tools/list` schemas, and automatically invoke only read-only or fixture/dry-run-safe tools
-   (validate remote `streamable-http` / `sse` entries structurally by config and URL rules rather than calling live external endpoints blindly).
+   (validate remote `streamable-http` / `sse` entries structurally—or against an isolated mock endpoint—rather than calling live external endpoints blindly,
+   and report any skipped mutating or auth-gated tools/endpoints as unverified).
 3. **Local real-client CLI & archive validation (`clients-validate`):**
    run every targeted client's built-in validator and safe local install/uninstall checks against **both** the working tree and the unpacked release archive (`dist/<name>-<version>.zip`).
    Because client CLIs require local installations and logins, CI cannot substitute for this step.
@@ -257,8 +259,8 @@ never infer them from green CI.
 Enforce these plugin-specific deterministic checks locally and in CI, leaving formatting, secret scanning, and commit/PR mechanics to the project's Gates layer:
 
 - **Adapter drift gate (`gen --check`):** fails whenever hand-edited generated files differ from portable declarations.
-- **Plugin isolation & catalog gate:** checks `skills/` vs. internal `metadata.internal: "true"` isolation, relative links, shared description character budgets, client registry coverage, and release archive inclusion/exclusion rules.
-- **Version monotonicity gate:** ensures `plugin.json#version` stays valid Semantic Versioning (SemVer), never decreases against the target branch, and collides with no existing release tag.
+- **Plugin isolation & catalog gate:** checks `skills/` vs. internal `metadata.internal: "true"` isolation, relative links, shared description character budgets, client registry coverage, release archive inclusion/exclusion rules, and symlink/resolved-path containment (rejecting symlinks or paths escaping the allowed distributable payload on both source and unpacked archive).
+- **Version monotonicity gate:** ensures `plugin.json#version` stays valid Semantic Versioning (SemVer) and never decreases against the target branch, and—when changed relative to the target branch or during release tagging—collides with no existing release tag.
 - **Optional SDD gates (when SDD is adopted):** enforces 1-to-1 pairing between shipped components and specs, and blocks integrating shipped changes while component spec deltas remain unarchived.
 
 Deliberately not gated mechanically:
@@ -273,8 +275,9 @@ Within the plugin layer:
 - **Never hand-edit generated client files.**
   Edit portable declarations (`plugin.json`, `mcp.json`, client extensions) and regenerate adapters with the generator command.
 - **Human-only release and version authority.**
-  Ordinary changes leave `plugin.json#version` untouched.
-  Bumping the plugin version, cutting release tags, and building or publishing `dist/<name>-<version>.zip` happen only on explicit human direction.
+  Agents and CI may build local or ephemeral `dist/<name>-<version>.zip` archives for validation.
+  Ordinary changes leave `plugin.json#version` untouched;
+  bumping `plugin.json#version`, cutting release tags, and publishing release archives happen only on explicit human direction.
 - **Human-only spec approval (when SDD is adopted).**
   Agents may draft and revise component spec proposals, implement approved tasks, and archive finished specs,
   but recording spec approval before changing shipped behaviour belongs solely to a human maintainer.

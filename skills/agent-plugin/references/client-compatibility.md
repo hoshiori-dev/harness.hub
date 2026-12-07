@@ -49,7 +49,9 @@ Choose the lowest-complexity tier that works for each component:
    outside the portable floor (for example client-specific subagents under `com.anthropic.claude-code/agents/`).
    If a client's plugin loader cannot package a given component cleanly,
    omit that component for that client and record the limitation
-   instead of faking support via workspace config files.
+   instead of faking support via workspace config files
+   (for example, a single-client native plugin may use that client's root directories such as root `agents/`,
+   whereas a multi-client root-as-plugin repository omits components loaded only from unnamespaced root paths so other clients' default scans are not polluted).
 
 ## Explicit client registry
 
@@ -116,6 +118,8 @@ the archive builder (for example `just dist`) builds `dist/<name>-<version>.zip`
   any hosting-platform or CI directory, container specs, optional spec directories such as `openspec/` or `specs/`,
   internal `scripts/`, `AGENTS.md`, task-runner files, linter/hook configs),
   non-runtime test files, and local build outputs (`dist/`).
+- **Symlink and path-containment guard:** reject symbolic links in packaged paths and verify that every entry in both the source payload and the unpacked archive resolves strictly inside the allowed distributable paths under the plugin root (per Agent Plugins §4.1),
+  so dereferenced symlinks never smuggle internal `.agents/` or host files into `dist/<name>-<version>.zip`.
 
 ## The compatibility watch register
 
