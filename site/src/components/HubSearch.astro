@@ -189,7 +189,9 @@ const inputId = "hub-search-input";
       if (!pagefind || current !== run) return;
       const filters: Record<string, string> = activeTag ? { type: "hub", tag: activeTag } : { type: "hub" };
       const found = await pagefind.search(query, { filters });
-      const hits = await Promise.all(found.results.slice(0, 20).map((hit) => hit.data()));
+      // Each entry is indexed across up to two routes (EN and ZH), so load
+      // enough hits to collect up to 20 distinct entries.
+      const hits = await Promise.all(found.results.slice(0, 40).map((hit) => hit.data()));
       if (current !== run) return;
 
       const ranked = [...byMetadata];
@@ -197,7 +199,7 @@ const inputId = "hub-search-input";
       for (const hit of hits) {
         const item = byId.get(hit.meta.entry ?? "");
         if (!item || !hasTag(item)) continue;
-        excerpts.set(item.dataset.id ?? "", hit.excerpt);
+        if (!excerpts.has(item.dataset.id ?? "")) excerpts.set(item.dataset.id ?? "", hit.excerpt);
         if (!ranked.includes(item)) ranked.push(item);
       }
       show(ranked, excerpts);
