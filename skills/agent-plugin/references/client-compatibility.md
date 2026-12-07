@@ -1,0 +1,152 @@
+# Client Scope, Compatibility, and Adapter Generation
+
+Read alongside [../SKILL.md](../SKILL.md) when deciding which coding-agent clients
+the plugin supports and how to ship for them without drifting manifests or workspace pollution.
+
+## Choosing single-client, subset, or multi-client scope
+
+Settle the target client scope before building adapters or generators:
+
+- **Multi-client (portable floor + adapters):**
+  keep `plugin.json`, `skills/`, and `mcp.json` portable under Agent Plugins,
+  generate client adapters where loaders diverge,
+  and restrict client-specific files to `com.<vendor>.<client>/`.
+- **Chosen subset of clients:**
+  register only the chosen clients in the explicit client registry,
+  omit generators and reverse-domain directories for unchosen clients,
+  and still keep `plugin.json` and `skills/` portable so expanding later stays cheap.
+- **Single-client specialized:**
+  when the plugin targets one specific client natively (for example only Claude Code,
+  only Codex, or only Antigravity), skip cross-client adapter generators (`gen`)
+  and `com.<vendor>.<client>/` shims where that client loads the root layout directly,
+  keeping only the checks and client validator for that client.
+
+## Three-tier adaptation rule
+
+Never maintain separate hand-written plugin copies per client.
+Choose the lowest-complexity tier that works for each component:
+
+1. **Portable specification native.**
+   Use standard paths defined by Agent Plugins (`plugin.json`, `skills/`, `mcp.json`,
+   and `hooks.json` / `assets/icon.*` when targeting v1.1.0).
+   Clients that conform natively read them directly with zero adapter files.
+2. **Mechanically generated adapter.**
+   When a client expects a different manifest location, field name,
+   or transport label that maps deterministically from portable sources,
+   generate it with one idempotent task-runner command (such as `just gen`)
+   and fail checks whenever the tree drifts (`gen --check`).
+   Examples include generating `.claude-plugin/plugin.json` as a pointer manifest,
+   generating `.agents/plugins/marketplace.json` for local Codex testing,
+   translating `mcp.json` into `com.anthropic.claude-code/mcp.json`
+   (rewriting `streamable-http` to `http` and `${PLUGIN_ROOT}` to `${CLAUDE_PLUGIN_ROOT}`,
+   referenced from `.claude-plugin/plugin.json` via `"mcpServers": "./com.anthropic.claude-code/mcp.json"`
+   instead of generating a root `.mcp.json` that would collide with workspace MCP loading during local plugin development),
+   or generating transitional root adapters such as `mcp_config.json`.
+   If a client cannot express a declared feature (for example `cwd`, `sse`, or `${PLUGIN_DATA}`),
+   the generator **fails loudly** naming the server, feature, and client—never drop capabilities silently.
+3. **Hand-written reverse-domain extension (`com.<vendor>.<client>/`).**
+   Create a reverse-domain directory only when a client ships a component
+   outside the portable floor (for example client-specific subagents under `com.anthropic.claude-code/agents/`).
+   If a client's plugin loader cannot package a given component cleanly,
+   omit that component for that client and record the limitation
+   instead of faking support via workspace config files
+   (for example, a single-client native plugin may use that client's root directories such as root `agents/`,
+   whereas a multi-client root-as-plugin repository omits components loaded only from unnamespaced root paths so other clients' default scans are not polluted).
+
+## Explicit client registry
+
+Declare supported clients explicitly in code (for example a `SUPPORTED_CLIENTS`
+table in `scripts/lib/clients.ts`) rather than inferring support from directories on disk.
+Each registry entry states:
+
+- the client identifier and reverse-domain namespace (if any);
+- which components the client loads from portable paths vs. generated adapters vs. hand-written files;
+- whether the client supports optional catalogs such as packaged agents.
+
+Expose a footprint inspection command (such as `client-footprint <id>`)
+so contributors can see every file owned by a single client,
+and reject `agents/` or extension directories under unsupported client namespaces.
+
+## Illustrative client loading matrix
+
+Each project records its own verified loading facts, client versions,
+and verification dates in its `client-matrix` knowledge file.
+The table below illustrates the typical differences across Claude Code, Codex, and Antigravity
+that motivate the three-tier adaptation pattern:
+
+| Surface | Portable baseline | Typical client differences to track |
+| --- | --- | --- |
+| Manifest | Root `plugin.json` | Some clients read root `plugin.json` natively; others require a generated pointer manifest (`.claude-plugin/plugin.json`) or read vendor blocks inside `extensions.com.*`. |
+| Skills | Root `skills/<name>/SKILL.md` | All major clients scan `skills/`, though user-only skills differ: some read `disable-model-invocation: true` in frontmatter, while others require a sibling `agents/openai.yaml` policy. |
+| MCP servers | Root `mcp.json` | Transport names, placeholder expansion (`${PLUGIN_ROOT}` vs. relative paths), and config filenames (`mcp.json` vs. transitional `mcp_config.json`) can differ until clients converge on the spec. |
+| Packaged agents | Outside v1.0.0 portable floor | Only ship agent files to clients whose plugin system supports packaged agents in an isolated namespace; avoid polluting root directories reserved for portable assets. |
+| Local & marketplace load | Repository root | Track exact local load commands (`claude --plugin-dir .`, Codex local marketplace add, `agy plugin install .`) and whether dot-directories are skipped on install. |
+
+Track the Agent Plugins v1.1.0 Working Draft (`hooks.json` / `hooks/` and `assets/icon.*`)
+explicitly in the matrix: adopt portable paths once target clients implement them,
+and keep transitional client hook folders inside `com.<vendor>.<client>/` until then.
+
+## Isolating the plugin root from the project harness
+
+Because the repository root is installed directly by users and plugin CLIs,
+prevent the repository's own agent harness from leaking into the distributed plugin:
+
+- **Zero skill name collisions.**
+  Never give an internal project skill (for example under `.agents/skills/`) the same `name` as a shipped skill under `skills/`.
+- **Hide internal skills from installers.**
+  Every `SKILL.md` outside `skills/` carries `metadata.internal: "true"`
+  (and is checked by validation) so external skill installers list only shipped skills.
+- **Keep project-only wiring out of portable directories.**
+  Place project knowledge and internal skills under `.agents/`
+  (with `.claude/skills/` symlinks only for internal skills)
+  and avoid creating a root `CLAUDE.md` alongside `AGENTS.md`
+  when targeted clients already load `AGENTS.md` natively.
+- **Verify dot-directory handling.**
+  Confirm how each targeted client installer handles internal dot-directories (such as `.agents/` and `.claude/`)
+  during local installation and archive packaging (`dist`).
+
+### Release archive boundary (`dist`)
+
+Because the repository root mixes distributable plugin files with internal development harness files,
+the archive builder (for example `just dist`) builds `dist/<name>-<version>.zip` from an explicit package boundary rather than archiving the whole repository:
+
+- **Included:** `plugin.json`, `skills/`, optional `mcp.json` and `mcp/`,
+  optional v1.1.0 `hooks.json`, `hooks/`, and `assets/`,
+  generated client adapters for the chosen clients (such as `.claude-plugin/` and `mcp_config.json`),
+  supported `com.<vendor>.<client>/` directories, and user-facing root files (`README.md`, `LICENSE`, `CHANGELOG.md`).
+- **Excluded:** internal project harness and hosting directories (`.agents/`, `.claude/`, `.codex/`,
+  any hosting-platform or CI directory, container specs, optional spec directories such as `openspec/` or `specs/`,
+  internal `scripts/`, `AGENTS.md`, task-runner files, linter/hook configs),
+  non-runtime test files, and local build outputs (`dist/`).
+- **Symlink and path-containment guard:** reject symbolic links in packaged paths and verify that every entry in both the source payload and the unpacked archive resolves strictly inside the allowed distributable paths under the plugin root (per Agent Plugins §4.1),
+  so dereferenced symlinks never smuggle internal `.agents/` or host files into `dist/<name>-<version>.zip`.
+
+## The compatibility watch register
+
+Every workaround (generated adapter, omitted component, or client-specific flag)
+must be tracked in the `compatibility-watch` knowledge file so temporary hacks do not ossify.
+Each row records six fields:
+
+1. **ID**: stable short key (for example `W1`).
+2. **Target & version**: client or spec version where the limitation was observed.
+3. **Limitation & workaround**: what fails and what adapter or omission compensates for it.
+4. **Re-check command**: deterministic command or test to check whether the upstream limitation persists.
+5. **Resolved when**: concrete condition proving the workaround is no longer needed.
+6. **Retirement action**: exact edits to remove the adapter, regenerate manifests, and delete the watch row.
+
+Pair this register with a version-reporting command (such as `versions`) that prints installed runtime, spec CLI,
+and client CLI versions so periodic reclamation updates facts systematically.
+
+## Local real-client and archive validation
+
+CI environments rarely include proprietary client CLIs or user logins,
+so separate automated CI checks from local real-client validation (`clients-validate`):
+
+- Run each supported client's built-in validator against the working tree;
+- Exercise local install/list/uninstall round-trips where safe (for example client-provided local marketplace or directory install/remove commands);
+- Build the release archive (`dist`) and re-run client validators against the unpacked archive
+  to catch files accidentally excluded or included by packaging rules.
+
+Document non-strict vs. strict CLI flags clearly
+(for instance when a repository's development files trigger a strict warning
+that does not affect the built archive), and never report `clients-validate` as passing from CI alone.

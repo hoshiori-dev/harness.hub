@@ -15,6 +15,7 @@
 
 | 条目 | 适用于 |
 | --- | --- |
+| [agent-plugin](skills/agent-plugin/SKILL.md) | 适用于 Agent Plugin 仓库的局部可组合设计（含 skills、MCP 服务器及可选客户端专属组件）。覆盖根目录插件与项目 harness 隔离、自定客户端范围与最低模型层级、单源派生适配文件、面向下限模型的 skill 创作与行为测试、运行时可移植性及可选 SDD 集成，其余通用工程层留给项目自行选择。 |
 | [exploratory-prototype](skills/exploratory-prototype/SKILL.md) | 原型、演示或实验：一个人，Agent 每一轮都有人看着，代码一个季度内就会丢弃。有意做得很薄。 |
 | [production-engineering](skills/production-engineering/SKILL.md) | 团队维护多年的生产代码库，改错了会影响用户、数据或资金。harness 的每一层都写全了，并由机器强制执行。 |
 | [solo-open-source-library](skills/solo-open-source-library/SKILL.md) | 一位维护者、接受外部贡献的公开库。守住公开 API 和发布，其余地方流程从简。 |
