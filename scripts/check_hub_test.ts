@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { type FileSpec, gitInit, makeTree, runScript } from "./lib/testing.ts";
@@ -239,14 +239,46 @@ test("a metadata key the hub does not define in SKILL.md fails", () => {
 // ---------------------------------------------------------------------------
 // README.md presence, frontmatter, tags, based-on, and links
 
-test("an entry without README.md fails", () => {
-  const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill() });
-  assert.match(line, /^skills\/solo-library:1: hub\/readme-missing: /);
+test("an entry without README.md or with a directory named README.md fails", () => {
+  const missing = oneFinding({ [`${ENTRY}/SKILL.md`]: skill() });
+  assert.match(missing, /^skills\/solo-library:1: hub\/readme-missing: /);
+
+  const dirRoot = makeTree({ [`${ENTRY}/SKILL.md`]: skill() });
+  mkdirSync(join(dirRoot, ENTRY, "README.md"));
+  gitInit(dirRoot);
+  const dirResult = runScript("check_hub.ts", [], dirRoot);
+  assert.equal(dirResult.code, 1, dirResult.output);
+  const dirLines = dirResult.output.trimEnd().split("\n");
+  assert.equal(dirLines.length, 2, dirResult.output);
+  assert.match(dirLines[0] ?? "", /^skills\/solo-library\/README\.md:1: hub\/readme-missing: /);
 });
 
-test("README.md without frontmatter or with empty body fails", () => {
+test("README.md with invalid UTF-8 fails", () => {
+  const root = makeTree({ [`${ENTRY}/SKILL.md`]: skill() });
+  writeFileSync(join(root, ENTRY, "README.md"), Buffer.from([0xff, 0xfe, 0x20]));
+  gitInit(root);
+  const result = runScript("check_hub.ts", [], root);
+  assert.equal(result.code, 1, result.output);
+  const lines = result.output.trimEnd().split("\n");
+  assert.equal(lines.length, 2, result.output);
+  assert.match(lines[0] ?? "", /^skills\/solo-library\/README\.md:1: hub\/readme-encoding: /);
+});
+
+test("README.md without frontmatter, unclosed, invalid YAML, or with empty body fails", () => {
   const noFm = oneFinding(entryFiles({ [`${ENTRY}/README.md`]: "# Solo library\n\nOverview.\n" }));
   assert.match(noFm, /^skills\/solo-library\/README\.md:1: hub\/readme-frontmatter: /);
+
+  const unclosed = oneFinding(
+    entryFiles({ [`${ENTRY}/README.md`]: "---\ntags:\n  - library\n# Solo Library Harness\n" }),
+  );
+  assert.match(unclosed, /^skills\/solo-library\/README\.md:1: hub\/readme-frontmatter: /);
+
+  const invalid = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: "---\ntags: [unclosed\n---\n\n# Solo library\n\nText.\n",
+    }),
+  );
+  assert.match(invalid, /^skills\/solo-library\/README\.md:\d+: hub\/readme-frontmatter: /);
 
   const emptyBody = oneFinding(
     entryFiles({ [`${ENTRY}/README.md`]: "---\ntags:\n  - library\n---\n\n" }),
@@ -271,9 +303,38 @@ test("README.md without tags or with non-list tags fails", () => {
     entryFiles({ [`${ENTRY}/README.md`]: readme({ frontmatter: "tags: []" }) }),
   );
   assert.match(empty, /^skills\/solo-library\/README\.md:2: hub\/tags: .*empty list/);
+
+  const nonString = oneFinding(
+    entryFiles({ [`${ENTRY}/README.md`]: readme({ frontmatter: "tags:\n  - 123" }) }),
+  );
+  assert.match(
+    nonString,
+    /^skills\/solo-library\/README\.md:2: hub\/tags: .*not a non-empty string/,
+  );
 });
 
 test("a repeated tag or bad tag format in README.md fails", () => {
+  const emptyList = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({
+        frontmatter: "tags:\n  - library\nbased-on: []",
+      }),
+    }),
+  );
+  assert.match(emptyList, /^skills\/solo-library\/README\.md:4: hub\/based-on: .*empty list/);
+
+  const nonString = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({
+        frontmatter: 'tags:\n  - library\nbased-on:\n  - ""',
+      }),
+    }),
+  );
+  assert.match(
+    nonString,
+    /^skills\/solo-library\/README\.md:4: hub\/based-on: .*not a non-empty string/,
+  );
+
   const repeated = oneFinding(
     entryFiles({
       [`${ENTRY}/README.md`]: readme({ frontmatter: "tags:\n  - library\n  - library" }),
@@ -351,6 +412,27 @@ test("based-on in README.md validates URLs, non-lists, and duplicates", () => {
     }),
   );
   assert.match(scalar, /^skills\/solo-library\/README\.md:4: hub\/based-on: .*YAML list/);
+
+  const emptyList = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({
+        frontmatter: "tags:\n  - library\nbased-on: []",
+      }),
+    }),
+  );
+  assert.match(emptyList, /^skills\/solo-library\/README\.md:4: hub\/based-on: .*empty list/);
+
+  const nonString = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({
+        frontmatter: 'tags:\n  - library\nbased-on:\n  - ""',
+      }),
+    }),
+  );
+  assert.match(
+    nonString,
+    /^skills\/solo-library\/README\.md:4: hub\/based-on: .*not a non-empty string/,
+  );
 
   const repeated = oneFinding(
     entryFiles({

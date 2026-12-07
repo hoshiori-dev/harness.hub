@@ -40,7 +40,7 @@ fix the summary in the same change. In short:
   lowercase hyphenated tags) and `based-on` (optional YAML list of distinct
   http(s) URLs without credentials), no other keys, and renders the entry's
   human-readable overview page on the website.
-- No relative link in any file of the entry (`SKILL.md` or `README.md`) leaves its directory.
+- No relative link in any file of the entry (`SKILL.md`, `README.md`, or reached Markdown files) leaves its directory.
 - Every file in English and generic: no private project, no secret.
 - Minimal viable constraints for its topic without over-constraining orthogonal concerns
   (such as hosting platform or unrelated project-management mechanics),

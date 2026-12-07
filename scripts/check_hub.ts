@@ -281,7 +281,17 @@ function checkReadme(root: string, rootReal: string, entry: string, findings: Fi
   const parsed = parseFrontmatter(text);
   const lines = splitLines(text);
   let bodyLine = 1;
-  if (parsed.status === "missing" || parsed.status === "unclosed" || parsed.status === "invalid") {
+  if (parsed.status === "unclosed") {
+    findings.add({
+      file,
+      line: 1,
+      rule: "hub/readme-frontmatter",
+      problem: "The frontmatter opened on line 1 is never closed.",
+      fix: `add a line holding only \`---\` after the last frontmatter key of \`${README_FILE}\`.`,
+    });
+    return;
+  }
+  if (parsed.status === "missing" || parsed.status === "invalid") {
     const line = parsed.status === "invalid" ? parsed.line : 1;
     if (parsed.status === "invalid") bodyLine = parsed.bodyLine;
     findings.add({
@@ -291,9 +301,7 @@ function checkReadme(root: string, rootReal: string, entry: string, findings: Fi
       problem:
         parsed.status === "missing"
           ? `\`${README_FILE}\` has no YAML frontmatter.`
-          : parsed.status === "unclosed"
-            ? "The frontmatter opened on line 1 is never closed."
-            : `The frontmatter ${parsed.reason}.`,
+          : `The frontmatter ${parsed.reason}.`,
       fix: `start \`${README_FILE}\` with YAML frontmatter between two \`---\` lines carrying \`tags\` as a YAML list.`,
     });
   } else {
