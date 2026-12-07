@@ -43,10 +43,10 @@ poorly scoped skills misfire or exhaust client context budgets.
 - **Progressive disclosure and pruning.**
   Keep `SKILL.md` under roughly 500 lines; move branch-specific detail into `references/`
   using conditional pointers ("Read `references/x.md` when ...") rather than bare links.
-  Before shipping, run three pruning passes against the weakest supported model tier:
+  Before shipping, run three pruning passes against the project's chosen weakest supported model tier:
   1) deduplicate repeated rules into one source of truth;
   2) remove obsolete constraints;
-  3) delete any sentence whose removal would not change weaker-model behaviour.
+  3) delete any sentence whose removal would not change behaviour on that model tier.
 
 ## Portability of shipped scripts and assets
 
@@ -101,11 +101,12 @@ For every shipped skill:
    Include at least three realistic trigger prompts (never naming the skill explicitly),
    at least three near-miss prompts that belong to a neighbouring skill or general work and must not trigger it,
    and at least two end-to-end outcome tasks whose outputs can be judged without reading the skill.
-2. **Test in clean-context subagents on the weakest supported model tier.**
+2. **Test in clean-context subagents on the chosen weakest supported model tier.**
    Run the scenarios in isolated subagents with no prior conversation context
    so implicit assumptions cannot mask missing instructions.
-3. **Record results in the pull request.**
-   List which model tier ran which scenarios and what passed or required revision;
+3. **Record results with the change.**
+   List which model tier ran which scenarios and what passed or required revision
+   (in the pull/merge request or change review record);
    never let mechanical CI greenness stand in for behavioral verification.
 4. **Diagnose from observed symptoms:**
 

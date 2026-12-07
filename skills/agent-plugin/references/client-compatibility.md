@@ -1,7 +1,25 @@
-# Multi-Client Compatibility and Adapter Generation
+# Client Scope, Compatibility, and Adapter Generation
 
-Read alongside [../SKILL.md](../SKILL.md) when designing how a plugin supports
-multiple coding-agent clients without drifting manifests or workspace pollution.
+Read alongside [../SKILL.md](../SKILL.md) when deciding which coding-agent clients
+the plugin supports and how to ship for them without drifting manifests or workspace pollution.
+
+## Choosing single-client, subset, or multi-client scope
+
+Settle the target client scope before building adapters or generators:
+
+- **Multi-client (portable floor + adapters):**
+  keep `plugin.json`, `skills/`, and `mcp.json` portable under Agent Plugins,
+  generate client adapters where loaders diverge,
+  and restrict client-specific files to `com.<vendor>.<client>/`.
+- **Chosen subset of clients:**
+  register only the chosen clients in the explicit client registry,
+  omit generators and reverse-domain directories for unchosen clients,
+  and still keep `plugin.json` and `skills/` portable so expanding later stays cheap.
+- **Single-client specialized:**
+  when the plugin targets one specific client natively (for example only Claude Code,
+  only Codex, or only Antigravity), skip cross-client adapter generators (`just gen`)
+  and `com.<vendor>.<client>/` shims where that client loads the root layout directly,
+  keeping only the checks and client validator for that client.
 
 ## Three-tier adaptation rule
 
@@ -80,7 +98,7 @@ prevent the repository's own agent harness from leaking into the distributed plu
   and avoid creating a root `CLAUDE.md` alongside `AGENTS.md`
   when clients already load `AGENTS.md` natively.
 - **Verify dot-directory handling.**
-  Confirm how each client installer handles `.agents/`, `.claude/`, and `.github/`
+  Confirm how each targeted client installer handles internal dot-directories (such as `.agents/` and `.claude/`)
   during local installation and archive packaging (`just dist`).
 
 ### Release archive boundary (`just dist`)
@@ -90,9 +108,10 @@ Because the repository root mixes distributable plugin files with internal devel
 
 - **Included:** `plugin.json`, `skills/`, optional `mcp.json` and `mcp/`,
   optional v1.1.0 `hooks.json`, `hooks/`, and `assets/`,
-  generated client adapters (such as `.claude-plugin/` and `mcp_config.json`),
+  generated client adapters for the chosen clients (such as `.claude-plugin/` and `mcp_config.json`),
   supported `com.<vendor>.<client>/` directories, and user-facing root files (`README.md`, `LICENSE`, `CHANGELOG.md`).
-- **Excluded:** internal project harness and CI directories (`.agents/`, `.claude/`, `.codex/`, `.github/`,
+- **Excluded:** internal project harness and CI directories (`.agents/`, `.claude/`, `.codex/`,
+  any hosting-platform directory such as `.github/` or `.gitlab/`,
   `.devcontainer/`, `openspec/`, `scripts/`, `AGENTS.md`, `justfile`, `.pre-commit-config.yaml`),
   test files that are not part of runtime distribution, and local build outputs (`dist/`).
 
