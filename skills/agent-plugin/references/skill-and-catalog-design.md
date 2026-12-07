@@ -171,8 +171,10 @@ Code bundled inside `skills/` or `mcp/` runs on users' machines, not inside the 
   declare servers in portable `mcp.json` using supported transports (`stdio`, `streamable-http`, or `sse`),
   allowing `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` **only** in `args`, `env`, and `cwd`
   (never in `command` or `url`, where Agent Plugins requires a bare `PATH` executable, `./`-relative path, or literal URL).
-  Include an automated smoke test launching each server using `mcp.json`'s exact `command` and `args`
-  (expanding `${PLUGIN_ROOT}`), verifying `tools/list`, and invoking each tool.
+  Include an automated smoke test for every bundled local `stdio` server:
+  launch using `mcp.json`'s exact `command` and `args` (expanding `${PLUGIN_ROOT}`),
+  verify `tools/list` schemas, and automatically invoke only declared read-only or fixture/dry-run-safe tools
+  (never call side-effecting tools blindly; validate remote `streamable-http` or `sse` entries offline by URL/header/placeholder structure, or against a dedicated local test endpoint).
 - **Client-specific agents (`com.<vendor>.<client>/agents/`):**
   ship packaged agents only for clients declared agent-capable in the client registry;
   keep `name` and `description` identical across client copies while confining client-specific model/tool names to each client's file;
@@ -186,7 +188,7 @@ When a project adopts Spec-Driven Development for shipped components
 
 - **Catalog rules (`specs/<catalog>/spec.md`):** hold invariants shared across every entry in that catalog
   (`skill`, `mcp`, client `agent`, and v1.1.0 `hooks`).
-- **Component specs (`specs/<catalog>/<name>/spec.md`):** pair 1-to-1 with every shipped skill, MCP server, and packaged agent,
+- **Component specs (`specs/<catalog>/<name>/spec.md`):** pair 1-to-1 with every shipped skill, MCP server, packaged agent, and v1.1.0 hook,
   recording supported clients, behavioral contracts, and acceptance scenarios.
 - **Structural pairing & lifecycle:** enforce 1-to-1 correspondence in plugin validation
   (removing a component deletes its spec in the same change),

@@ -230,11 +230,13 @@ Beyond the repository's general lint and unit-test suite, run plugin-specific ve
    verify generated client adapters match portable sources (`gen --check`),
    internal skills carry `metadata.internal: "true"` with zero name collisions,
    and shipped skill descriptions stay within per-skill and combined context caps.
-2. **Shipped script & MCP launch smoke tests:**
+2. **Shipped script & MCP smoke tests:**
    exercise every changed helper script in isolation for `--help` with a usage example,
    representative success, repeated-run idempotence, non-zero exit with actionable diagnostics on invalid arguments,
    and bounded default summaries for large outputs;
-   launch every server declared in `mcp.json` using its exact `command` and `args` (expanding `${PLUGIN_ROOT}`) and verify `tools/list` plus each exposed tool.
+   for bundled local `stdio` servers declared in `mcp.json`, launch using their exact `command` and `args` (expanding `${PLUGIN_ROOT}`),
+   verify `tools/list` schemas, and automatically invoke only read-only or fixture/dry-run-safe tools
+   (validate remote `streamable-http` / `sse` entries structurally by config and URL rules rather than calling live external endpoints blindly).
 3. **Local real-client CLI & archive validation (`clients-validate`):**
    run every targeted client's built-in validator and safe local install/uninstall checks against **both** the working tree and the unpacked release archive (`dist/<name>-<version>.zip`).
    Because client CLIs require local installations and logins, CI cannot substitute for this step.
@@ -284,8 +286,8 @@ Within the plugin layer:
 SDD is recommended—not mandatory—when a plugin reaches ongoing distribution and breaking skill or tool interfaces affects downstream users.
 If the project adopts SDD (using OpenSpec or a lightweight proposal directory; see [references/skill-and-catalog-design.md](references/skill-and-catalog-design.md) for `1-to-1` layout conventions), follow this lifecycle:
 
-1. **Pair catalogs and shipped components 1-to-1 with specs:** keep shared catalog rules and one living behavioural spec per shipped skill, MCP server, and packaged agent.
-2. **Propose and approve before changing shipped behaviour:** draft the spec delta first and pause for human approval before modifying files under `skills/`, `mcp/`, or client `agents/`.
+1. **Pair catalogs and shipped components 1-to-1 with specs:** keep shared catalog rules and one living behavioural spec per shipped skill, MCP server, packaged agent, and optional v1.1.0 hook.
+2. **Propose and approve before changing shipped behaviour:** draft the spec delta first and pause for human approval before modifying files under `skills/`, `mcp/`, `hooks/` (`hooks.json`), or client `agents/`.
 3. **Keep internal-only work lightweight:** changes confined to internal build scripts or project docs skip shipped component spec approval.
 4. **Archive before integration:** once verified and reviewed, fold the completed delta into the living component spec so specs stay aligned with shipped code.
 
