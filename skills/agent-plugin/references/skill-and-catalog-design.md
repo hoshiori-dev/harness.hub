@@ -76,7 +76,9 @@ not inside the plugin's dev container.
 - **MCP servers (`mcp.json` + `mcp/<name>/`).**
   Declare all servers in portable `mcp.json` using supported transports
   (`stdio`, `streamable-http`, or `sse`), allowing `${PLUGIN_ROOT}` and `${PLUGIN_DATA}`
-  only in `args`, `env`, and `cwd` (never in `command` or `url`).
+  only in `args`, `env`, and `cwd`
+  (never in `command` or `url`, because the Agent Plugins spec restricts placeholder expansion
+  to those three fields and expects `command` to be a bare executable on `PATH` or a `./`-relative path).
   Bundled servers include an automated smoke test that launches the server
   using the exact `command` and `args` from `mcp.json`
   (substituting `${PLUGIN_ROOT}` with the repository path),

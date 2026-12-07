@@ -83,6 +83,19 @@ prevent the repository's own agent harness from leaking into the distributed plu
   Confirm how each client installer handles `.agents/`, `.claude/`, and `.github/`
   during local installation and archive packaging (`just dist`).
 
+### Release archive boundary (`just dist`)
+
+Because the repository root mixes distributable plugin files with internal development harness files,
+`just dist` builds `dist/<name>-<version>.zip` from an explicit package boundary rather than archiving the whole repository:
+
+- **Included:** `plugin.json`, `skills/`, optional `mcp.json` and `mcp/`,
+  optional v1.1.0 `hooks.json`, `hooks/`, and `assets/`,
+  generated client adapters (such as `.claude-plugin/` and `mcp_config.json`),
+  supported `com.<vendor>.<client>/` directories, and user-facing root files (`README.md`, `LICENSE`, `CHANGELOG.md`).
+- **Excluded:** internal project harness and CI directories (`.agents/`, `.claude/`, `.codex/`, `.github/`,
+  `.devcontainer/`, `openspec/`, `scripts/`, `AGENTS.md`, `justfile`, `.pre-commit-config.yaml`),
+  test files that are not part of runtime distribution, and local build outputs (`dist/`).
+
 ## The compatibility watch register
 
 Every workaround (generated adapter, omitted component, or client-specific flag)

@@ -61,11 +61,11 @@ These decisions always stay with a human:
 - approving a change to a shipped component's specification,
   and approving and merging a pull request;
 - bumping the plugin version, tagging a release, and publishing an archive;
-- changing repository settings, branch rulesets, CI definitions,
-  permission files, or release credentials;
+- changing repository settings, branch rulesets, release credentials,
+  or loosening CI definitions, permission files, or checks;
 - handling vulnerability reports through private channels;
-- publishing anything under the maintainer's name:
-  issues, comments, review replies, and announcements.
+- publishing announcements, review replies on others' pull requests,
+  or any outward post beyond the agent's assigned task under the maintainer's name.
 
 ## How to use this file
 
@@ -128,7 +128,7 @@ rewrites this section first and re-evaluates every decision that rests on it.
    Shipped skills live under `skills/`,
    internal project skills live elsewhere and carry `metadata.internal: "true"`,
    and no internal skill shares a name with a shipped skill.
-   Enforced by the plugin/hub checks and the harness check.
+   Enforced by the plugin checks and the harness check.
 3. **Every shipped component has a specification,
    and shipped behaviour changes only after specification approval.**
    There is a strict 1-to-1 pairing between shipped entries
@@ -247,6 +247,13 @@ isolation comes from the container boundary, not from prompts alone.
   solely for local package validation (`just clients-validate`).
   Client sessions use the human's own login when exercised interactively;
   nothing stores credentials in the repository.
+- **Handling untrusted contributor pull requests.**
+  Never check out or execute an outside contributor's branch inside an environment
+  holding a `gh` write token or logged-in client sessions
+  (because `just test`, MCP smoke tests, and client loaders run repository code).
+  To inspect or test an outside pull request,
+  fetch its commit into an isolated worktree or tokenless container with no credentials mounted,
+  and run the default branch's own check scripts against that tree rather than the contributor's `justfile` or hooks.
 
 | Tool | Purpose | Reach |
 |---|---|---|
@@ -283,21 +290,25 @@ isolation comes from the container boundary, not from prompts alone.
   - `compatibility-watch.md`: every known client/spec limitation, its workaround, re-check command, and retirement trigger;
   - `skill-quality.md`: writing, pruning, description budgets, and behavioral testing standards;
   - `spec-workflow.md`: catalog-to-spec rules and approval/archive lifecycle;
-  paired with standard engineering knowledge (`git-workflow.md`, `github-workflow.md`,
-  `checks.md`, `agent-authority.md`, `platform-settings.md`, `review.md`, `maintenance.md`).
+  paired with standard engineering knowledge files covering git/branch rules,
+  issue and pull request workflow, check definitions, agent authority,
+  recorded platform settings, review criteria, and periodic maintenance
+  (for example `git-workflow.md`, `github-workflow.md`, `checks.md`,
+  `agent-authority.md`, `platform-settings.md`, `review.md`, and `maintenance.md`).
 - **Project-internal skills (`.agents/skills/`).**
   Recurring multi-step procedures that agents get wrong from memory—such as
-  adding/removing a shipped component (`plugin-development`),
-  taking an issue to a ready PR (`github-project-workflow`),
+  adding or removing a shipped component (`plugin-development`),
+  taking an issue to a ready pull request,
   and spec lifecycle skills—live under `.agents/skills/`
   with `metadata.internal: "true"` and relative symlinks in `.claude/skills/`.
 - **Where new facts belong.**
   Rules enforceable by a machine live in scripts or configs;
   domain procedures live in `.agents/knowledge/` or internal skills;
   only universal rules enter `AGENTS.md`.
-  When updating client compatibility, agents consult the official first-party
-  documentation listed in References alongside
-  [references/client-compatibility.md](references/client-compatibility.md).
+  Direct links to the official first-party client and specification documentation
+  live in the project's `.agents/knowledge/client-matrix.md` and `compatibility-watch.md`
+  (listed in this design's References as sources) so agents updating compatibility
+  never depend on external reference directories.
 - **Deliberately unwritten.**
   Details already expressed in schemas (`scripts/schemas/`),
   task-runner recipes, or code are not repeated in prose so copies cannot rot.
@@ -379,10 +390,12 @@ Actions fall into four strict tiers:
    creating/editing releases, changing remote settings, force-pushing, or pushing to another agent's branch.
 
 - **Permission policy (no `"ask"` rules).**
-  Client permission files allow known-safe read/check commands
-  and explicitly deny destructive operations (force/bulk pushes, `git reset --hard`,
+  Client permission files allow known-safe read/check commands,
+  deny destructive operations (force/bulk pushes, `git reset --hard`,
   forced `git clean`, forced `git branch -D`, `rm -rf` on root)
-  while disabling AI commit/PR attribution.
+  as well as reads or writes to `.env*` files and host credential stores,
+  protect control-plane files (workflows, hooks, secret-scanner config, permission files)
+  from unrequested edits, and disable AI commit/PR attribution.
   Avoid `"ask"` entries: prompt fatigue exhausts reviewers without providing real security
   (container isolation and scoped tokens are the real boundary).
 - **Refusal as a decision.**
@@ -396,11 +409,16 @@ Actions fall into four strict tiers:
 - **Releases.**
   Ordinary PRs leave `plugin.json#version` unchanged.
   Merging a dedicated version-bump PR into `main` triggers the release workflow
-  to verify the tag, build `dist/<name>-<version>.zip`, tag `v<version>`,
-  and publish a GitHub release (with `workflow_dispatch` or maintainer-pushed tags as fallback).
+  to verify the tag, build `dist/<name>-<version>.zip`
+  (including only distributable plugin files and excluding internal harness directories;
+  see [references/client-compatibility.md](references/client-compatibility.md)),
+  tag `v<version>`, and publish a GitHub release
+  (with `workflow_dispatch` or maintainer-pushed tags as fallback).
 - **Platform hygiene.**
-  Minimal label set (`type:*`, `area:*`, `spec:*`) declared in `.github/labels.json`,
-  structured issue forms, and one PR template;
+  Minimal label set declared in `.github/labels.json`:
+  `type:*` (what), `area:*` (where), and `spec:*`
+  (`spec:pending`, `spec:approved`, `spec:archived`, `spec:skipped`),
+  alongside structured issue forms and one PR template;
   no redundant project boards or milestones.
   Remote repository settings are documented in `.agents/knowledge/platform-settings.md`
   and read back after any maintainer change.
@@ -417,21 +435,29 @@ Actions fall into four strict tiers:
   4) Complete independent review and human PR review;
   5) Archive the change on the PR branch before merge so `checks / spec-archived` clears.
   Harness, script, CI, and documentation changes are **spec-less**
-  and proceed directly to PR review (unless large enough to warrant a `skip_specs: true` design record).
+  and proceed directly to PR review (unless large enough to warrant a design record,
+  in which case an OpenSpec change metadata file such as `.openspec.yaml` sets `skip_specs: true`
+  with a proposal and design, skipping `spec:approved` while still archiving before merge).
   Simpler single-developer plugins may replace OpenSpec with a short PR proposal for breaking or new components.
 - **Independent clean-context review before marking ready.**
   Once CI checks on the pushed branch are green,
   clean-context subagents (never the author's own session) review the diff
-  using `.agents/knowledge/review.md` threat models:
-  one implementation reviewer, one security reviewer,
-  and a third pipeline reviewer whenever `.github/`, `justfile`, or pre-commit config changes.
+  against explicit per-component threat models:
+  - an **implementation reviewer** checks whether the change matches the spec and rules
+    and whether an agent or CI would misread or mishandle any passage or check;
+  - a **security reviewer** checks who can supply untrusted input (public issues/PRs,
+    shipped scripts/MCP commands running in user environments, site or release output)
+    and what harm follows;
+  - a **pipeline reviewer** joins whenever `.github/`, `justfile`, or pre-commit config changes,
+    tracing which events trigger which jobs and with what token permissions.
   Fix confirmed defects worth their cost (re-running another round if logic changed, up to 5 rounds).
   Never publish unfixed security or pipeline exploit details in public PR comments—report counts publicly
   and hand details privately to the maintainer in session.
 - **Behavioral evidence & done criteria.**
   Skill changes record subagent trigger, near-miss, and outcome test results in the PR.
   Work is ready only when `just check` passes, `just clients-validate` (where applicable) passes,
-  independent review passes, and the PR carries its `Ready for review` handoff summary.
+  independent review passes, and the PR carries its `Ready for review` handoff comment
+  (stating what changed, the review record, where to start reading, and what was not verified).
   If blocked, leave the PR as a draft with explicit status and pending decisions.
 
 ## Entropy
@@ -451,11 +477,25 @@ Actions fall into four strict tiers:
   When an agent spots drift between harness docs and code,
   fix small factual drift in the same change or record an issue/pending decision; never ignore it.
 - **Periodic reclamation (every 10 merged PRs or quarterly).**
-  Walk `.agents/knowledge/maintenance.md` and **every row of `compatibility-watch.md`**:
+  Walk the maintenance sweep (hunt stale paths and dead commands by running them,
+  contradictions with clients or code, duplicated facts, unreachable knowledge,
+  and checks or skills nobody uses) together with **every row of `compatibility-watch.md`**:
   re-run each row's re-check command, refresh `just versions` and `just clients-validate`,
   retire workarounds whose upstream limitation lifted,
   delete dead knowledge rules or unused skills,
   and re-verify the repository's anchor `HARNESS.md` against actual practice.
+
+## Open Questions
+
+The design leaves these project-specific choices open to settle before building:
+the repository answers some of them and the maintainer decides the rest.
+
+- Which target clients the plugin officially supports (for example Claude Code, Codex, Antigravity, or a subset).
+- Which catalogs the plugin ships (`skills/` alone, or also `mcp/`, client-specific `agents/`, and Agent Plugins v1.1.0 `hooks/` or `assets/icon.*`).
+- The internal management runtime and task runner (`node` + `pnpm` or `deno`; `just` by default unless the repository already uses another runner).
+- The shipped script runtime (`uv` with PEP 723 metadata or a documented bare runtime on the user's `PATH`).
+- Whether shipped component changes use OpenSpec or a lighter per-PR proposal, and whether the repository is hosted on GitHub or GitLab.
+- Whether the repository keeps its own adopted `HARNESS.md` anchor document (optional; nothing in the runtime harness requires it).
 
 ## References
 
