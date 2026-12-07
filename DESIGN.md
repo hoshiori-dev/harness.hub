@@ -221,6 +221,7 @@ tables and code blocks may use the measure in full
 and scroll horizontally inside their own box, never the page.
 
 Entry pages get a narrow contents list beside the text
+(grouped by `README.md`, files, and `SKILL.md`)
 on wide screens, collapsed above it on narrow ones.
 Lists of entries and search results are rows with a hairline between them,
 each row a title and one or two lines of muted text.
@@ -303,17 +304,12 @@ Code blocks are on the wash with a hairline border.
 Links are cobalt and underlined.
 
 **Fact list.** Label and value pairs under an entry's title (tags, licence,
-format version, provenance, files): muted label, ink value, no borders.
+format version, provenance): muted label, ink value, no borders.
 
-**View tabs.** A quiet horizontal tab bar over a 1px rule hairline on entry
-pages, switching between the human-readable overview (`README.md`) and the
-rendered `SKILL.md`. Inactive labels sit in muted text, turn ink on hover,
-and mark the active page with ink text and a 2px cobalt bottom border.
-No box, card, or background fill.
-
-**File tree.** The last row of an entry's fact list:
+**File tree.** Its own section on the entry page between `README.md` and `SKILL.md`,
+separated from them by 1px rule hairlines:
 every file of the entry's directory, so a reader sees what the entry holds
-before reading its body. It is shown for every entry;
+between the overview and the full specification. It is shown for every entry;
 `SKILL.md` comes first, then `README.md`, then the rest by path.
 The names are set in mono, because they are file names.
 A directory is its name with a trailing slash in ink, and is not a link;

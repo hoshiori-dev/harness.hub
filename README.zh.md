@@ -55,13 +55,14 @@
 - **目录结构与保留文件**：
   每个条目必须在 `SKILL.md` 旁边提供 `README.md`
   （对格式规范的可达性规则豁免，`SKILL.md` 不必反向链接它）。
-  `skills/<name>/` 根目录下不能有 `index.html`，也不能有 `skill/index.html`
-  （网站会在这两个地址分别提供条目说明页和 `SKILL.md` 渲染页），
+  `skills/<name>/` 根目录下不能有 `index.html`
+  （网站会在这个地址提供条目页面），
   不能有符号链接，不能有以点开头的文件或目录，
   条目内任何位置也不能出现第二个 `SKILL.md`（不区分大小写）。
 - **标题规范**：
-  `SKILL.md` 与 `README.md` 的一级标题（`# Title`）中都不能包含 `Harness` 一词，
-  因为 hub 中的所有条目本身就是 `HARNESS.md`。
+  `README.md` 必须有一个非空的一级标题（`# Title`）；
+  因为 hub 中的所有条目本身就是 `HARNESS.md`，
+  `SKILL.md` 与 `README.md` 的一级标题都应省去 `Harness` 一词（由人工评审把关）。
 - **Frontmatter 与元数据**：
   `SKILL.md` 的 frontmatter 里必须有非空的 `license`，例如 `license: Apache-2.0`，
   `metadata.type` 必须是 `harness-design`，
@@ -79,7 +80,7 @@
   引用外部资料（包括本仓库其他位置的文件）时，请写完整 URL 或直接用文字说明。
   `SKILL.md` 旁边的其他文件应紧扣主题，不绑死在单个项目上；
   实在避不开项目信息的地方，要在 `SKILL.md` 里写清楚替换什么、怎么替换。
-  网站在 `/skills/<name>/` 渲染 `README.md`，在 `/skills/<name>/skill/` 渲染 `SKILL.md`，
+  网站在 `/skills/<name>/` 把 `README.md`、文件树和 `SKILL.md` 合在同一个页面里展示，
   并只在 `/skills/<name>/` 下直接提供 Markdown（`.md`）文件，
   其他附带文件会在新窗口跳转到 GitHub 浏览。
 - **最小约束、可组合性、语言与隐私**：

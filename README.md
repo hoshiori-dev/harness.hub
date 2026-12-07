@@ -68,15 +68,14 @@ Beyond the format specification, the hub enforces these rules:
   every entry includes `README.md` beside `SKILL.md`
   (exempt from the format's reachability rule, so `SKILL.md` does not have to link it).
   No `index.html` directly inside `skills/<name>/`
-  and no `skill/index.html`
-  (the website serves the entry overview and rendered `SKILL.md` pages at those addresses),
+  (the website serves the entry page at that address),
   no symbolic links,
   no file or directory whose name starts with a dot,
   and no second `SKILL.md` anywhere inside the entry in any letter case.
 - **Title:**
-  the first-level heading (`# Title`) of `SKILL.md` and `README.md`
-  must not contain the word `Harness`,
-  since every entry in the hub is already a `HARNESS.md`.
+  `README.md` opens with a non-empty first-level heading (`# Title`),
+  and first-level headings in `SKILL.md` and `README.md` omit the word `Harness`
+  (every entry in the hub is already a `HARNESS.md`, checked during review).
 - **Frontmatter and metadata:**
   in `SKILL.md`, `license` is present and non-empty (for example `license: Apache-2.0`),
   `metadata.type` is `harness-design`,
@@ -99,7 +98,7 @@ Beyond the format specification, the hub enforces these rules:
   Any file beside `SKILL.md` stays on topic,
   independent of any one project,
   and clear about what to replace where project values are unavoidable.
-  The website renders `README.md` at `/skills/<name>/` and `SKILL.md` at `/skills/<name>/skill/`,
+  The website combines `README.md`, the file tree, and `SKILL.md` on `/skills/<name>/`,
   and serves only Markdown (`.md`) files directly under `/skills/<name>/`;
   any other bundled file opens on GitHub in a new tab.
 - **Minimal scope, composability, language, and privacy:**

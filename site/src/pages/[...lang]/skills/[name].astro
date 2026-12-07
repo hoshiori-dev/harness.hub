@@ -1,14 +1,12 @@
 ---
-import AgentPrompt from "../../../../components/AgentPrompt.astro";
-import AsideNav from "../../../../components/AsideNav.astro";
-import EntryViewTabs from "../../../../components/EntryViewTabs.astro";
-import FileTree from "../../../../components/FileTree.astro";
-import PageActions from "../../../../components/PageActions.astro";
-import { ui } from "../../../../i18n/ui";
-import Base from "../../../../layouts/Base.astro";
-import { type HubEntry, hubEntries, isPublishedRawFile } from "../../../../lib/hub";
-import { hasTopHeading } from "../../../../lib/markdown";
-import { DEFAULT_LANG, href, LANGS, type Lang, langParam, REPO_URL, skillFile } from "../../../../lib/paths";
+import AgentPrompt from "../../../components/AgentPrompt.astro";
+import AsideNav from "../../../components/AsideNav.astro";
+import FileTree from "../../../components/FileTree.astro";
+import PageActions from "../../../components/PageActions.astro";
+import { ui } from "../../../i18n/ui";
+import Base from "../../../layouts/Base.astro";
+import { type HubEntry, hubEntries, isPublishedRawFile } from "../../../lib/hub";
+import { DEFAULT_LANG, href, LANGS, type Lang, langParam, REPO_URL, skillFile } from "../../../lib/paths";
 
 export async function getStaticPaths() {
   const entries = await hubEntries();
@@ -28,11 +26,18 @@ interface Props {
 const { lang, entry } = Astro.props;
 const t = ui(lang);
 const rawSkillUrl = skillFile(entry.id);
-const rawReadmeUrl = skillFile(entry.id, "README.md");
-const sections = entry.readmeHeadings.filter((heading) => heading.depth === 2);
 const hasOtherFiles = entry.files.some((file) => !isPublishedRawFile(file));
-// The body may open with its own first-level heading; the page keeps one.
-const NameTag = hasTopHeading(entry.readmeHtml) ? "p" : "h1";
+const asideItems = [
+  { href: "#readme", label: "README.md" },
+  ...entry.readmeHeadings
+    .filter((heading) => heading.depth === 3)
+    .map((heading) => ({ href: `#${heading.slug}`, label: heading.text, depth: 3 })),
+  { href: "#files", label: t.hub.files },
+  { href: "#skill", label: "SKILL.md" },
+  ...entry.skillHeadings
+    .filter((heading) => heading.depth === 3)
+    .map((heading) => ({ href: `#${heading.slug}`, label: heading.text, depth: 3 })),
+];
 ---
 
 <Base
@@ -40,12 +45,12 @@ const NameTag = hasTopHeading(entry.readmeHtml) ? "p" : "h1";
   path={`/skills/${entry.id}/`}
   title={entry.name}
   description={entry.description}
-  markdown={rawReadmeUrl}
+  markdown={rawSkillUrl}
 >
   <div class="wrap">
     <header class="entry-head" data-pagefind-body data-pagefind-filter="type:hub">
       <p class="back" data-pagefind-ignore><a href={href("/", lang)}>{t.hub.back}</a></p>
-      <NameTag class="entry-name" data-pagefind-meta="title">{entry.name}</NameTag>
+      <h1 class="entry-name" data-pagefind-meta="title">{entry.name}</h1>
       <p class="entry-description" lang="en" data-pagefind-meta="description">{entry.description}</p>
       <span hidden data-pagefind-meta={`entry:${entry.id}`}></span>
 
@@ -104,12 +109,6 @@ const NameTag = hasTopHeading(entry.readmeHtml) ? "p" : "h1";
             </div>
           )
         }
-        <div>
-          <dt>{t.hub.files}</dt>
-          <dd>
-            <FileTree lang={lang} entry={entry.id} files={entry.files} />
-          </dd>
-        </div>
       </dl>
       {entry.tags.map((tag) => <span hidden data-pagefind-filter="tag">{tag}</span>)}
 
@@ -126,16 +125,26 @@ const NameTag = hasTopHeading(entry.readmeHtml) ? "p" : "h1";
         />
       </AgentPrompt>
       {lang !== DEFAULT_LANG && <p class="entry-lang" data-pagefind-ignore>{t.hub.entryLang}</p>}
-      <EntryViewTabs lang={lang} entry={entry.id} active="overview" />
     </header>
 
     <div class="with-aside">
-      <AsideNav
-        title={t.hub.sections}
-        label={t.hub.sections}
-        items={sections.map((heading) => ({ href: `#${heading.slug}`, label: heading.text }))}
-      />
-      <article class="prose" lang="en" data-pagefind-body set:html={entry.readmeHtml} />
+      <AsideNav title={t.hub.sections} label={t.hub.sections} items={asideItems} />
+      <div class="entry-body">
+        <section class="entry-section" id="readme" aria-label="README.md">
+          <p class="section-file" data-pagefind-ignore>README.md</p>
+          <article class="prose" lang="en" data-pagefind-body set:html={entry.readmeHtml} />
+        </section>
+
+        <section class="entry-section" id="files" aria-labelledby="files-heading" data-pagefind-ignore>
+          <h2 id="files-heading" class="section-heading">{t.hub.files}</h2>
+          <FileTree lang={lang} entry={entry.id} files={entry.files} />
+        </section>
+
+        <section class="entry-section" id="skill" aria-label="SKILL.md">
+          <p class="section-file" data-pagefind-ignore>SKILL.md</p>
+          <article class="prose" lang="en" data-pagefind-body set:html={entry.skillHtml} />
+        </section>
+      </div>
     </div>
   </div>
 </Base>
@@ -200,5 +209,37 @@ const NameTag = hasTopHeading(entry.readmeHtml) ? "p" : "h1";
     margin-top: 1rem;
     color: var(--muted);
     font-size: 0.9375rem;
+  }
+
+  .entry-body {
+    min-width: 0;
+  }
+
+  .entry-section + .entry-section {
+    margin-top: 3rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  .section-file {
+    font-family: var(--mono);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+    margin-bottom: 0.5rem;
+  }
+
+  .section-heading {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.25;
+    margin-bottom: 1rem;
+  }
+
+  .entry-section .prose > :global(h2:first-child) {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
 </style>

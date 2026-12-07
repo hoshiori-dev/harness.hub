@@ -10,8 +10,8 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
 
 - `site/` is its own pnpm workspace package with its own Biome configuration;
   the root `biome.json` ignores it. Install with `just site-install`.
-- The site renders `skills/<name>/README.md` (overview page) and
-  `skills/<name>/SKILL.md` (full design page) at build time
+- The site renders `skills/<name>/README.md`, its file tree, and
+  `skills/<name>/SKILL.md` together at build time
   and holds no copy of any entry: to change entry text, edit the source under `skills/`.
   `tags` and `based-on` are read from `README.md` frontmatter.
 - `DESIGN.md` at the repository root is the site's visual design
@@ -21,14 +21,15 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
   Intent comes from `DESIGN.md`; the values in force are the custom properties
   in `site/src/styles/global.css`. A visual change updates both in the same change.
   No new colour, shadow, or card without changing `DESIGN.md` first.
-- Each entry has two rendered views, switched by `site/src/components/EntryViewTabs.astro`:
-  - `/skills/<name>/` (and `/zh/skills/<name>/`) renders `README.md` as the human-readable
-    overview page (with fact list, file tree, and agent prompt) and links its
-    `<link rel="alternate" type="text/markdown">` to raw `README.md`.
-  - `/skills/<name>/skill/` (and `/zh/skills/<name>/skill/`) renders `SKILL.md`
-    as HTML and links its `<link rel="alternate" type="text/markdown">` to raw `SKILL.md`.
-  Both pages carry `data-pagefind-body` under the same entry ID so search indexes
-  both the overview and the full specification without duplicating search results.
+- Each entry has one page at `/skills/<name>/` (and `/zh/skills/<name>/`),
+  combining three hairline-separated sections in order after the header
+  (title, fact list, and agent prompt): `README.md`, the file tree, and `SKILL.md`.
+  Headings inside `README.md` and `SKILL.md` are demoted by one level (`h1` to `h2`,
+  and so on) with `readme-` and `skill-` fragment ID prefixes (`embedSection()` in
+  `site/src/lib/markdown.ts`), so each page keeps one `<h1>` and distinct anchors.
+  `<link rel="alternate" type="text/markdown">` points to raw `SKILL.md`.
+  Header metadata and both Markdown sections carry `data-pagefind-body` under the same
+  entry ID so full-text search indexes both `README.md` and `SKILL.md` on that single URL.
   The home page (`/` and `/zh/`) is navigation and search, and has no Markdown version.
   `/llms.txt` (`llmsText()` in `site/src/lib/hub.ts`) is the index an agent starts from:
   it lists every entry's `SKILL.md` with a plain-text description
@@ -45,11 +46,10 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
   from both `FileTree.astro` and rewritten relative body links.
   The list comes from `entryFiles()` and `isPublishedRawFile()` in `site/src/lib/hub.ts`;
   a file added under `skills/<name>/` needs no edit under `site/`.
-  An entry may not hold `index.html` at its top or `skill/index.html`,
-  the addresses of its own pages:
-  `just hub-check` reports both, and the build fails naming the entry.
-- An entry's page lists its files as a tree (`site/src/components/FileTree.astro`)
-  in the last row of the fact list, above the body, for every entry;
+  An entry may not hold `index.html` at its top, the address of its own page:
+  `just hub-check` reports it, and the build fails naming the entry.
+- Each entry page shows its files as a tree (`site/src/components/FileTree.astro`)
+  in its own section between `README.md` and `SKILL.md`, for every entry;
   each file opens in a new tab.
   A relative link in the body to a file of the entry is rewritten
   to its published or GitHub address, the same on the page of either language;

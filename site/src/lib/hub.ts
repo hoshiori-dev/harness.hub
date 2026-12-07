@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import type { MarkdownHeading } from "astro";
-import { prepare } from "./markdown";
+import { embedSection, prepare } from "./markdown";
 import { absolute, HARNESS_MD_SITE, REPO_URL, skillFile } from "./paths";
 
 export interface HubEntry {
@@ -83,13 +83,10 @@ function filesOf(dir: string, prefix = ""): string[] {
 /** The files of the entry at `dir`: `SKILL.md`, then `README.md`, then the rest by path. */
 function entryFiles(id: string, dir: string): string[] {
   const files = filesOf(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  // The entry's pages are built at `/skills/<name>/index.html` and
-  // `/skills/<name>/skill/index.html`; files at those paths could not be published.
+  // The entry's page is built at `/skills/<name>/index.html`;
+  // a file at that path could not be published.
   if (files.includes("index.html")) {
     throw new Error(`hub entry "${id}" holds index.html, the address of its own page on the site`);
-  }
-  if (files.includes("skill/index.html")) {
-    throw new Error(`hub entry "${id}" holds skill/index.html, the address of its rendered SKILL.md page on the site`);
   }
   const rest = files.filter((file) => file !== MAIN_FILE && file !== README_FILE);
   return [...files.filter((file) => file === MAIN_FILE), ...files.filter((file) => file === README_FILE), ...rest];
@@ -111,6 +108,16 @@ export async function hubEntries(): Promise<HubEntry[]> {
       // A relative link in the body to a Markdown file of the entry leads to the
       // published file on Pages; any other file links to GitHub in a new tab.
       const published = Object.fromEntries(files.map((file) => [file, entryFileHref(entry.id, file)]));
+      const readmeSection = embedSection(
+        prepare(readme.rendered?.html ?? "", `skills/${entry.id}`, published),
+        (readme.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
+        "readme",
+      );
+      const skillSection = embedSection(
+        prepare(entry.rendered?.html ?? "", `skills/${entry.id}`, published),
+        (entry.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
+        "skill",
+      );
       return {
         id: entry.id,
         name: entry.data.name,
@@ -123,10 +130,10 @@ export async function hubEntries(): Promise<HubEntry[]> {
         readmeRaw,
         dir,
         files,
-        readmeHtml: prepare(readme.rendered?.html ?? "", `skills/${entry.id}`, published),
-        readmeHeadings: (readme.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
-        skillHtml: prepare(entry.rendered?.html ?? "", `skills/${entry.id}`, published),
-        skillHeadings: (entry.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
+        readmeHtml: readmeSection.html,
+        readmeHeadings: readmeSection.headings,
+        skillHtml: skillSection.html,
+        skillHeadings: skillSection.headings,
       };
     }),
   );

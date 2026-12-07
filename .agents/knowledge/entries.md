@@ -34,12 +34,13 @@ fix the summary in the same change. In short:
   no relative link into the entry that does not resolve,
   no file (besides `README.md`) that no link reaches. `license` present.
 - First-level headings (`# Title`) in `SKILL.md` and `README.md`
-  must not contain the word `Harness`.
+  should omit the word `Harness` (judged during review);
+  `README.md` requires a single non-empty `# Title`.
 - `SKILL.md` allows only `type` and `version` under `metadata`.
 - `README.md` carries YAML frontmatter with `tags` (required YAML list of distinct
   lowercase hyphenated tags) and `based-on` (optional YAML list of distinct
   http(s) URLs without credentials), no other keys, and renders the entry's
-  human-readable overview page on the website.
+  human-readable overview section on the website.
 - No relative link in any file of the entry (`SKILL.md`, `README.md`, or reached Markdown files) leaves its directory.
 - Every file in English and generic: no private project, no secret.
 - Minimal viable constraints for its topic without over-constraining orthogonal concerns
@@ -54,7 +55,8 @@ The mechanical rules above, through `scripts/check_hub.ts`:
 
 - `skills/` holds only entry directories;
 - every entry conforms to the format (with `README.md` exempt from `file-unreachable`)
-  and to the hub's `README.md`, title, metadata, reserved-path, and link rules;
+  and to the hub's `README.md` (frontmatter, non-empty heading, links),
+  `SKILL.md` metadata, `index.html`, and relative-link rules;
 - every `SKILL.md` outside `skills/` carries `metadata.internal: "true"`,
   so skill installers list the entries and nothing else.
 

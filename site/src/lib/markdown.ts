@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import type { MarkdownHeading } from "astro";
 import { REPO_URL } from "./paths";
 import { isSafeLinkUrl } from "./sanitize";
 
@@ -53,9 +54,47 @@ export function rewriteLinks(html: string, sourceDir: string, known: Record<stri
   );
 }
 
-/** True when rendered Markdown carries its own first-level heading. */
-export function hasTopHeading(html: string): boolean {
-  return /<h1[\s>]/.test(html);
+/**
+ * Demotes every heading by one level (h1 -> h2 ... h5 -> h6) and prefixes
+ * its id so README.md and SKILL.md can be embedded on one entry page without
+ * introducing a second h1 or duplicate fragment ids.
+ */
+export function embedSection(
+  html: string,
+  headings: MarkdownHeading[],
+  prefix: string,
+): { html: string; headings: MarkdownHeading[] } {
+  const ids = new Set(headings.map((heading) => heading.slug));
+  for (const match of html.matchAll(/<h[1-6]\b[^>]*\bid=(["'])([^"']+)\1/gi)) {
+    if (match[2]) ids.add(match[2]);
+  }
+
+  const transformed = html
+    .replace(/(<\/?)h([1-6])\b([^>]*)>/gi, (_match, slash: string, rawDepth: string, attrs: string) => {
+      const nextDepth = Math.min(Number(rawDepth) + 1, 6);
+      if (slash === "</") return `</h${nextDepth}${attrs}>`;
+      const nextAttrs = attrs.replace(
+        /\bid=(["'])([^"']+)\1/i,
+        (_idMatch, quote: string, id: string) => `id=${quote}${prefix}-${id}${quote}`,
+      );
+      return `<h${nextDepth}${nextAttrs}>`;
+    })
+    .replace(
+      /(<a\b[^>]*?)\shref=(["'])#([^"']+)\2([^>]*)>/gi,
+      (match, before: string, quote: string, slug: string, after: string) => {
+        if (!ids.has(slug)) return match;
+        return `${before} href=${quote}#${prefix}-${slug}${quote}${after}>`;
+      },
+    );
+
+  return {
+    html: transformed,
+    headings: headings.map((heading) => ({
+      ...heading,
+      depth: Math.min(heading.depth + 1, 6),
+      slug: `${prefix}-${heading.slug}`,
+    })),
+  };
 }
 
 /** Everything the site does to Markdown rendered from a repository file. */

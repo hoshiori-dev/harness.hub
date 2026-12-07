@@ -6,7 +6,7 @@
 // An entry has to be clean, so a warning of the format validator fails the
 // check exactly as an error does: the website and a reader's agent take an
 // entry as it is, with nobody there to judge whether a warning was intended.
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { exists, Findings, fail, failUnexpected, gitFiles } from "./lib/findings.ts";
@@ -26,7 +26,6 @@ const SKILL_METADATA_KEYS = ["type", "version"];
 /** The keys allowed in an entry's `README.md` frontmatter. */
 const README_KEYS = ["tags", "based-on"];
 const TAG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const HARNESS_WORD_RE = /\bharness\b/i;
 
 /**
  * An http(s) URL with a host and no credentials. The parser alone is too
@@ -99,24 +98,6 @@ function collectAtxTitles(tree: MarkdownNode, lines: string[]): { line: number; 
     if (text !== undefined) titles.push({ line, text });
   }
   return titles;
-}
-
-function checkTitlesNoHarness(
-  file: string,
-  titles: { line: number; text: string }[],
-  findings: Findings,
-): void {
-  for (const title of titles) {
-    if (!HARNESS_WORD_RE.test(title.text)) continue;
-    findings.add({
-      file,
-      line: title.line,
-      rule: "hub/title-harness",
-      problem:
-        "The first-level heading includes the word `Harness`, which repeats what every hub entry already is.",
-      fix: "remove `Harness` from the first-level heading.",
-    });
-  }
 }
 
 function collectDestinations(tree: MarkdownNode): { line: number; target: string }[] {
@@ -245,7 +226,7 @@ function checkReadme(root: string, rootReal: string, entry: string, findings: Fi
     throw error;
   }
   if (stat.isSymbolicLink()) return;
-  if (!isInsideDir(fullPath, rootReal) || !statSync(fullPath).isFile()) {
+  if (!isInsideDir(fullPath, rootReal) || !stat.isFile()) {
     findings.add({
       file,
       line: 1,
@@ -430,8 +411,15 @@ function checkReadme(root: string, rootReal: string, entry: string, findings: Fi
       problem: `\`${README_FILE}\` has more than one first-level heading.`,
       fix: "keep one `# Title` and make the others second-level headings.",
     });
+  } else if (titles[0]?.text === "") {
+    findings.add({
+      file,
+      line: titles[0].line,
+      rule: "hub/readme-title-missing",
+      problem: `\`${README_FILE}\` has an empty first-level heading.`,
+      fix: `add a title after \`# \` in \`${README_FILE}\`.`,
+    });
   }
-  checkTitlesNoHarness(file, titles, findings);
 
   const entryReal = realpathSync(join(root, entry));
   for (const { line, target } of collectDestinations(tree)) {
@@ -465,7 +453,7 @@ function checkReadme(root: string, rootReal: string, entry: string, findings: Fi
     ) {
       try {
         const lstat = lstatSync(targetPath);
-        targetExists = lstat.isDirectory() ? true : statSync(targetPath).isFile();
+        targetExists = !lstat.isSymbolicLink() && (lstat.isDirectory() || lstat.isFile());
       } catch (error) {
         if (!isAbsent(error)) throw error;
       }
@@ -520,53 +508,19 @@ function checkFiles(root: string, entry: string, findings: Findings): void {
           fix: `rename it, for example to a descriptive name other than \`${MAIN_FILE}\`, and update the links to it.`,
         });
       }
+      if (path === `${entry}/index.html`) {
+        findings.add({
+          file: path,
+          rule: "hub/index-html",
+          problem:
+            "An entry holds `index.html` directly in its directory, the address that belongs to the entry's own page on the site.",
+          fix: "rename the file or move it into a subdirectory, and update the links to it.",
+        });
+      }
       if (item.isDirectory()) walk(path);
     }
   };
   walk(entry);
-
-  if (exists(join(root, entry, "index.html"))) {
-    findings.add({
-      file: `${entry}/index.html`,
-      rule: "hub/index-html",
-      problem:
-        "An entry holds `index.html` directly in its directory, the address that belongs to the entry's own page on the site.",
-      fix: "rename the file or move it into a subdirectory, and update the links to it.",
-    });
-  }
-  if (exists(join(root, entry, "skill", "index.html"))) {
-    findings.add({
-      file: `${entry}/skill/index.html`,
-      rule: "hub/index-html",
-      problem:
-        "An entry holds `skill/index.html`, the address that belongs to the entry's rendered `SKILL.md` page on the site.",
-      fix: "rename the file or move it elsewhere, and update the links to it.",
-    });
-  }
-}
-
-function checkSkillTitle(root: string, rootReal: string, entry: string, findings: Findings): void {
-  const mainPath = join(root, entry, MAIN_FILE);
-  if (!exists(mainPath) || !isInsideDir(mainPath, rootReal)) return;
-  try {
-    if (lstatSync(mainPath).isSymbolicLink() || !statSync(mainPath).isFile()) return;
-  } catch (error) {
-    if (isAbsent(error)) return;
-    throw error;
-  }
-  const text = readUtf8(mainPath);
-  if (text === undefined) return;
-  const parsed = parseFrontmatter(text);
-  const lines = splitLines(text);
-  const bodyLine =
-    parsed.status === "ok" || parsed.status === "invalid"
-      ? parsed.bodyLine
-      : parsed.status === "unclosed"
-        ? lines.length + 1
-        : 1;
-  const blanked = lines.map((line, index) => (index + 1 < bodyLine ? "" : line)).join("\n");
-  const tree = fromMarkdown(blanked) as unknown as MarkdownNode;
-  checkTitlesNoHarness(`${entry}/${MAIN_FILE}`, collectAtxTitles(tree, lines), findings);
 }
 
 function checkEntry(root: string, rootReal: string, entry: string, findings: Findings): void {
@@ -585,7 +539,6 @@ function checkEntry(root: string, rootReal: string, entry: string, findings: Fin
   if (validation.frontmatter !== undefined) {
     checkSkillMetadata(`${entry}/${MAIN_FILE}`, validation.frontmatter, findings);
   }
-  checkSkillTitle(root, rootReal, entry, findings);
   // The format leaves these links unchecked because a document may sit
   // anywhere; an entry is read from its own address, where they lead nowhere.
   for (const link of validation.links) {

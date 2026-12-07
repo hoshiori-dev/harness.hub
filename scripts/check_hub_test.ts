@@ -179,32 +179,7 @@ test("README.md unlinked from SKILL.md passes", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Title and SKILL.md metadata rules
-
-test("Harness in a first-level heading of SKILL.md or README.md fails", () => {
-  const inSkill = oneFinding(
-    entryFiles({ [`${ENTRY}/SKILL.md`]: skill({ title: "# Solo Library Harness" }) }),
-  );
-  assert.match(inSkill, /^skills\/solo-library\/SKILL\.md:9: hub\/title-harness: /);
-
-  const inReadme = oneFinding(
-    entryFiles({ [`${ENTRY}/README.md`]: readme({ title: "# Solo Library Harness" }) }),
-  );
-  assert.match(inReadme, /^skills\/solo-library\/README\.md:7: hub\/title-harness: /);
-});
-
-test("the word harness in prose or inside a fenced code block passes", () => {
-  passes(
-    entryFiles({
-      [`${ENTRY}/SKILL.md`]: skill({
-        body: "This harness design helps teams.\n\n```markdown\n# Example Harness\n```\n",
-      }),
-      [`${ENTRY}/README.md`]: readme({
-        body: "Read this before building your agent harness.\n",
-      }),
-    }),
-  );
-});
+// SKILL.md metadata rules
 
 test("an entry without a licence fails", () => {
   for (const top of ["compatibility: any", 'license: " "', 'license: ""', "license: ''"]) {
@@ -370,11 +345,14 @@ test("unknown or duplicate frontmatter keys in README.md fail", () => {
   assert.match(duplicate, /^skills\/solo-library\/README\.md:4: hub\/readme-key-duplicate: /);
 });
 
-test("README.md missing or multiple level-1 headings fail", () => {
+test("README.md missing, empty, or multiple level-1 headings fail", () => {
   const missing = oneFinding(
     entryFiles({ [`${ENTRY}/README.md`]: readme({ title: "## Overview" }) }),
   );
   assert.match(missing, /^skills\/solo-library\/README\.md:6: hub\/readme-title-missing: /);
+
+  const empty = oneFinding(entryFiles({ [`${ENTRY}/README.md`]: readme({ title: "#   " }) }));
+  assert.match(empty, /^skills\/solo-library\/README\.md:7: hub\/readme-title-missing: .*empty/);
 
   const multiple = oneFinding(
     entryFiles({
@@ -463,6 +441,30 @@ test("relative links in README.md stay inside the entry and resolve", () => {
     }),
   );
   assert.match(missing, /^skills\/solo-library\/README\.md:9: hub\/readme-link-missing: /);
+
+  const outsideExisting = `${makeTree({ "secret.md": "# Secret\n" })}/secret.md`;
+  const outsideMissing = `${makeTree({})}/missing.md`;
+  const symlinkResults = [outsideExisting, outsideMissing].map((target) =>
+    check(
+      entryFiles({
+        [`${ENTRY}/README.md`]: readme({ body: "See [linked](notes.md)." }),
+        [`${ENTRY}/notes.md`]: { symlink: target },
+      }),
+    ),
+  );
+  for (const result of symlinkResults) {
+    assert.equal(result.code, 1);
+    assert.deepEqual(
+      result.lines.map((line) => line.split(": ").slice(0, 2).join(": ")),
+      [
+        "skills/solo-library/notes.md:1: format/file-unreachable",
+        "skills/solo-library/README.md:9: hub/readme-link-missing",
+        "skills/solo-library/notes.md: hub/symlink",
+        "hub-check: 3 finding(s)",
+      ],
+    );
+  }
+  assert.deepEqual(symlinkResults[0]?.lines, symlinkResults[1]?.lines);
 });
 
 // ---------------------------------------------------------------------------
@@ -494,7 +496,7 @@ test("a link to another entry from a reached file fails naming that file", () =>
 // ---------------------------------------------------------------------------
 // Files an entry does not hold
 
-test("index.html and skill/index.html fail although a link reaches them", () => {
+test("index.html at the entry root fails although a link reaches it", () => {
   const rootHtml = oneFinding(
     entryFiles({
       [`${ENTRY}/SKILL.md`]: skill({ body: "See [page](index.html)." }),
@@ -502,17 +504,31 @@ test("index.html and skill/index.html fail although a link reaches them", () => 
     }),
   );
   assert.match(rootHtml, /^skills\/solo-library\/index\.html: hub\/index-html: .*entry's own page/);
+});
 
-  const skillHtml = oneFinding(
-    entryFiles({
-      [`${ENTRY}/SKILL.md`]: skill({ body: "See [page](skill/index.html)." }),
-      [`${ENTRY}/skill/index.html`]: "<p>x</p>\n",
-    }),
+test("a symlinked index.html fails identically regardless of whether its target exists", () => {
+  const outsideExisting = `${makeTree({ "target.html": "<p>x</p>" })}/target.html`;
+  const outsideMissing = `${makeTree({})}/missing.html`;
+  const results = [outsideExisting, outsideMissing].map((target) =>
+    check(
+      entryFiles({
+        [`${ENTRY}/index.html`]: { symlink: target },
+      }),
+    ),
   );
-  assert.match(
-    skillHtml,
-    /^skills\/solo-library\/skill\/index\.html: hub\/index-html: .*rendered `SKILL\.md` page/,
-  );
+  for (const result of results) {
+    assert.equal(result.code, 1);
+    assert.deepEqual(
+      result.lines.map((line) => line.split(": ").slice(0, 2).join(": ")),
+      [
+        "skills/solo-library/index.html:1: format/file-unreachable",
+        "skills/solo-library/index.html: hub/symlink",
+        "skills/solo-library/index.html: hub/index-html",
+        "hub-check: 3 finding(s)",
+      ],
+    );
+  }
+  assert.deepEqual(results[0]?.lines, results[1]?.lines);
 });
 
 test("index.html in an assets subdirectory of the entry is allowed", () => {
