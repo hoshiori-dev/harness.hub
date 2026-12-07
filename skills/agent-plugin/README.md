@@ -7,6 +7,7 @@ tags:
 based-on:
   - https://github.com/hoshiori-dev/harness.md
   - https://github.com/ryan-minato/skills/tree/main/skills/core/great-skill-writing
+  - https://github.com/ryan-minato/skills/tree/main/skills/core/agentic-writing
 ---
 
 # Agent Plugin
@@ -32,8 +33,8 @@ with your project's own harness or companion entries:
 - **Included:** isolating the shipped root plugin from internal project workflows,
   choosing target client scope and the weakest supported model tier,
   deriving client adapters mechanically from one portable source,
-  writing and pruning skills to the capability floor with clean-context behavioral tests,
-  keeping bundled scripts and MCP servers portable across user environments,
+  writing and evaluating skills against a chosen model floor with risk-tiered behavioral tests,
+  deciding between inline logic, bundled scripts, and MCP servers,
   tracking client workarounds and archive boundaries (`dist/<name>-<version>.zip`),
   and optionally pairing shipped components 1-to-1 with Spec-Driven Development (SDD).
 - **Left open:** general repository layout and entrypoint budgets,
@@ -57,6 +58,6 @@ Before generating files from [SKILL.md](SKILL.md), decide four things with your 
   client scope trade-offs, three-tier adapter generation, explicit client registries,
   root isolation and `dist` archive boundaries, compatibility watch registers, and local CLI validation.
 - [Skill Authoring, Catalogs, Portability, and Behavioral Testing](references/skill-and-catalog-design.md):
-  capability-floor authoring, instruction patterns, shared description caps, pruning passes,
-  non-interactive script and `mcp.json` contracts, optional SDD pairing,
-  clean-context subagent evaluation, and failure-mode diagnosis.
+  capability-floor trade-offs, instruction patterns, plugin-wide description budgeting,
+  loading-frequency file splits, inline vs. script vs. MCP boundaries, optional SDD pairing,
+  risk-tiered clean-context evaluation, and failure-mode diagnosis.

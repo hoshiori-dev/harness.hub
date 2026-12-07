@@ -98,9 +98,11 @@ verify each condition against the repository first:
   compatibility watch entries, and local client validators exist.
 - **Weakest supported model tier: decided by the project, not preset.**
   Name the lowest model capability tier that must execute shipped skills reliably.
-  Stronger models tolerate explicit structure they could infer on their own,
-  while weaker models break without it;
-  therefore author and verify shipped skills against that capability floor.
+  Evaluating against that floor prevents authoring only on frontier-model priors;
+  however, setting the floor artificially low forces step-by-step micro-choreography
+  that bloats context and can make stronger reasoning models rigid.
+  Reserve prescriptive steps for fragile or ordered operations,
+  and state constraints plus *why* wherever judgement remains.
 - **Package contract:** Agent Plugins v1.0.0 as the published portable floor,
   tracking the v1.1.0 Working Draft where forward compatibility helps (`hooks.json` / `hooks/`, `assets/icon.*`),
   with Agent Skills (`SKILL.md`) for skills and Model Context Protocol (MCP) for tool servers.
@@ -124,13 +126,15 @@ verify each condition against the repository first:
    and release archives use an explicit inclusion/exclusion boundary so internal harness files never ship to users.
 3. **Shipped runtime code and assets are portable and self-contained.**
    Bundled scripts and MCP servers declare their own runtime prerequisites,
-   use `${PLUGIN_ROOT}`, `${PLUGIN_DATA}`, or component-relative paths only,
+   use `${PLUGIN_ROOT}` (the installed plugin directory),
+   `${PLUGIN_DATA}` (the persistent plugin-data directory), or component-relative paths only,
    follow a non-interactive CLI contract,
    and leak no repository-only paths or maintainer hosts.
-4. **Shipped skills target and are verified on the project's weakest supported model tier.**
-   Skill instructions are authored to the declared capability floor,
-   pruned against that floor,
-   and verified with clean-context subagent runs rather than guessed from CI syntax checks or stronger-model runs.
+4. **Shipped skills target the declared model floor and use risk-tiered behavioral verification.**
+   Skill instructions are calibrated to the weakest supported model tier,
+   pruned of duplicates, stale notes, and default-known filler while keeping rare-branch guardrails,
+   and verified with clean-context subagent evaluation scaled to change risk
+   rather than assumed from CI syntax checks or stronger-model priors.
 
 ## Style
 
@@ -150,20 +154,21 @@ so clients and local installers can load it directly without a separate build st
   when deciding client scope, designing adapters, setting the release archive boundary,
   or recording client workarounds.
 - **Management code vs. shipped runtime code.**
-  Internal generators, validators, and archive builders run only in development/CI and follow the repository's own language and test conventions.
-  Shipped scripts and MCP servers run on users' machines:
-  prefer inline dependency metadata (such as PEP 723 script headers run via `uv`)
-  or explicitly documented `PATH` prerequisites in the plugin README and skill `compatibility` field,
-  and enforce non-interactive CLI and bounded-output rules.
+  Internal generators, validators, and archive builders run only in development/CI
+  and follow the repository's own language and test conventions.
+  Shipped helpers run on users' machines:
+  separate one-off inline code, on-demand skill `scripts/` (with inline dependencies or documented `PATH` tools and skill `compatibility`),
+  and session-wide `mcp/` servers by persistence, state, and context budget—see [references/skill-and-catalog-design.md](references/skill-and-catalog-design.md).
 - **Capability-floor skill authoring.**
-  Design shipped skills to extend capability or restrict output variance for the project's weakest supported model tier,
-  keep descriptions compact within targeted clients' shared context caps,
-  disclose branch-specific detail into conditionally linked `references/`,
-  and prune sentences that add no behavioural delta on that tier.
+  Design shipped skills to extend capability or bound variance for the weakest supported model tier
+  without micro-choreographing judgements that stronger models handle from clear constraints and *why*.
+  Partition trigger territory and shared description caps across the whole plugin catalog,
+  split `references/` by loading frequency rather than topic taxonomy,
+  and prune duplicates, stale text, and default-known filler while keeping rare-branch guardrails.
   Read [references/skill-and-catalog-design.md](references/skill-and-catalog-design.md)
   when authoring or reviewing shipped skills, setting shared description budgets,
-  writing portable scripts or MCP configs, adopting optional SDD pairing,
-  or running clean-context behavioral verification.
+  choosing inline logic vs. skill scripts vs. MCP servers, adopting optional SDD pairing,
+  or running risk-tiered behavioral verification.
 
 ## File Structure
 
@@ -226,14 +231,20 @@ Beyond the repository's general lint and unit-test suite, run plugin-specific ve
    internal skills carry `metadata.internal: "true"` with zero name collisions,
    and shipped skill descriptions stay within per-skill and combined context caps.
 2. **Shipped script & MCP launch smoke tests:**
-   exercise every changed helper script for `--help` + example, normal execution, idempotence, and exit code `2` on invalid arguments;
+   exercise every changed helper script in isolation for `--help` with a usage example,
+   representative success, repeated-run idempotence, non-zero exit with actionable diagnostics on invalid arguments,
+   and bounded default summaries for large outputs;
    launch every server declared in `mcp.json` using its exact `command` and `args` (expanding `${PLUGIN_ROOT}`) and verify `tools/list` plus each exposed tool.
 3. **Local real-client CLI & archive validation (`clients-validate`):**
    run every targeted client's built-in validator and safe local install/uninstall checks against **both** the working tree and the unpacked release archive (`dist/<name>-<version>.zip`).
    Because client CLIs require local installations and logins, CI cannot substitute for this step.
-4. **Clean-context behavioral skill tests on the weakest supported model tier:**
-   run trigger, near-miss, and representative outcome tasks in clean-context subagents using the declared floor model tier,
-   with independent rubric grading
+4. **Risk-tiered behavioral skill verification on the weakest supported model tier:**
+   scale clean-context subagent runs to change risk:
+   run full trigger, sibling near-miss, and rubric-graded outcome evaluations on the floor tier
+   (adding a bare-model or prior-version baseline where applicable, plus a strong-tier spot check when adding heavy prescriptive steps)
+   for new skills, trigger rewrites, workflow restructures, or lower model floors;
+   run targeted scenario regressions for localized edits;
+   and record explicit skip reasons for pure typo or non-behavioural metadata changes
    (see [references/skill-and-catalog-design.md](references/skill-and-catalog-design.md)).
 
 Explicitly report as unverified whenever `clients-validate`, behavioral skill testing, or interactive client UX was not run;
@@ -271,14 +282,14 @@ Within the plugin layer:
 ### Recommended pattern: Spec-Driven Development (SDD) for shipped components
 
 SDD is recommended—not mandatory—when a plugin reaches ongoing distribution and breaking skill or tool interfaces affects downstream users.
-If the project adopts SDD (using OpenSpec or a lightweight proposal workflow), integrate it as follows:
+If the project adopts SDD (using OpenSpec or a lightweight proposal directory; see [references/skill-and-catalog-design.md](references/skill-and-catalog-design.md) for `1-to-1` layout conventions), follow this lifecycle:
 
-1. **Maintain catalog rules and 1-to-1 component specs:** keep shared constraints per catalog (skill, MCP, packaged agent) and one living behavioural spec per shipped component recording supported clients and trigger/near-miss/outcome scenarios.
+1. **Pair catalogs and shipped components 1-to-1 with specs:** keep shared catalog rules and one living behavioural spec per shipped skill, MCP server, and packaged agent.
 2. **Propose and approve before changing shipped behaviour:** draft the spec delta first and pause for human approval before modifying files under `skills/`, `mcp/`, or client `agents/`.
 3. **Keep internal-only work lightweight:** changes confined to internal build scripts or project docs skip shipped component spec approval.
 4. **Archive before integration:** once verified and reviewed, fold the completed delta into the living component spec so specs stay aligned with shipped code.
 
-Projects that skip SDD keep equivalent behavioural acceptance cases beside each skill's test suite and track supported clients in the client registry.
+Projects that skip SDD keep behavioural acceptance cases beside each skill's test suite and track supported clients in the client registry.
 
 ### Plugin done criteria
 
@@ -286,7 +297,7 @@ Beyond the project's general completion criteria, a plugin change is ready only 
 
 - adapter drift, plugin/budget validation, script CLI tests, and MCP smoke tests are green;
 - local `clients-validate` passed on both working tree and unpacked release archive (or is explicitly marked unverified);
-- changed skills record clean-context trigger, near-miss, and outcome evaluations on the weakest supported model tier (with rubric, scores, and any isolation degradation or skip reason noted);
+- behavioural skill evaluation matches the change's risk tier—recording prompts, observation method, solver tier, baseline if run, scores, and any isolation degradation or skip reason;
 - review checked shipped scripts, MCP commands, and archive boundaries for unintended leakage on users' machines.
 
 ## Entropy
@@ -316,8 +327,10 @@ Settle these project choices before scaffolding files:
 
 - `hoshiori-dev/harness.md`: the `HARNESS.md` format specification, layer separation, root-as-plugin layout, explicit client registry, adapter generation (`gen`), `client-matrix`, and `compatibility-watch`:
   <https://github.com/hoshiori-dev/harness.md>
-- `ryan-minato/skills` (`great-skill-writing`): capability-floor authoring, value test, instruction patterns, description signal mining, information hierarchy, leading words, three pruning passes, bundled script CLI contract, clean-context behavioral testing with independent grading, and symptom-to-cause failure-mode diagnosis:
+- `ryan-minato/skills` (`great-skill-writing`): value test (`context provision` + `output restriction`), instruction patterns, upfront trigger-signal scanning, information hierarchy, pruning discipline, non-interactive script CLI conventions, clean-context floor-solver vs. capable-grader separation, and symptom-to-cause failure-mode diagnosis:
   <https://github.com/ryan-minato/skills/tree/main/skills/core/great-skill-writing>
+- `ryan-minato/skills` (`agentic-writing`): splitting files by loading frequency (weighing tool-call round trips), keeping *why* on judgement-bearing rules, treating `--help` and schemas as live truth instead of stale prose caches, pairing anti-prior prohibitions with positive replacements, and explicit placeholders for caller inputs:
+  <https://github.com/ryan-minato/skills/tree/main/skills/core/agentic-writing>
 - Agent Plugins Specification v1.0.0: published portable package, manifest, skill, MCP, and reverse-domain extension contract:
   <https://agent-plugins.org/specification>
 - Agent Plugins Specification v1.1.0 Working Draft: upcoming portable `hooks.json` / `hooks/`, `assets/icon.*`, and conformance checklists:
