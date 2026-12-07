@@ -161,8 +161,8 @@ Code bundled inside `skills/` or `mcp/` runs on users' machines, not inside the 
 - **Zero repository leakage & isolated CLI tests:**
   reference only `${PLUGIN_ROOT}` (installed plugin directory), `${PLUGIN_DATA}` (persistent plugin-data directory),
   or relative paths inside the component directory—never internal `.agents/` paths or private hosts.
-  Verify every added or changed script in an isolated environment for
-  `--help` plus its usage example, a representative success, an identical repeated run proving idempotence,
+  Verify every added or changed script in an isolated environment:
+  check `--help` plus its usage example, a representative success, an identical repeated run proving idempotence,
   and invalid arguments returning a non-zero exit with an actionable diagnostic.
 
 ## Portable MCP servers and client-specific agents

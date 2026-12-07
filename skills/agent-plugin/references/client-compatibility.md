@@ -38,7 +38,7 @@ Choose the lowest-complexity tier that works for each component:
    Examples include generating `.claude-plugin/plugin.json` as a pointer manifest,
    generating `.agents/plugins/marketplace.json` for local Codex testing,
    translating `mcp.json` into `com.anthropic.claude-code/mcp.json`
-   (such as rewriting `streamable-http` to `http` or `${PLUGIN_ROOT}`),
+   (such as rewriting `streamable-http` to `http` and `${PLUGIN_ROOT}` to `${CLAUDE_PLUGIN_ROOT}`),
    or generating transitional root adapters such as `mcp_config.json`.
    If a client cannot express a declared feature (for example `cwd`, `sse`, or `${PLUGIN_DATA}`),
    the generator **fails loudly** naming the server, feature, and client—never drop capabilities silently.

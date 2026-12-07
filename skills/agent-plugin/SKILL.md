@@ -27,8 +27,8 @@ designing or revising an Agent Plugin repository,
 and is not loaded by agents on ordinary tasks.
 
 An Agent Plugin repository differs from a normal package in three ways:
-the repository root is itself the distributable plugin package alongside the project's
-internal development harness;
+the repository root is itself the distributable plugin package
+alongside the project's internal development harness;
 shipped skills, scripts, and MCP servers run on users' machines
 across whichever AI clients the plugin targets, whose loaders evolve over time;
 and distributed skills run across varied model tiers without interactive coaching.
