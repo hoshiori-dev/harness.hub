@@ -71,6 +71,7 @@ export interface EmbedSectionOptions {
   prefix: string;
   usedIds: Set<string>;
   stripLeadingH1?: boolean;
+  strippedH1Target?: string;
   demoteHeadings?: boolean;
   preserveUnconflictedIds?: boolean;
 }
@@ -91,7 +92,10 @@ function getIdAttr(attrs: string): string | undefined {
  * `<blockquote>`), drops its matching entry from `headings`, and demotes any
  * leftover `<h1>` (e.g. a quoted `> # Note`) to `<h2>` so the page keeps one `<h1>`.
  */
-function stripTopLevelH1(html: string, headings: MarkdownHeading[]): { html: string; headings: MarkdownHeading[] } {
+function stripTopLevelH1(
+  html: string,
+  headings: MarkdownHeading[],
+): { html: string; headings: MarkdownHeading[]; strippedId?: string } {
   let depth = 0;
   let openStart = -1;
   let openAttrs = "";
@@ -119,21 +123,22 @@ function stripTopLevelH1(html: string, headings: MarkdownHeading[]): { html: str
 
   let workingHtml = html;
   let workingHeadings = headings;
+  let strippedId: string | undefined;
 
   if (openStart !== -1 && closeEnd !== -1) {
     let trailing = closeEnd;
     while (trailing < workingHtml.length && /\s/.test(workingHtml[trailing] ?? "")) trailing++;
-    const strippedId = getIdAttr(openAttrs);
+    const attrId = getIdAttr(openAttrs);
     workingHtml = `${workingHtml.slice(0, openStart)}${workingHtml.slice(trailing)}`;
     const dropIndex =
-      strippedId !== undefined
-        ? workingHeadings.findIndex((heading) => heading.slug === strippedId)
+      attrId !== undefined
+        ? workingHeadings.findIndex((heading) => heading.slug === attrId)
         : workingHeadings.findIndex((heading) => heading.depth === 1);
-    if (dropIndex !== -1) {
-      workingHeadings = workingHeadings.filter((_, index) => index !== dropIndex);
-    } else {
-      const firstH1 = workingHeadings.findIndex((heading) => heading.depth === 1);
-      if (firstH1 !== -1) workingHeadings = workingHeadings.filter((_, index) => index !== firstH1);
+    const resolvedDropIndex =
+      dropIndex !== -1 ? dropIndex : workingHeadings.findIndex((heading) => heading.depth === 1);
+    strippedId = attrId ?? (resolvedDropIndex !== -1 ? workingHeadings[resolvedDropIndex]?.slug : undefined);
+    if (resolvedDropIndex !== -1) {
+      workingHeadings = workingHeadings.filter((_, index) => index !== resolvedDropIndex);
     }
   }
 
@@ -145,7 +150,7 @@ function stripTopLevelH1(html: string, headings: MarkdownHeading[]): { html: str
     workingHeadings = workingHeadings.map((heading) => (heading.depth === 1 ? { ...heading, depth: 2 } : heading));
   }
 
-  return { html: workingHtml, headings: workingHeadings };
+  return { html: workingHtml, headings: workingHeadings, strippedId };
 }
 
 /**
@@ -161,15 +166,24 @@ export function embedSection(
   headings: MarkdownHeading[],
   options: EmbedSectionOptions,
 ): { html: string; headings: MarkdownHeading[] } {
-  const { prefix, usedIds, stripLeadingH1 = false, demoteHeadings = false, preserveUnconflictedIds = false } = options;
+  const {
+    prefix,
+    usedIds,
+    stripLeadingH1 = false,
+    strippedH1Target,
+    demoteHeadings = false,
+    preserveUnconflictedIds = false,
+  } = options;
 
   let workingHtml = html;
   let workingHeadings = headings;
+  let strippedId: string | undefined;
 
   if (stripLeadingH1) {
     const stripped = stripTopLevelH1(workingHtml, workingHeadings);
     workingHtml = stripped.html;
     workingHeadings = stripped.headings;
+    strippedId = stripped.strippedId;
   }
 
   const rawIds = new Set(workingHeadings.map((heading) => heading.slug));
@@ -180,7 +194,7 @@ export function embedSection(
   }
 
   const allocateUnique = (rawId: string): string => {
-    const base = preserveUnconflictedIds && !usedIds.has(rawId) ? rawId : `${prefix}-${rawId}`;
+    const base = `${prefix}-${rawId}`;
     let candidate = base;
     let suffix = 2;
     while (usedIds.has(candidate)) {
@@ -192,8 +206,19 @@ export function embedSection(
   };
 
   const idMap = new Map<string, string>();
+  if (preserveUnconflictedIds) {
+    for (const rawId of rawIds) {
+      if (usedIds.has(rawId)) continue;
+      usedIds.add(rawId);
+      idMap.set(rawId, rawId);
+    }
+  }
   for (const rawId of rawIds) {
+    if (idMap.has(rawId)) continue;
     idMap.set(rawId, allocateUnique(rawId));
+  }
+  if (strippedId !== undefined && strippedH1Target !== undefined && !idMap.has(strippedId)) {
+    idMap.set(strippedId, strippedH1Target);
   }
 
   const assignedIds = new Set<string>();

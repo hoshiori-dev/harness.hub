@@ -129,6 +129,7 @@ export async function hubEntries(): Promise<HubEntry[]> {
           prefix: "readme",
           usedIds,
           stripLeadingH1: true,
+          strippedH1Target: "overview",
           demoteHeadings: false,
           preserveUnconflictedIds: false,
         },
