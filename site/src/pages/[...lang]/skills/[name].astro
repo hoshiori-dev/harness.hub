@@ -28,9 +28,9 @@ const t = ui(lang);
 const rawSkillUrl = skillFile(entry.id);
 const hasOtherFiles = entry.files.some((file) => !isPublishedRawFile(file));
 const asideItems = [
-  { href: "#readme", label: "README.md" },
+  { href: "#overview", label: t.hub.overview },
   ...entry.readmeHeadings
-    .filter((heading) => heading.depth === 3)
+    .filter((heading) => heading.depth === 2)
     .map((heading) => ({ href: `#${heading.slug}`, label: heading.text, depth: 3 })),
   { href: "#files", label: t.hub.files },
   { href: "#skill", label: "SKILL.md" },
@@ -130,8 +130,7 @@ const asideItems = [
     <div class="with-aside">
       <AsideNav title={t.hub.sections} label={t.hub.sections} items={asideItems} />
       <div class="entry-body">
-        <section class="entry-section" id="readme" aria-label="README.md">
-          <p class="section-file" data-pagefind-ignore>README.md</p>
+        <section class="entry-section" id="overview" aria-label={t.hub.overview}>
           <article class="prose" lang="en" data-pagefind-body set:html={entry.readmeHtml} />
         </section>
 
@@ -142,7 +141,7 @@ const asideItems = [
 
         <section class="entry-section" id="skill" aria-label="SKILL.md">
           <p class="section-file" data-pagefind-ignore>SKILL.md</p>
-          <article class="prose" lang="en" data-pagefind-body set:html={entry.skillHtml} />
+          <article class="prose prose-demoted" lang="en" data-pagefind-body set:html={entry.skillHtml} />
         </section>
       </div>
     </div>

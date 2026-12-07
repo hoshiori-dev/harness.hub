@@ -23,11 +23,17 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
   No new colour, shadow, or card without changing `DESIGN.md` first.
 - Each entry has one page at `/skills/<name>/` (and `/zh/skills/<name>/`),
   combining three hairline-separated sections in order after the header
-  (title, fact list, and agent prompt): `README.md`, the file tree, and `SKILL.md`.
-  Headings inside `README.md` and `SKILL.md` are demoted by one level (`h1` to `h2`,
-  and so on) with `readme-` and `skill-` fragment ID prefixes (`embedSection()` in
-  `site/src/lib/markdown.ts`), so each page keeps one `<h1>` and distinct anchors.
-  `<link rel="alternate" type="text/markdown">` points to raw `SKILL.md`.
+  (title, fact list, and agent prompt): the overview prose rendered directly from
+  `README.md`, the file tree, and `SKILL.md`.
+  `README.md` has its duplicate leading `<h1>` stripped (`stripLeadingH1`) and keeps
+  unshifted heading levels with `readme-` ID prefixes.
+  `SKILL.md` demotes headings by one level (`h1` to `h2`, styled with `.prose-demoted`)
+  and preserves unconflicted original IDs so existing `#section` deep links keep
+  working, falling back to `skill-` only on collision with statically reserved
+  page IDs (`ENTRY_PAGE_IDS`), and decoding percent-encoded `#` fragments before
+  matching (`embedSection()` in `site/src/lib/markdown.ts`).
+  `<link rel="alternate" type="text/markdown">` points to raw `SKILL.md`, while
+  `FileTree` and raw `/skills/<name>/README.md` remain published alongside it.
   Header metadata and both Markdown sections carry `data-pagefind-body` under the same
   entry ID so full-text search indexes both `README.md` and `SKILL.md` on that single URL.
   The home page (`/` and `/zh/`) is navigation and search, and has no Markdown version.
@@ -49,7 +55,7 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
   An entry may not hold `index.html` at its top, the address of its own page:
   `just hub-check` reports it, and the build fails naming the entry.
 - Each entry page shows its files as a tree (`site/src/components/FileTree.astro`)
-  in its own section between `README.md` and `SKILL.md`, for every entry;
+  in its own section between the overview section and `SKILL.md`, for every entry;
   each file opens in a new tab.
   A relative link in the body to a file of the entry is rewritten
   to its published or GitHub address, the same on the page of either language;

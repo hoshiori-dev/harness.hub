@@ -221,7 +221,7 @@ tables and code blocks may use the measure in full
 and scroll horizontally inside their own box, never the page.
 
 Entry pages get a narrow contents list beside the text
-(grouped by `README.md`, files, and `SKILL.md`)
+(grouped by overview, files, and `SKILL.md`)
 on wide screens, collapsed above it on narrow ones.
 Lists of entries and search results are rows with a hairline between them,
 each row a title and one or two lines of muted text.
@@ -306,7 +306,9 @@ Links are cobalt and underlined.
 **Fact list.** Label and value pairs under an entry's title (tags, licence,
 format version, provenance): muted label, ink value, no borders.
 
-**File tree.** Its own section on the entry page between `README.md` and `SKILL.md`,
+**File tree.** Its own section on the entry page between the overview prose
+(rendered directly from `README.md` with its duplicate first-level heading stripped)
+and `SKILL.md`,
 separated from them by 1px rule hairlines:
 every file of the entry's directory, so a reader sees what the entry holds
 between the overview and the full specification. It is shown for every entry;

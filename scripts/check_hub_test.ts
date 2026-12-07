@@ -368,8 +368,10 @@ test("README.md missing, empty, or multiple level-1 headings fail", () => {
   );
   assert.match(missing, /^skills\/solo-library\/README\.md:6: hub\/readme-title-missing: /);
 
-  const empty = oneFinding(entryFiles({ [`${ENTRY}/README.md`]: readme({ title: "#   " }) }));
-  assert.match(empty, /^skills\/solo-library\/README\.md:7: hub\/readme-title-missing: .*empty/);
+  for (const title of ["#   ", "# <!-- hidden -->", "# ` `", "# []()", "# &nbsp;"]) {
+    const empty = oneFinding(entryFiles({ [`${ENTRY}/README.md`]: readme({ title }) }));
+    assert.match(empty, /^skills\/solo-library\/README\.md:7: hub\/readme-title-missing: .*empty/);
+  }
 
   const multiple = oneFinding(
     entryFiles({

@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import type { MarkdownHeading } from "astro";
-import { embedSection, prepare } from "./markdown";
+import { ENTRY_PAGE_IDS, embedSection, prepare } from "./markdown";
 import { absolute, HARNESS_MD_SITE, REPO_URL, skillFile } from "./paths";
 
 export interface HubEntry {
@@ -108,15 +108,30 @@ export async function hubEntries(): Promise<HubEntry[]> {
       // A relative link in the body to a Markdown file of the entry leads to the
       // published file on Pages; any other file links to GitHub in a new tab.
       const published = Object.fromEntries(files.map((file) => [file, entryFileHref(entry.id, file)]));
-      const readmeSection = embedSection(
-        prepare(readme.rendered?.html ?? "", `skills/${entry.id}`, published),
-        (readme.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
-        "readme",
-      );
+      // Reserve page IDs first, embed SKILL.md next so legacy `#section` links
+      // keep unprefixed IDs whenever they do not collide, then embed README.md
+      // as inline page overview with its duplicate leading `# Title` stripped.
+      const usedIds = new Set<string>(ENTRY_PAGE_IDS);
       const skillSection = embedSection(
         prepare(entry.rendered?.html ?? "", `skills/${entry.id}`, published),
         (entry.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
-        "skill",
+        {
+          prefix: "skill",
+          usedIds,
+          demoteHeadings: true,
+          preserveUnconflictedIds: true,
+        },
+      );
+      const readmeSection = embedSection(
+        prepare(readme.rendered?.html ?? "", `skills/${entry.id}`, published),
+        (readme.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
+        {
+          prefix: "readme",
+          usedIds,
+          stripLeadingH1: true,
+          demoteHeadings: false,
+          preserveUnconflictedIds: false,
+        },
       );
       return {
         id: entry.id,

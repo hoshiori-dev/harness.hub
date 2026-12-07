@@ -76,6 +76,8 @@ interface MarkdownNode {
   url?: string;
   identifier?: string;
   depth?: number;
+  value?: string;
+  alt?: string;
 }
 
 function atxTitleText(line: string): string | undefined {
@@ -89,13 +91,23 @@ function atxTitleText(line: string): string | undefined {
   return closed ? text.slice(0, end).trim() : text;
 }
 
+function visibleHeadingText(node: MarkdownNode): string {
+  if (node.type === "text" || node.type === "inlineCode") return node.value ?? "";
+  if (node.type === "image") return node.alt ?? "";
+  if (node.type === "html") return "";
+  return (node.children ?? []).map(visibleHeadingText).join("");
+}
+
 function collectAtxTitles(tree: MarkdownNode, lines: string[]): { line: number; text: string }[] {
   const titles: { line: number; text: string }[] = [];
   for (const node of tree.children ?? []) {
     if (node.type !== "heading" || node.depth !== 1) continue;
     const line = node.position?.start.line ?? 1;
-    const text = atxTitleText(lines[line - 1] ?? "");
-    if (text !== undefined) titles.push({ line, text });
+    if (atxTitleText(lines[line - 1] ?? "") === undefined) continue;
+    const text = visibleHeadingText(node)
+      .replace(/\u00a0/g, " ")
+      .trim();
+    titles.push({ line, text });
   }
   return titles;
 }
