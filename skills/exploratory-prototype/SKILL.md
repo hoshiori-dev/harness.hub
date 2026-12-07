@@ -12,10 +12,9 @@ license: Apache-2.0
 metadata:
   type: harness-design
   version: "1.0.0"
-  tags: prototype, exploration, solo, short-lived, thin-harness
 ---
 
-# Exploratory Prototype Harness
+# Exploratory Prototype
 
 This file is the design of an agent harness:
 everything around a coding agent that decides where it runs, what it reads,

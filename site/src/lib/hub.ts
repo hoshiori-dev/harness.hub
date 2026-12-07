@@ -19,15 +19,19 @@ export interface HubEntry {
   basedOn: string[];
   /** `SKILL.md` exactly as it is in the repository. */
   raw: string;
+  /** `README.md` exactly as it is in the repository. */
+  readmeRaw: string;
   /** Absolute path of the entry's directory on disk. */
   dir: string;
   /**
    * Every file of the entry, as a path inside its directory with `/`
-   * separators: `SKILL.md` first, then the rest by path.
+   * separators: `SKILL.md` first, `README.md` second, then the rest by path.
    */
   files: string[];
-  html: string;
-  headings: MarkdownHeading[];
+  readmeHtml: string;
+  readmeHeadings: MarkdownHeading[];
+  skillHtml: string;
+  skillHeadings: MarkdownHeading[];
 }
 
 /** The type marker every `HARNESS.md` opens its description with. */
@@ -56,23 +60,14 @@ function displayDescription(description: string): string {
   return description.trim().replace(MARKER, "").replace(/\s+/g, " ");
 }
 
-/** A comma-separated metadata value (`tags`, `based-on`): split at commas, each item trimmed. */
-function commaList(value: unknown): string[] {
-  if (typeof value !== "string") return [];
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter((item) => item !== "");
-}
-
-/** The main file of an entry. */
 const MAIN_FILE = "SKILL.md";
+const README_FILE = "README.md";
 
 /**
  * Every file below `dir` whose name, and whose directories' names, do not
- * start with a dot: the files the format validator counts as the document's
- * (`filesOf()` in `scripts/lib/harness_md.ts`). A symbolic link is left
- * out: publishing its target would publish a file from outside the entry.
+ * start with a dot: the files the format validator counts as the document's.
+ * A symbolic link is left out: publishing its target would publish a file from
+ * outside the entry.
  */
 function filesOf(dir: string, prefix = ""): string[] {
   const out: string[] = [];
@@ -85,24 +80,31 @@ function filesOf(dir: string, prefix = ""): string[] {
   return out;
 }
 
-/** The files of the entry at `dir`: the main file, then the rest by path. */
+/** The files of the entry at `dir`: `SKILL.md`, then `README.md`, then the rest by path. */
 function entryFiles(id: string, dir: string): string[] {
   const files = filesOf(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  // The entry's page is built at `/skills/<name>/index.html`; a file of that
-  // name could not be published at its own address.
+  // The entry's pages are built at `/skills/<name>/index.html` and
+  // `/skills/<name>/skill/index.html`; files at those paths could not be published.
   if (files.includes("index.html")) {
     throw new Error(`hub entry "${id}" holds index.html, the address of its own page on the site`);
   }
-  return [...files.filter((file) => file === MAIN_FILE), ...files.filter((file) => file !== MAIN_FILE)];
+  if (files.includes("skill/index.html")) {
+    throw new Error(`hub entry "${id}" holds skill/index.html, the address of its rendered SKILL.md page on the site`);
+  }
+  const rest = files.filter((file) => file !== MAIN_FILE && file !== README_FILE);
+  return [...files.filter((file) => file === MAIN_FILE), ...files.filter((file) => file === README_FILE), ...rest];
 }
 
-/** Every `skills/<name>/`, read from its `SKILL.md` and sorted by name. An empty hub is not an error. */
+/** Every `skills/<name>/`, read from its `SKILL.md` and `README.md`, sorted by name. */
 export async function hubEntries(): Promise<HubEntry[]> {
-  const entries = await getCollection("hub");
+  const [entries, readmes] = await Promise.all([getCollection("hub"), getCollection("hubReadme")]);
+  const readmeById = new Map(readmes.map((readme) => [readme.id, readme]));
   const loaded = await Promise.all(
     entries.map(async (entry): Promise<HubEntry> => {
       if (!entry.filePath) throw new Error(`hub entry "${entry.id}" has no file path`);
-      const raw = await readFile(entry.filePath, "utf8");
+      const readme = readmeById.get(entry.id);
+      if (!readme?.filePath) throw new Error(`hub entry "${entry.id}" has no README.md`);
+      const [raw, readmeRaw] = await Promise.all([readFile(entry.filePath, "utf8"), readFile(readme.filePath, "utf8")]);
       const metadata = entry.data.metadata ?? {};
       const dir = resolve(dirname(entry.filePath));
       const files = entryFiles(entry.id, dir);
@@ -115,13 +117,16 @@ export async function hubEntries(): Promise<HubEntry[]> {
         description: displayDescription(entry.data.description),
         version: typeof metadata.version === "string" ? metadata.version : undefined,
         license: entry.data.license,
-        tags: commaList(metadata.tags),
-        basedOn: commaList(metadata["based-on"]),
+        tags: readme.data.tags,
+        basedOn: readme.data["based-on"] ?? [],
         raw,
+        readmeRaw,
         dir,
         files,
-        html: prepare(entry.rendered?.html ?? "", `skills/${entry.id}`, published),
-        headings: (entry.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
+        readmeHtml: prepare(readme.rendered?.html ?? "", `skills/${entry.id}`, published),
+        readmeHeadings: (readme.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
+        skillHtml: prepare(entry.rendered?.html ?? "", `skills/${entry.id}`, published),
+        skillHeadings: (entry.rendered?.metadata?.headings ?? []) as MarkdownHeading[],
       };
     }),
   );

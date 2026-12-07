@@ -1,13 +1,14 @@
 ---
-import AgentPrompt from "../../../components/AgentPrompt.astro";
-import AsideNav from "../../../components/AsideNav.astro";
-import FileTree from "../../../components/FileTree.astro";
-import PageActions from "../../../components/PageActions.astro";
-import { ui } from "../../../i18n/ui";
-import Base from "../../../layouts/Base.astro";
-import { type HubEntry, hubEntries, isPublishedRawFile } from "../../../lib/hub";
-import { hasTopHeading } from "../../../lib/markdown";
-import { DEFAULT_LANG, href, LANGS, type Lang, langParam, REPO_URL, skillFile } from "../../../lib/paths";
+import AgentPrompt from "../../../../components/AgentPrompt.astro";
+import AsideNav from "../../../../components/AsideNav.astro";
+import EntryViewTabs from "../../../../components/EntryViewTabs.astro";
+import FileTree from "../../../../components/FileTree.astro";
+import PageActions from "../../../../components/PageActions.astro";
+import { ui } from "../../../../i18n/ui";
+import Base from "../../../../layouts/Base.astro";
+import { type HubEntry, hubEntries, isPublishedRawFile } from "../../../../lib/hub";
+import { hasTopHeading } from "../../../../lib/markdown";
+import { DEFAULT_LANG, href, LANGS, type Lang, langParam, REPO_URL, skillFile } from "../../../../lib/paths";
 
 export async function getStaticPaths() {
   const entries = await hubEntries();
@@ -26,12 +27,12 @@ interface Props {
 
 const { lang, entry } = Astro.props;
 const t = ui(lang);
-// The entry's Markdown version is its `SKILL.md`, the repository file itself.
-const rawUrl = skillFile(entry.id);
-const sections = entry.headings.filter((heading) => heading.depth === 2);
+const rawSkillUrl = skillFile(entry.id);
+const rawReadmeUrl = skillFile(entry.id, "README.md");
+const sections = entry.readmeHeadings.filter((heading) => heading.depth === 2);
 const hasOtherFiles = entry.files.some((file) => !isPublishedRawFile(file));
 // The body may open with its own first-level heading; the page keeps one.
-const NameTag = hasTopHeading(entry.html) ? "p" : "h1";
+const NameTag = hasTopHeading(entry.readmeHtml) ? "p" : "h1";
 ---
 
 <Base
@@ -39,7 +40,7 @@ const NameTag = hasTopHeading(entry.html) ? "p" : "h1";
   path={`/skills/${entry.id}/`}
   title={entry.name}
   description={entry.description}
-  markdown={rawUrl}
+  markdown={rawReadmeUrl}
 >
   <div class="wrap">
     <header class="entry-head" data-pagefind-body data-pagefind-filter="type:hub">
@@ -117,14 +118,15 @@ const NameTag = hasTopHeading(entry.html) ? "p" : "h1";
           lang={lang}
           align="start"
           markdown={entry.raw}
-          markdownHref={rawUrl}
-          download={{ href: rawUrl, filename: "SKILL.md" }}
+          markdownHref={rawSkillUrl}
+          download={{ href: rawSkillUrl, filename: "SKILL.md" }}
           github={{ href: `${REPO_URL}/tree/main/skills/${entry.id}`, kind: "entry" }}
           copyFailed={t.hub.copyFailed}
           labels={t.hub.file}
         />
       </AgentPrompt>
       {lang !== DEFAULT_LANG && <p class="entry-lang" data-pagefind-ignore>{t.hub.entryLang}</p>}
+      <EntryViewTabs lang={lang} entry={entry.id} active="overview" />
     </header>
 
     <div class="with-aside">
@@ -133,15 +135,14 @@ const NameTag = hasTopHeading(entry.html) ? "p" : "h1";
         label={t.hub.sections}
         items={sections.map((heading) => ({ href: `#${heading.slug}`, label: heading.text }))}
       />
-      <article class="prose" lang="en" data-pagefind-body set:html={entry.html} />
+      <article class="prose" lang="en" data-pagefind-body set:html={entry.readmeHtml} />
     </div>
   </div>
 </Base>
 
 <style>
   .entry-head {
-    padding-block: 2.5rem 2.5rem;
-    border-bottom: 1px solid var(--rule);
+    padding-top: 2.5rem;
   }
 
   .back {

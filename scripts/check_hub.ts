@@ -6,8 +6,9 @@
 // An entry has to be clean, so a warning of the format validator fails the
 // check exactly as an error does: the website and a reader's agent take an
 // entry as it is, with nobody there to judge whether a warning was intended.
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import { exists, Findings, fail, failUnexpected, gitFiles } from "./lib/findings.ts";
 import {
   type Frontmatter,
@@ -17,16 +18,15 @@ import {
 } from "./lib/harness_md.ts";
 
 const ENTRIES = "skills";
+const README_FILE = "README.md";
 const USAGE = "usage: node scripts/check_hub.ts [<repo root>]";
 
-/** The keys the hub lets an entry keep under `metadata`: two of the format, two of its own. */
-const METADATA_KEYS = ["type", "version", "tags", "based-on"];
+/** The keys the hub lets SKILL.md keep under `metadata`: only the format's own. */
+const SKILL_METADATA_KEYS = ["type", "version"];
+/** The keys allowed in an entry's `README.md` frontmatter. */
+const README_KEYS = ["tags", "based-on"];
 const TAG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/** Splits a comma-separated metadata value the way the hub's readers do. */
-function items(value: string): string[] {
-  return value.split(",").map((item) => item.trim());
-}
+const HARNESS_WORD_RE = /\bharness\b/i;
 
 /**
  * An http(s) URL with a host and no credentials. The parser alone is too
@@ -39,8 +39,111 @@ function isHttpUrl(text: string): boolean {
   return hostname !== "" && username === "" && password === "";
 }
 
-/** The hub's rules on what the frontmatter states, beyond the format's. */
-function checkMetadata(file: string, frontmatter: Frontmatter, findings: Findings): void {
+function splitLines(text: string): string[] {
+  const clean = text.startsWith("\uFEFF") ? text.slice(1) : text;
+  return clean.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+}
+
+function readUtf8(path: string): string | undefined {
+  const bytes = readFileSync(path);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (error) {
+    if (error instanceof TypeError) return undefined;
+    throw error;
+  }
+}
+
+function isAbsent(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP" || code === "ENAMETOOLONG";
+}
+
+function isInsideDir(path: string, parentReal: string): boolean {
+  let real: string;
+  try {
+    real = realpathSync(path);
+  } catch (error) {
+    if (isAbsent(error)) return false;
+    throw error;
+  }
+  return real === parentReal || real.startsWith(parentReal + sep);
+}
+
+interface MarkdownNode {
+  type: string;
+  children?: MarkdownNode[];
+  position?: { start: { line: number } };
+  url?: string;
+  identifier?: string;
+  depth?: number;
+}
+
+function atxTitleText(line: string): string | undefined {
+  const match = /^ {0,3}#(?:[ \t]+(.*))?$/.exec(line);
+  if (!match) return undefined;
+  const text = (match[1] ?? "").trim();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end--;
+  const closed =
+    end < text.length && (end === 0 || text[end - 1] === " " || text[end - 1] === "\t");
+  return closed ? text.slice(0, end).trim() : text;
+}
+
+function collectAtxTitles(tree: MarkdownNode, lines: string[]): { line: number; text: string }[] {
+  const titles: { line: number; text: string }[] = [];
+  for (const node of tree.children ?? []) {
+    if (node.type !== "heading" || node.depth !== 1) continue;
+    const line = node.position?.start.line ?? 1;
+    const text = atxTitleText(lines[line - 1] ?? "");
+    if (text !== undefined) titles.push({ line, text });
+  }
+  return titles;
+}
+
+function checkTitlesNoHarness(
+  file: string,
+  titles: { line: number; text: string }[],
+  findings: Findings,
+): void {
+  for (const title of titles) {
+    if (!HARNESS_WORD_RE.test(title.text)) continue;
+    findings.add({
+      file,
+      line: title.line,
+      rule: "hub/title-harness",
+      problem:
+        "The first-level heading includes the word `Harness`, which repeats what every hub entry already is.",
+      fix: "remove `Harness` from the first-level heading.",
+    });
+  }
+}
+
+function collectDestinations(tree: MarkdownNode): { line: number; target: string }[] {
+  const found: { line: number; target: string }[] = [];
+  const definitions: MarkdownNode[] = [];
+  const referenced = new Set<string>();
+  const visit = (node: MarkdownNode): void => {
+    if (node.type === "link" || node.type === "image") {
+      found.push({ line: node.position?.start.line ?? 1, target: node.url ?? "" });
+    } else if (node.type === "definition") {
+      definitions.push(node);
+    } else if (node.type === "linkReference" || node.type === "imageReference") {
+      if (node.identifier !== undefined) referenced.add(node.identifier);
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(tree);
+  for (const definition of definitions) {
+    if (definition.identifier !== undefined && referenced.has(definition.identifier)) {
+      found.push({ line: definition.position?.start.line ?? 1, target: definition.url ?? "" });
+    }
+  }
+  return found.sort((a, b) => a.line - b.line);
+}
+
+/** The hub's rules on what SKILL.md frontmatter states, beyond the format's. */
+function checkSkillMetadata(file: string, frontmatter: Frontmatter, findings: Findings): void {
   const license = frontmatter.keys.get("license");
   // A licence of another type is already the format validator's finding.
   if (license === undefined || (typeof license.value === "string" && license.value.trim() === "")) {
@@ -55,82 +158,318 @@ function checkMetadata(file: string, frontmatter: Frontmatter, findings: Finding
   }
 
   for (const [key, entry] of frontmatter.metadata) {
-    if (METADATA_KEYS.includes(key)) continue;
+    if (SKILL_METADATA_KEYS.includes(key)) continue;
+    const movedToReadme = key === "tags" || key === "based-on";
     findings.add({
       file,
       line: entry.line,
       rule: "hub/metadata-key",
-      problem: `\`metadata.${key}\` is not a key the hub defines; it defines only ${METADATA_KEYS.map((name) => `\`${name}\``).join(", ")}.`,
-      fix: `delete \`metadata.${key}\`, or say what it records in the body.`,
+      problem: movedToReadme
+        ? `\`metadata.${key}\` belongs in \`${README_FILE}\` frontmatter rather than \`${MAIN_FILE}\`.`
+        : `\`metadata.${key}\` is not a key the hub defines in \`${MAIN_FILE}\`; it allows only ${SKILL_METADATA_KEYS.map((name) => `\`${name}\``).join(", ")}.`,
+      fix: movedToReadme
+        ? `move \`${key}\` to \`${README_FILE}\` frontmatter as a YAML list and delete \`metadata.${key}\` from \`${MAIN_FILE}\`.`
+        : `delete \`metadata.${key}\`, or say what it records in the body.`,
     });
   }
+}
 
-  const tags = frontmatter.metadata.get("tags");
-  if (tags === undefined) {
+function checkStringList(
+  file: string,
+  key: "tags" | "based-on",
+  entry: { value: unknown; line: number },
+  findings: Findings,
+): string[] | undefined {
+  if (!Array.isArray(entry.value)) {
+    const rule = key === "tags" ? "hub/tags" : "hub/based-on";
     findings.add({
       file,
-      line: frontmatter.keys.get("metadata")?.line ?? 1,
-      rule: "hub/tags",
-      problem: "The entry has no `metadata.tags`; the hub's search and filters are built from it.",
-      fix: "add `tags` under `metadata` as one string of lowercase, hyphenated tags separated by commas, for example `tags: open-source, library`.",
+      line: entry.line,
+      rule,
+      problem: `\`${key}\` in \`${README_FILE}\` must be a YAML list of strings.`,
+      fix:
+        key === "tags"
+          ? "write `tags` as a YAML list of lowercase hyphenated tags, for example `tags: [open-source, library]`."
+          : "write `based-on` as a YAML list of `https://` URLs, or remove the key when the entry has no source.",
     });
-  } else if (typeof tags.value === "string") {
-    // A value that is not a string is already the format validator's finding.
-    const seen = new Set<string>();
-    const repeated = new Set<string>();
-    for (const tag of items(tags.value)) {
-      if (tag === "") {
+    return undefined;
+  }
+  if (entry.value.length === 0) {
+    const rule = key === "tags" ? "hub/tags" : "hub/based-on";
+    findings.add({
+      file,
+      line: entry.line,
+      rule,
+      problem: `\`${key}\` in \`${README_FILE}\` is an empty list.`,
+      fix:
+        key === "tags"
+          ? "add at least one lowercase hyphenated tag to `tags`."
+          : "add at least one `https://` URL, or delete `based-on` when the entry has no source.",
+    });
+    return undefined;
+  }
+  const items: string[] = [];
+  for (const item of entry.value) {
+    if (typeof item !== "string" || item.trim() === "") {
+      findings.add({
+        file,
+        line: entry.line,
+        rule: key === "tags" ? "hub/tags" : "hub/based-on",
+        problem: `An item of \`${key}\` in \`${README_FILE}\` is not a non-empty string.`,
+        fix: `write every item of \`${key}\` as a non-empty string.`,
+      });
+      continue;
+    }
+    items.push(item);
+  }
+  return items;
+}
+
+function checkReadme(root: string, rootReal: string, entry: string, findings: Findings): void {
+  const file = `${entry}/${README_FILE}`;
+  const fullPath = join(root, entry, README_FILE);
+  let stat: ReturnType<typeof lstatSync>;
+  try {
+    stat = lstatSync(fullPath);
+  } catch (error) {
+    if (isAbsent(error)) {
+      findings.add({
+        file: entry,
+        line: 1,
+        rule: "hub/readme-missing",
+        problem: `The entry has no \`${README_FILE}\` file for human readers.`,
+        fix: `add \`${README_FILE}\` beside \`${MAIN_FILE}\` with \`tags\` in its frontmatter and a short overview for people.`,
+      });
+      return;
+    }
+    throw error;
+  }
+  if (stat.isSymbolicLink()) return;
+  if (!isInsideDir(fullPath, rootReal) || !statSync(fullPath).isFile()) {
+    findings.add({
+      file,
+      line: 1,
+      rule: "hub/readme-missing",
+      problem: `\`${README_FILE}\` is not a regular file.`,
+      fix: `replace it with a regular \`${README_FILE}\` file carrying \`tags\` in its frontmatter.`,
+    });
+    return;
+  }
+
+  let text: string | undefined;
+  try {
+    text = readUtf8(fullPath);
+  } catch (error) {
+    const problem = readFailure(root, error);
+    if (problem !== undefined) {
+      findings.add({ file, rule: "hub/unreadable", problem, fix: READ_FAILURE_FIX });
+      return;
+    }
+    throw error;
+  }
+  if (text === undefined) {
+    findings.add({
+      file,
+      line: 1,
+      rule: "hub/readme-encoding",
+      problem: `\`${README_FILE}\` is not valid UTF-8 text.`,
+      fix: "save the file as UTF-8.",
+    });
+    return;
+  }
+
+  const parsed = parseFrontmatter(text);
+  const lines = splitLines(text);
+  let bodyLine = 1;
+  if (parsed.status === "missing" || parsed.status === "unclosed" || parsed.status === "invalid") {
+    const line = parsed.status === "invalid" ? parsed.line : 1;
+    if (parsed.status === "invalid") bodyLine = parsed.bodyLine;
+    findings.add({
+      file,
+      line,
+      rule: "hub/readme-frontmatter",
+      problem:
+        parsed.status === "missing"
+          ? `\`${README_FILE}\` has no YAML frontmatter.`
+          : parsed.status === "unclosed"
+            ? "The frontmatter opened on line 1 is never closed."
+            : `The frontmatter ${parsed.reason}.`,
+      fix: `start \`${README_FILE}\` with YAML frontmatter between two \`---\` lines carrying \`tags\` as a YAML list.`,
+    });
+  } else {
+    bodyLine = parsed.bodyLine;
+    const seenKeys = new Set<string>();
+    for (const pair of parsed.pairs) {
+      if (seenKeys.has(pair.key)) {
         findings.add({
           file,
-          line: tags.line,
-          rule: "hub/tags",
-          problem:
-            "An item of `metadata.tags` is empty: two commas follow each other, or the value starts or ends with one.",
-          fix: "remove the extra comma so that every item is a tag.",
+          line: pair.line,
+          rule: "hub/readme-key-duplicate",
+          problem: `The top-level key \`${pair.key}\` appears more than once in \`${README_FILE}\` frontmatter.`,
+          fix: `keep one \`${pair.key}\` and delete the other.`,
         });
-      } else if (!TAG_PATTERN.test(tag)) {
+        continue;
+      }
+      seenKeys.add(pair.key);
+      if (!README_KEYS.includes(pair.key)) {
         findings.add({
           file,
-          line: tags.line,
-          rule: "hub/tags",
-          problem: `The tag \`${tag}\` in \`metadata.tags\` is not made of lowercase letters and digits joined by single hyphens.`,
-          fix: "write each tag in lowercase with hyphens between words, and separate tags with commas.",
-        });
-      } else if (seen.has(tag) && !repeated.has(tag)) {
-        repeated.add(tag);
-        findings.add({
-          file,
-          line: tags.line,
-          rule: "hub/tags",
-          problem: `The tag \`${tag}\` appears more than once in \`metadata.tags\`.`,
-          fix: "keep it once.",
+          line: pair.line,
+          rule: "hub/readme-key-unknown",
+          problem: `\`${pair.key}\` is not a frontmatter key allowed in \`${README_FILE}\`; allowed keys are ${README_KEYS.map((k) => `\`${k}\``).join(", ")}.`,
+          fix: `delete \`${pair.key}\` from \`${README_FILE}\` frontmatter.`,
         });
       }
-      seen.add(tag);
+    }
+
+    const tagsEntry = parsed.frontmatter.keys.get("tags");
+    if (tagsEntry === undefined) {
+      findings.add({
+        file,
+        line: 1,
+        rule: "hub/tags",
+        problem: `\`${README_FILE}\` has no \`tags\`; the hub's search and filters are built from it.`,
+        fix: `add \`tags\` to \`${README_FILE}\` frontmatter as a YAML list of lowercase hyphenated tags, for example \`tags: [open-source, library]\`.`,
+      });
+    } else {
+      const tags = checkStringList(file, "tags", tagsEntry, findings);
+      if (tags !== undefined) {
+        const seen = new Set<string>();
+        const repeated = new Set<string>();
+        for (const tag of tags) {
+          if (!TAG_PATTERN.test(tag)) {
+            findings.add({
+              file,
+              line: tagsEntry.line,
+              rule: "hub/tags",
+              problem: `The tag \`${tag}\` in \`tags\` is not made of lowercase letters and digits joined by single hyphens.`,
+              fix: "write each tag in lowercase with hyphens between words.",
+            });
+          } else if (seen.has(tag) && !repeated.has(tag)) {
+            repeated.add(tag);
+            findings.add({
+              file,
+              line: tagsEntry.line,
+              rule: "hub/tags",
+              problem: `The tag \`${tag}\` appears more than once in \`tags\`.`,
+              fix: "keep it once.",
+            });
+          }
+          seen.add(tag);
+        }
+      }
+    }
+
+    const basedOnEntry = parsed.frontmatter.keys.get("based-on");
+    if (basedOnEntry !== undefined) {
+      const sources = checkStringList(file, "based-on", basedOnEntry, findings);
+      if (sources !== undefined) {
+        const seen = new Set<string>();
+        const repeated = new Set<string>();
+        for (const item of sources) {
+          if (!isHttpUrl(item)) {
+            findings.add({
+              file,
+              line: basedOnEntry.line,
+              rule: "hub/based-on",
+              problem: `The item \`${item}\` of \`based-on\` is not an http(s) URL with a host and without a user name or password.`,
+              fix: "give each source as a full `https://` URL without credentials, and name any other source in the body.",
+            });
+          } else if (seen.has(item) && !repeated.has(item)) {
+            repeated.add(item);
+            findings.add({
+              file,
+              line: basedOnEntry.line,
+              rule: "hub/based-on",
+              problem: `The URL \`${item}\` appears more than once in \`based-on\`.`,
+              fix: "keep it once.",
+            });
+          }
+          seen.add(item);
+        }
+      }
     }
   }
 
-  const basedOn = frontmatter.metadata.get("based-on");
-  if (basedOn !== undefined && typeof basedOn.value === "string") {
-    for (const item of items(basedOn.value)) {
-      if (item === "") {
-        findings.add({
-          file,
-          line: basedOn.line,
-          rule: "hub/based-on",
-          problem:
-            "An item of `metadata.based-on` is empty: two commas follow each other, or the value starts or ends with one.",
-          fix: "remove the extra comma, or delete `based-on` when the entry has no source.",
-        });
-      } else if (!isHttpUrl(item)) {
-        findings.add({
-          file,
-          line: basedOn.line,
-          rule: "hub/based-on",
-          problem: `The item \`${item}\` of \`metadata.based-on\` is not an http(s) URL with a host and without a user name or password; the value is split at every comma.`,
-          fix: "give each source as a full `https://` URL without credentials, write a comma inside a URL as `%2C`, and name any other source in the body.",
-        });
+  const bodyLines = lines.slice(bodyLine - 1);
+  if (bodyLines.join("\n").trim() === "") {
+    findings.add({
+      file,
+      line: bodyLine,
+      rule: "hub/readme-empty",
+      problem: `\`${README_FILE}\` has no body content after its frontmatter.`,
+      fix: `add a \`# Title\` heading and a concise human-readable overview of the entry.`,
+    });
+    return;
+  }
+
+  const blanked = lines.map((line, index) => (index + 1 < bodyLine ? "" : line)).join("\n");
+  const tree = fromMarkdown(blanked) as unknown as MarkdownNode;
+  const titles = collectAtxTitles(tree, lines);
+  if (titles.length === 0) {
+    findings.add({
+      file,
+      line: bodyLine,
+      rule: "hub/readme-title-missing",
+      problem: `\`${README_FILE}\` has no first-level heading.`,
+      fix: `add one \`# Title\` line at the start of \`${README_FILE}\`'s body.`,
+    });
+  } else if (titles.length > 1) {
+    findings.add({
+      file,
+      line: titles[1]?.line ?? bodyLine,
+      rule: "hub/readme-title-multiple",
+      problem: `\`${README_FILE}\` has more than one first-level heading.`,
+      fix: "keep one `# Title` and make the others second-level headings.",
+    });
+  }
+  checkTitlesNoHarness(file, titles, findings);
+
+  const entryReal = realpathSync(join(root, entry));
+  for (const { line, target } of collectDestinations(tree)) {
+    if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target) || target.startsWith("/")) continue;
+    const hash = target.indexOf("#");
+    const written = hash === -1 ? target : target.slice(0, hash);
+    if (written === "") continue;
+    let decoded = written;
+    try {
+      decoded = decodeURIComponent(written);
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+    }
+    const joined = posix.normalize(decoded);
+    const resolved = joined.length > 1 && joined.endsWith("/") ? joined.slice(0, -1) : joined;
+    if (resolved === ".." || resolved.startsWith("../")) {
+      findings.add({
+        file,
+        line,
+        rule: "hub/link-outside",
+        problem: `The relative link to \`${target}\` leaves the entry's directory, so it breaks wherever the entry is read on its own.`,
+        fix: "give the source as a full URL or name it in plain text, or copy what is needed into the entry.",
+      });
+      continue;
+    }
+    const targetPath = join(root, entry, ...resolved.split("/"));
+    let targetExists = false;
+    if (
+      !resolved.includes("\0") &&
+      (resolved === "." || isInsideDir(dirname(targetPath), entryReal))
+    ) {
+      try {
+        const lstat = lstatSync(targetPath);
+        targetExists = lstat.isDirectory() ? true : statSync(targetPath).isFile();
+      } catch (error) {
+        if (!isAbsent(error)) throw error;
       }
+    }
+    if (!targetExists) {
+      findings.add({
+        file,
+        line,
+        rule: "hub/readme-link-missing",
+        problem: `The link to \`${target}\` targets \`${resolved}\`, which does not exist in the directory.`,
+        fix: "correct the path, add the file, or remove the link.",
+      });
     }
   }
 }
@@ -170,7 +509,7 @@ function checkFiles(root: string, entry: string, findings: Findings): void {
           file: path,
           rule: "hub/nested-skill",
           problem: `An entry holds exactly one file named \`${MAIN_FILE}\` in any letter case, its main file \`${entry}/${MAIN_FILE}\`; this one would be installed as a second skill.`,
-          fix: "rename it, for example to `README.md` or a name that says what it holds, and update the links to it.",
+          fix: `rename it, for example to a descriptive name other than \`${MAIN_FILE}\`, and update the links to it.`,
         });
       }
       if (item.isDirectory()) walk(path);
@@ -187,11 +526,46 @@ function checkFiles(root: string, entry: string, findings: Findings): void {
       fix: "rename the file or move it into a subdirectory, and update the links to it.",
     });
   }
+  if (exists(join(root, entry, "skill", "index.html"))) {
+    findings.add({
+      file: `${entry}/skill/index.html`,
+      rule: "hub/index-html",
+      problem:
+        "An entry holds `skill/index.html`, the address that belongs to the entry's rendered `SKILL.md` page on the site.",
+      fix: "rename the file or move it elsewhere, and update the links to it.",
+    });
+  }
 }
 
-function checkEntry(root: string, entry: string, findings: Findings): void {
+function checkSkillTitle(root: string, rootReal: string, entry: string, findings: Findings): void {
+  const mainPath = join(root, entry, MAIN_FILE);
+  if (!exists(mainPath) || !isInsideDir(mainPath, rootReal)) return;
+  try {
+    if (lstatSync(mainPath).isSymbolicLink() || !statSync(mainPath).isFile()) return;
+  } catch (error) {
+    if (isAbsent(error)) return;
+    throw error;
+  }
+  const text = readUtf8(mainPath);
+  if (text === undefined) return;
+  const parsed = parseFrontmatter(text);
+  const lines = splitLines(text);
+  const bodyLine =
+    parsed.status === "ok" || parsed.status === "invalid"
+      ? parsed.bodyLine
+      : parsed.status === "unclosed"
+        ? lines.length + 1
+        : 1;
+  const blanked = lines.map((line, index) => (index + 1 < bodyLine ? "" : line)).join("\n");
+  const tree = fromMarkdown(blanked) as unknown as MarkdownNode;
+  checkTitlesNoHarness(`${entry}/${MAIN_FILE}`, collectAtxTitles(tree, lines), findings);
+}
+
+function checkEntry(root: string, rootReal: string, entry: string, findings: Findings): void {
   const validation = validateHarnessMd(join(root, entry));
   for (const finding of validation.findings) {
+    // README.md is required by the hub for human readers and need not be linked from SKILL.md.
+    if (finding.file === README_FILE && finding.code === "file-unreachable") continue;
     findings.add({
       file: finding.file === "" ? entry : `${entry}/${finding.file}`,
       line: finding.line,
@@ -201,8 +575,9 @@ function checkEntry(root: string, entry: string, findings: Findings): void {
     });
   }
   if (validation.frontmatter !== undefined) {
-    checkMetadata(`${entry}/${MAIN_FILE}`, validation.frontmatter, findings);
+    checkSkillMetadata(`${entry}/${MAIN_FILE}`, validation.frontmatter, findings);
   }
+  checkSkillTitle(root, rootReal, entry, findings);
   // The format leaves these links unchecked because a document may sit
   // anywhere; an entry is read from its own address, where they lead nowhere.
   for (const link of validation.links) {
@@ -215,6 +590,7 @@ function checkEntry(root: string, entry: string, findings: Findings): void {
       fix: "give the source as a full URL or name it in plain text, or copy what is needed into the entry.",
     });
   }
+  checkReadme(root, rootReal, entry, findings);
   checkFiles(root, entry, findings);
 }
 
@@ -338,6 +714,7 @@ function main(args: string[]): number {
   if (!exists(root) || !lstatSync(root).isDirectory()) {
     fail(`${args[0] ?? "."} is not a directory`, USAGE);
   }
+  const rootReal = realpathSync(root);
   const entriesPath = join(root, ENTRIES);
   if (!exists(entriesPath) || !lstatSync(entriesPath).isDirectory()) {
     fail(`${root} has no ${ENTRIES}/ directory, so it is not the repository root`, USAGE);
@@ -346,7 +723,7 @@ function main(args: string[]): number {
   const findings = new Findings();
   for (const entry of listEntries(root, findings)) {
     try {
-      checkEntry(root, entry, findings);
+      checkEntry(root, rootReal, entry, findings);
     } catch (error) {
       // What an entry holds must not stop the run: the other entries and the
       // remaining rules are still owed their findings. The usual cause is a

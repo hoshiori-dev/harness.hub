@@ -305,10 +305,16 @@ Links are cobalt and underlined.
 **Fact list.** Label and value pairs under an entry's title (tags, licence,
 format version, provenance, files): muted label, ink value, no borders.
 
+**View tabs.** A quiet horizontal tab bar over a 1px rule hairline on entry
+pages, switching between the human-readable overview (`README.md`) and the
+rendered `SKILL.md`. Inactive labels sit in muted text, turn ink on hover,
+and mark the active page with ink text and a 2px cobalt bottom border.
+No box, card, or background fill.
+
 **File tree.** The last row of an entry's fact list:
 every file of the entry's directory, so a reader sees what the entry holds
-before reading its body. It is shown for every entry,
-also when the only file is `SKILL.md`, which comes first.
+before reading its body. It is shown for every entry;
+`SKILL.md` comes first, then `README.md`, then the rest by path.
 The names are set in mono, because they are file names.
 A directory is its name with a trailing slash in ink, and is not a link;
 what it holds is indented under it, hanging from a 1px rule hairline.

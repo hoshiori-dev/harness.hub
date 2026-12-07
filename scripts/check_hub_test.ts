@@ -8,23 +8,47 @@ const ENTRY = "skills/solo-library";
 
 /** A clean entry's main file; the options replace or extend its parts. */
 function skill(
-  options: { name?: string; top?: string; metadata?: string; body?: string } = {},
+  options: { name?: string; top?: string; metadata?: string; title?: string; body?: string } = {},
 ): string {
+  const metadataLines = ["  type: harness-design"];
+  if (options.metadata) metadataLines.push(options.metadata);
   return [
     "---",
     `name: ${options.name ?? "solo-library"}`,
-    'description: "[HARNESS.md] A complete harness design for a small public library."',
+    'description: "[HARNESS.md] A complete design for a small public library."',
     options.top ?? "license: Apache-2.0",
     "metadata:",
-    "  type: harness-design",
-    options.metadata ?? "  tags: open-source, library",
+    ...metadataLines,
     "---",
     "",
-    "# Solo library",
+    options.title ?? "# Solo library",
     "",
     options.body ?? "Text.",
     "",
   ].join("\n");
+}
+
+/** A clean entry's README.md; the options replace or extend its parts. */
+function readme(options: { frontmatter?: string; title?: string; body?: string } = {}): string {
+  return [
+    "---",
+    options.frontmatter ?? "tags:\n  - open-source\n  - library",
+    "---",
+    "",
+    options.title ?? "# Solo library",
+    "",
+    options.body ?? "Human-readable overview of the design.",
+    "",
+  ].join("\n");
+}
+
+/** Default clean entry files; overrides merge on top. */
+function entryFiles(extra: Record<string, FileSpec> = {}): Record<string, FileSpec> {
+  return {
+    [`${ENTRY}/SKILL.md`]: skill(),
+    [`${ENTRY}/README.md`]: readme(),
+    ...extra,
+  };
 }
 
 /** Runs the check on a repository holding `files`, the way `just hub-check` does. */
@@ -58,9 +82,13 @@ test("an empty skills/ with its placeholder passes", () => {
 test("a clean entry passes and prints only the summary", () => {
   passes({
     [`${ENTRY}/SKILL.md`]: skill({
-      metadata:
-        '  version: "1"\n  tags: open-source, library ,solo\n  based-on: https://example.com/a, http://example.org/b?x=1',
+      metadata: '  version: "1"',
       body: "See [gates](references/gates.md) and <https://example.com/guide>.",
+    }),
+    [`${ENTRY}/README.md`]: readme({
+      frontmatter:
+        "tags:\n  - open-source\n  - library\n  - solo\nbased-on:\n  - https://example.com/a\n  - http://example.org/b?x=1",
+      body: "Read [the full design](SKILL.md) or [gates](references/gates.md).",
     }),
     [`${ENTRY}/references/gates.md`]:
       "Run [the check](../scripts/check.sh), then [back](../SKILL.md).\n",
@@ -70,7 +98,7 @@ test("a clean entry passes and prints only the summary", () => {
 });
 
 test("the repository root can be given as an argument", () => {
-  const root = makeTree({ [`${ENTRY}/SKILL.md`]: skill({ top: "owner: me" }) });
+  const root = makeTree(entryFiles({ [`${ENTRY}/SKILL.md`]: skill({ top: "owner: me" }) }));
   gitInit(root);
   const elsewhere = makeTree({});
   const result = runScript("check_hub.ts", [root], elsewhere);
@@ -82,16 +110,17 @@ test("the repository root can be given as an argument", () => {
 // What skills/ may hold
 
 test("a stray file beside the entries fails", () => {
-  const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill(), "skills/README.md": "# Hub\n" });
+  const line = oneFinding(entryFiles({ "skills/README.md": "# Hub\n" }));
   assert.match(line, /^skills\/README\.md: hub\/entries-only: .* Fix: /);
 });
 
 test("a symbolic link or a dot-named directory in skills/ is not an entry", () => {
-  const result = check({
-    [`${ENTRY}/SKILL.md`]: skill(),
-    "skills/alias": { symlink: "solo-library" },
-    "skills/.cache/SKILL.md": skill(),
-  });
+  const result = check(
+    entryFiles({
+      "skills/alias": { symlink: "solo-library" },
+      "skills/.cache/SKILL.md": skill(),
+    }),
+  );
   assert.equal(result.code, 1);
   assert.deepEqual(
     result.lines.map((line) => line.split(": ").slice(0, 2).join(": ")),
@@ -104,7 +133,7 @@ test("a symbolic link or a dot-named directory in skills/ is not an entry", () =
 });
 
 test("the placeholder fails once an entry exists", () => {
-  const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill(), "skills/.gitkeep": "" });
+  const line = oneFinding(entryFiles({ "skills/.gitkeep": "" }));
   assert.match(line, /^skills\/\.gitkeep: hub\/entries-only: .* Fix: delete/);
 });
 
@@ -112,169 +141,327 @@ test("the placeholder fails once an entry exists", () => {
 // Clean under the format: errors and warnings both fail
 
 test("a name that differs from the directory fails with the validator's finding", () => {
-  const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill({ name: "solo-lib" }) });
+  const line = oneFinding(entryFiles({ [`${ENTRY}/SKILL.md`]: skill({ name: "solo-lib" }) }));
   assert.match(line, /^skills\/solo-library\/SKILL\.md:2: format\/name-directory: /);
   assert.match(line, /solo-lib`.*solo-library`/);
 });
 
 test("a directory without a main file fails", () => {
-  const line = oneFinding({ [`${ENTRY}/HARNESS.md`]: skill() });
+  const line = oneFinding({
+    [`${ENTRY}/HARNESS.md`]: skill(),
+    [`${ENTRY}/README.md`]: readme(),
+  });
   assert.match(line, /^skills\/solo-library:1: format\/main-file-missing: /);
 });
 
 test("a validator warning fails the entry", () => {
-  const order = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({ body: "## Gates\n\n## Context" }),
-  });
-  assert.match(order, /^skills\/solo-library\/SKILL\.md:14: format\/section-order: /);
-  const title = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill().replace("# Solo library", "Solo library"),
-  });
+  const order = oneFinding(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ body: "## Gates\n\n## Context" }),
+    }),
+  );
+  assert.match(order, /^skills\/solo-library\/SKILL\.md:13: format\/section-order: /);
+  const title = oneFinding(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill().replace("# Solo library", "Solo library"),
+    }),
+  );
   assert.match(title, /format\/title-missing: /);
 });
 
-test("a file no link reaches fails", () => {
-  const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill(), [`${ENTRY}/scripts/check.sh`]: "x" });
+test("a file other than README.md that no link reaches fails", () => {
+  const line = oneFinding(entryFiles({ [`${ENTRY}/scripts/check.sh`]: "x" }));
   assert.match(line, /^skills\/solo-library\/scripts\/check\.sh:1: format\/file-unreachable: /);
 });
 
-test("tags written as a list fail with the validator's finding alone", () => {
-  const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill({ metadata: "  tags: [a, b]" }) });
-  assert.match(line, /^skills\/solo-library\/SKILL\.md:7: format\/metadata-value: /);
+test("README.md unlinked from SKILL.md passes", () => {
+  passes(entryFiles());
 });
 
 // ---------------------------------------------------------------------------
-// Hub metadata
+// Title and SKILL.md metadata rules
+
+test("Harness in a first-level heading of SKILL.md or README.md fails", () => {
+  const inSkill = oneFinding(
+    entryFiles({ [`${ENTRY}/SKILL.md`]: skill({ title: "# Solo Library Harness" }) }),
+  );
+  assert.match(inSkill, /^skills\/solo-library\/SKILL\.md:9: hub\/title-harness: /);
+
+  const inReadme = oneFinding(
+    entryFiles({ [`${ENTRY}/README.md`]: readme({ title: "# Solo Library Harness" }) }),
+  );
+  assert.match(inReadme, /^skills\/solo-library\/README\.md:7: hub\/title-harness: /);
+});
+
+test("the word harness in prose or inside a fenced code block passes", () => {
+  passes(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({
+        body: "This harness design helps teams.\n\n```markdown\n# Example Harness\n```\n",
+      }),
+      [`${ENTRY}/README.md`]: readme({
+        body: "Read this before building your agent harness.\n",
+      }),
+    }),
+  );
+});
 
 test("an entry without a licence fails", () => {
   for (const top of ["compatibility: any", 'license: " "', 'license: ""', "license: ''"]) {
-    const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill({ top }) });
+    const line = oneFinding(entryFiles({ [`${ENTRY}/SKILL.md`]: skill({ top }) }));
     assert.match(line, /^skills\/solo-library\/SKILL\.md:\d+: hub\/license: .* Fix: /);
   }
 });
 
-test("an entry without tags fails and says what reads them", () => {
-  const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill({ metadata: '  version: "1"' }) });
-  assert.match(line, /^skills\/solo-library\/SKILL\.md:5: hub\/tags: /);
-  assert.match(line, /search and filters/);
+test("tags or based-on left in SKILL.md metadata fail and point to README.md", () => {
+  const tagsLine = oneFinding(
+    entryFiles({ [`${ENTRY}/SKILL.md`]: skill({ metadata: "  tags: open-source, library" }) }),
+  );
+  assert.match(tagsLine, /^skills\/solo-library\/SKILL\.md:7: hub\/metadata-key: /);
+  assert.match(tagsLine, /README\.md/);
+
+  const basedOnLine = oneFinding(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ metadata: "  based-on: https://example.com/a" }),
+    }),
+  );
+  assert.match(basedOnLine, /^skills\/solo-library\/SKILL\.md:7: hub\/metadata-key: /);
+  assert.match(basedOnLine, /README\.md/);
 });
 
-test("an empty tag item fails naming the key", () => {
-  for (const tags of ["open-source,,library", "open-source, library,", '""']) {
-    const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill({ metadata: `  tags: ${tags}` }) });
-    assert.match(
-      line,
-      /^skills\/solo-library\/SKILL\.md:7: hub\/tags: .*`metadata\.tags` is empty/,
-    );
-  }
+test("a metadata key the hub does not define in SKILL.md fails", () => {
+  const line = oneFinding(
+    entryFiles({ [`${ENTRY}/SKILL.md`]: skill({ metadata: "  author: someone" }) }),
+  );
+  assert.match(line, /^skills\/solo-library\/SKILL\.md:7: hub\/metadata-key: `metadata\.author`/);
 });
 
-test("a repeated tag fails naming it, once", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({ metadata: "  tags: library, solo ,library,library" }),
-  });
-  assert.match(line, /hub\/tags: The tag `library` appears more than once/);
+// ---------------------------------------------------------------------------
+// README.md presence, frontmatter, tags, based-on, and links
+
+test("an entry without README.md fails", () => {
+  const line = oneFinding({ [`${ENTRY}/SKILL.md`]: skill() });
+  assert.match(line, /^skills\/solo-library:1: hub\/readme-missing: /);
 });
 
-test("a tag outside the character rules fails naming it", () => {
+test("README.md without frontmatter or with empty body fails", () => {
+  const noFm = oneFinding(entryFiles({ [`${ENTRY}/README.md`]: "# Solo library\n\nOverview.\n" }));
+  assert.match(noFm, /^skills\/solo-library\/README\.md:1: hub\/readme-frontmatter: /);
+
+  const emptyBody = oneFinding(
+    entryFiles({ [`${ENTRY}/README.md`]: "---\ntags:\n  - library\n---\n\n" }),
+  );
+  assert.match(emptyBody, /^skills\/solo-library\/README\.md:5: hub\/readme-empty: /);
+});
+
+test("README.md without tags or with non-list tags fails", () => {
+  const missing = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({ frontmatter: "based-on:\n  - https://example.com" }),
+    }),
+  );
+  assert.match(missing, /^skills\/solo-library\/README\.md:1: hub\/tags: /);
+
+  const scalar = oneFinding(
+    entryFiles({ [`${ENTRY}/README.md`]: readme({ frontmatter: "tags: open-source, library" }) }),
+  );
+  assert.match(scalar, /^skills\/solo-library\/README\.md:2: hub\/tags: .*YAML list/);
+
+  const empty = oneFinding(
+    entryFiles({ [`${ENTRY}/README.md`]: readme({ frontmatter: "tags: []" }) }),
+  );
+  assert.match(empty, /^skills\/solo-library\/README\.md:2: hub\/tags: .*empty list/);
+});
+
+test("a repeated tag or bad tag format in README.md fails", () => {
+  const repeated = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({ frontmatter: "tags:\n  - library\n  - library" }),
+    }),
+  );
+  assert.match(repeated, /hub\/tags: The tag `library` appears more than once/);
+
   for (const tag of ["Open-Source", "open source", "open_source", "open--source", "-open"]) {
-    const line = oneFinding({
-      [`${ENTRY}/SKILL.md`]: skill({ metadata: `  tags: library, ${tag}` }),
-    });
+    const line = oneFinding(
+      entryFiles({
+        [`${ENTRY}/README.md`]: readme({ frontmatter: `tags:\n  - library\n  - ${tag}` }),
+      }),
+    );
     assert.ok(line.includes(`hub/tags: The tag \`${tag}\``), line);
   }
 });
 
-test("provenance that is not an http(s) URL fails naming the value", () => {
-  for (const value of ["my earlier project", "ftp://example.com/a", "example.com/a", "https://"]) {
-    const line = oneFinding({
-      [`${ENTRY}/SKILL.md`]: skill({ metadata: `  tags: library\n  based-on: ${value}` }),
-    });
+test("unknown or duplicate frontmatter keys in README.md fail", () => {
+  const unknown = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({ frontmatter: "tags:\n  - library\nauthor: me" }),
+    }),
+  );
+  assert.match(unknown, /^skills\/solo-library\/README\.md:4: hub\/readme-key-unknown: /);
+
+  const duplicate = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({
+        frontmatter: "tags:\n  - library\ntags:\n  - solo",
+      }),
+    }),
+  );
+  assert.match(duplicate, /^skills\/solo-library\/README\.md:4: hub\/readme-key-duplicate: /);
+});
+
+test("README.md missing or multiple level-1 headings fail", () => {
+  const missing = oneFinding(
+    entryFiles({ [`${ENTRY}/README.md`]: readme({ title: "## Overview" }) }),
+  );
+  assert.match(missing, /^skills\/solo-library\/README\.md:6: hub\/readme-title-missing: /);
+
+  const multiple = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({ body: "Overview.\n\n# Second Title\n" }),
+    }),
+  );
+  assert.match(multiple, /^skills\/solo-library\/README\.md:11: hub\/readme-title-multiple: /);
+});
+
+test("based-on in README.md validates URLs, non-lists, and duplicates", () => {
+  for (const value of [
+    "my earlier project",
+    "ftp://example.com/a",
+    "example.com/a",
+    "https://",
+    "https:example.com",
+    "https://user:pass@example.com/",
+    "http://user@example.com/a",
+  ]) {
+    const line = oneFinding(
+      entryFiles({
+        [`${ENTRY}/README.md`]: readme({
+          frontmatter: `tags:\n  - library\nbased-on:\n  - "${value}"`,
+        }),
+      }),
+    );
     assert.ok(line.includes(`hub/based-on: The item \`${value}\``), line);
-    assert.match(line, /^skills\/solo-library\/SKILL\.md:8: /);
   }
-});
 
-test("a URL that contains a comma is split there", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({
-      metadata: "  tags: library\n  based-on: https://example.com/a,b",
+  const scalar = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({
+        frontmatter: "tags:\n  - library\nbased-on: https://example.com/a",
+      }),
     }),
-  });
-  assert.match(line, /hub\/based-on: The item `b`/);
-});
+  );
+  assert.match(scalar, /^skills\/solo-library\/README\.md:4: hub\/based-on: .*YAML list/);
 
-test("an empty provenance item fails", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({
-      metadata: "  tags: library\n  based-on: https://example.com/a,",
+  const repeated = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({
+        frontmatter:
+          "tags:\n  - library\nbased-on:\n  - https://example.com/a\n  - https://example.com/a",
+      }),
     }),
-  });
-  assert.match(line, /hub\/based-on: An item of `metadata\.based-on` is empty/);
+  );
+  assert.match(
+    repeated,
+    /hub\/based-on: The URL `https:\/\/example\.com\/a` appears more than once/,
+  );
 });
 
-test("a metadata key the hub does not define fails", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({ metadata: "  tags: library\n  author: someone" }),
-  });
-  assert.match(line, /^skills\/solo-library\/SKILL\.md:8: hub\/metadata-key: `metadata\.author`/);
+test("relative links in README.md stay inside the entry and resolve", () => {
+  const outside = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({ body: "See [spec](../../spec/spec.md)." }),
+      "spec/spec.md": "# Spec\n",
+    }),
+  );
+  assert.match(outside, /^skills\/solo-library\/README\.md:9: hub\/link-outside: /);
+
+  const missing = oneFinding(
+    entryFiles({
+      [`${ENTRY}/README.md`]: readme({ body: "See [missing](references/none.md)." }),
+    }),
+  );
+  assert.match(missing, /^skills\/solo-library\/README\.md:9: hub\/readme-link-missing: /);
 });
 
 // ---------------------------------------------------------------------------
 // Links stay inside the entry
 
 test("a relative link out of the entry fails with file, line, and target", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({ body: "See [the format](../../spec/spec.md)." }),
-    "spec/spec.md": "# Spec\n",
-  });
-  assert.match(line, /^skills\/solo-library\/SKILL\.md:12: hub\/link-outside: /);
+  const line = oneFinding(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ body: "See [the format](../../spec/spec.md)." }),
+      "spec/spec.md": "# Spec\n",
+    }),
+  );
+  assert.match(line, /^skills\/solo-library\/SKILL\.md:11: hub\/link-outside: /);
   assert.ok(line.includes("`../../spec/spec.md`"), line);
 });
 
 test("a link to another entry from a reached file fails naming that file", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({ body: "See [gates](references/gates.md)." }),
-    [`${ENTRY}/references/gates.md`]: "x\n\n[other](../../production/SKILL.md)\n",
-    "skills/production/SKILL.md": skill({ name: "production" }),
-  });
+  const line = oneFinding(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ body: "See [gates](references/gates.md)." }),
+      [`${ENTRY}/references/gates.md`]: "x\n\n[other](../../production/SKILL.md)\n",
+      "skills/production/SKILL.md": skill({ name: "production", title: "# Production" }),
+      "skills/production/README.md": readme({ title: "# Production" }),
+    }),
+  );
   assert.match(line, /^skills\/solo-library\/references\/gates\.md:3: hub\/link-outside: /);
 });
 
 // ---------------------------------------------------------------------------
 // Files an entry does not hold
 
-test("index.html directly in the entry fails although a link reaches it", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({ body: "See [page](index.html)." }),
-    [`${ENTRY}/index.html`]: "<p>x</p>\n",
-  });
-  assert.match(line, /^skills\/solo-library\/index\.html: hub\/index-html: .*entry's own page/);
+test("index.html and skill/index.html fail although a link reaches them", () => {
+  const rootHtml = oneFinding(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ body: "See [page](index.html)." }),
+      [`${ENTRY}/index.html`]: "<p>x</p>\n",
+    }),
+  );
+  assert.match(rootHtml, /^skills\/solo-library\/index\.html: hub\/index-html: .*entry's own page/);
+
+  const skillHtml = oneFinding(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ body: "See [page](skill/index.html)." }),
+      [`${ENTRY}/skill/index.html`]: "<p>x</p>\n",
+    }),
+  );
+  assert.match(
+    skillHtml,
+    /^skills\/solo-library\/skill\/index\.html: hub\/index-html: .*rendered `SKILL\.md` page/,
+  );
 });
 
-test("index.html in a subdirectory of the entry is allowed", () => {
-  passes({
-    [`${ENTRY}/SKILL.md`]: skill({ body: "See [page](assets/index.html)." }),
-    [`${ENTRY}/assets/index.html`]: "<p>x</p>\n",
-  });
+test("index.html in an assets subdirectory of the entry is allowed", () => {
+  passes(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ body: "See [page](assets/index.html)." }),
+      [`${ENTRY}/assets/index.html`]: "<p>x</p>\n",
+    }),
+  );
 });
 
 test("a symbolic link in an entry fails although a link reaches it", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({ body: "See [notes](notes.md) and [real](real.md)." }),
-    [`${ENTRY}/real.md`]: "x\n",
-    [`${ENTRY}/notes.md`]: { symlink: "real.md" },
-  });
+  const line = oneFinding(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ body: "See [notes](notes.md) and [real](real.md)." }),
+      [`${ENTRY}/real.md`]: "x\n",
+      [`${ENTRY}/notes.md`]: { symlink: "real.md" },
+    }),
+  );
   assert.match(line, /^skills\/solo-library\/notes\.md: hub\/symlink: /);
 });
 
 test("a dot-named file or directory in an entry fails, at any depth", () => {
-  const result = check({
-    [`${ENTRY}/SKILL.md`]: skill({ body: "See [a](assets/a.txt)." }),
-    [`${ENTRY}/.mcp.json`]: "{}",
-    [`${ENTRY}/assets/a.txt`]: "x",
-    [`${ENTRY}/assets/.cache/data.json`]: "{}",
-  });
+  const result = check(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ body: "See [a](assets/a.txt)." }),
+      [`${ENTRY}/.mcp.json`]: "{}",
+      [`${ENTRY}/assets/a.txt`]: "x",
+      [`${ENTRY}/assets/.cache/data.json`]: "{}",
+    }),
+  );
   assert.equal(result.code, 1);
   assert.deepEqual(
     result.lines.map((line) => line.split(": ").slice(0, 2).join(": ")),
@@ -387,6 +574,7 @@ test("a file that cannot be opened is a finding in its own words, with paths fro
   for (const [locked, expected] of cases) {
     const root = makeTree({
       [`${ENTRY}/SKILL.md`]: skill(),
+      [`${ENTRY}/README.md`]: readme(),
       ".agents/skills/review/SKILL.md": projectSkill(
         'name: review\ndescription: Reviews.\nmetadata:\n  internal: "true"',
       ),
@@ -412,10 +600,11 @@ test("a SKILL.md that git ignores is not checked", () => {
 });
 
 test("an entry needs no internal marker, and a project skill is checked beside it", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill(),
-    ".agents/skills/review/SKILL.md": projectSkill("name: review\ndescription: Reviews."),
-  });
+  const line = oneFinding(
+    entryFiles({
+      ".agents/skills/review/SKILL.md": projectSkill("name: review\ndescription: Reviews."),
+    }),
+  );
   assert.match(line, /^\.agents\/skills\/review\/SKILL\.md:1: hub\/internal-skill: /);
 });
 
@@ -438,8 +627,8 @@ test("every finding of a run is printed, one per line, before the summary", () =
       "skills/solo-library/SKILL.md:4: format/key-unknown",
       "skills/solo-library/SKILL.md:1: hub/license",
       "skills/solo-library/SKILL.md:7: hub/metadata-key",
-      "skills/solo-library/SKILL.md:5: hub/tags",
       "skills/solo-library/SKILL.md:12: hub/link-outside",
+      "skills/solo-library:1: hub/readme-missing",
       "skills/solo-library/.env.example: hub/dot-name",
       "hub-check: 6 finding(s)",
     ],
@@ -484,12 +673,14 @@ test("a failing git is a failure of the check, not a pass: exit 2", () => {
 // What an entry holds cannot forge output or stop the run
 
 test("text from an entry is printed on one line with control characters escaped", () => {
-  const line = oneFinding({
-    [`${ENTRY}/SKILL.md`]: skill({
-      metadata: '  tags: a\n  "x\\nhub-check: ok\\n::error file=a::b\\u2028c\\e[0m": "v"',
+  const line = oneFinding(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({
+        metadata: '  "x\\nhub-check: ok\\n::error file=a::b\\u2028c\\e[0m": "v"',
+      }),
     }),
-  });
-  assert.match(line, /^skills\/solo-library\/SKILL\.md:8: hub\/metadata-key: /);
+  );
+  assert.match(line, /^skills\/solo-library\/SKILL\.md:7: hub\/metadata-key: /);
   assert.ok(
     line.includes("`metadata.x\\nhub-check: ok\\n::error file=a::b\\u2028c\\x1b[0m`"),
     line,
@@ -503,20 +694,25 @@ test("a file name that starts with a workflow command does not start the line", 
 
 test("an entry the validator cannot take is one finding, and the other entries are still checked", () => {
   const other = {
-    "skills/zz-other/SKILL.md": skill({ name: "zz-other", metadata: '  tags: a\n  owner: "me"' }),
+    "skills/zz-other/SKILL.md": skill({
+      name: "zz-other",
+      title: "# Other",
+      metadata: '  owner: "me"',
+    }),
+    "skills/zz-other/README.md": readme({ title: "# Other" }),
   };
-  const otherLine = /^skills\/zz-other\/SKILL\.md:8: hub\/metadata-key: /;
+  const otherLine = /^skills\/zz-other\/SKILL\.md:7: hub\/metadata-key: /;
   const aliases = (alias: string): string => `[${Array(10).fill(alias).join(", ")}]`;
   const cases: [string, string, RegExp][] = [
     [
       "a link with a name longer than a file system allows",
       skill({ body: `[x](${"a".repeat(300)}.md)` }),
-      /^skills\/solo-library\/SKILL\.md:12: format\/link-missing: /,
+      /^skills\/solo-library\/SKILL\.md:11: format\/link-missing: /,
     ],
     [
       "a link with a null byte",
       skill({ body: "[x](a%00b.md)" }),
-      /^skills\/solo-library\/SKILL\.md:12: format\/link-missing: .*`a\\x00b\.md`/,
+      /^skills\/solo-library\/SKILL\.md:11: format\/link-missing: .*`a\\x00b\.md`/,
     ],
     [
       "aliases nested beyond what the parser expands",
@@ -532,7 +728,11 @@ test("an entry the validator cannot take is one finding, and the other entries a
     ],
   ];
   for (const [what, main, expected] of cases) {
-    const result = check({ [`${ENTRY}/SKILL.md`]: main, ...other });
+    const result = check({
+      [`${ENTRY}/SKILL.md`]: main,
+      [`${ENTRY}/README.md`]: readme(),
+      ...other,
+    });
     assert.equal(result.code, 1, `${what}:\n${result.output.slice(0, 2000)}`);
     assert.equal(result.lines.length, 3, what);
     assert.match(result.lines[0] ?? "", expected, what);
@@ -542,11 +742,13 @@ test("an entry the validator cannot take is one finding, and the other entries a
 });
 
 test("a second SKILL.md inside an entry fails, in any letter case and although a link reaches it", () => {
-  const result = check({
-    [`${ENTRY}/SKILL.md`]: skill({ body: "[a](sub/SKILL.md) [b](other/Skill.md)" }),
-    [`${ENTRY}/sub/SKILL.md`]: "---\nname: sub\ndescription: Another skill.\n---\n",
-    [`${ENTRY}/other/Skill.md`]: "# Other\n",
-  });
+  const result = check(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({ body: "[a](sub/SKILL.md) [b](other/Skill.md)" }),
+      [`${ENTRY}/sub/SKILL.md`]: "---\nname: sub\ndescription: Another skill.\n---\n",
+      [`${ENTRY}/other/Skill.md`]: "# Other\n",
+    }),
+  );
   assert.equal(result.code, 1, result.output);
   assert.match(
     result.lines[0] ?? "",
@@ -555,20 +757,6 @@ test("a second SKILL.md inside an entry fails, in any letter case and although a
   assert.match(result.lines[1] ?? "", /^skills\/solo-library\/sub\/SKILL\.md: hub\/nested-skill: /);
   assert.match(result.lines[1] ?? "", /Fix: rename it/);
   assert.equal(result.lines[2], "hub-check: 2 finding(s)");
-});
-
-test("provenance without `//` or with credentials is not a URL the hub takes", () => {
-  for (const item of [
-    "https:example.com",
-    "https://user:pass@example.com/",
-    "http://user@example.com/a",
-  ]) {
-    const line = oneFinding({
-      [`${ENTRY}/SKILL.md`]: skill({ metadata: `  tags: a\n  based-on: "${item}"` }),
-    });
-    assert.match(line, /^skills\/solo-library\/SKILL\.md:8: hub\/based-on: /, item);
-    assert.ok(line.includes(`\`${item}\``), line);
-  }
 });
 
 test("a skill.md in another letter case outside skills/ needs the internal marker too", () => {

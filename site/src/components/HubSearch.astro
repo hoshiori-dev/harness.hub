@@ -197,7 +197,7 @@ const inputId = "hub-search-input";
       for (const hit of hits) {
         const item = byId.get(hit.meta.entry ?? "");
         if (!item || !hasTag(item)) continue;
-        excerpts.set(item.dataset.id ?? "", hit.excerpt);
+        if (!excerpts.has(item.dataset.id ?? "")) excerpts.set(item.dataset.id ?? "", hit.excerpt);
         if (!ranked.includes(item)) ranked.push(item);
       }
       show(ranked, excerpts);

@@ -24,21 +24,27 @@ When this summary and `README.md` disagree, `README.md` wins:
 fix the summary in the same change. In short:
 
 - A directory `skills/<name>/` that is a `HARNESS.md`:
-  main file `SKILL.md`, other files allowed beside it,
+  main file `SKILL.md`, human-readable `README.md` beside it, other files allowed,
   directory name equal to the `name` in its frontmatter.
 - `skills/` holds entries and nothing else.
 - No error or warning from the format validator
-  (`scripts/lib/harness_md.ts`, which `just hub-check` runs on every entry), so also:
-  no unknown top-level key, no `allowed-tools`,
+  (`scripts/lib/harness_md.ts`, which `just hub-check` runs on every entry,
+  exempting `README.md` from `file-unreachable`), so also:
+  no unknown top-level key in `SKILL.md`, no `allowed-tools`,
   no relative link into the entry that does not resolve,
-  no file that no link reaches. `license` present.
-- `metadata.tags`: a string of one or more distinct lowercase hyphenated tags
-  separated by commas.
-  `metadata.based-on`: optional string of one or more http(s) URLs
-  separated by commas, the sources the entry was derived from.
-  No other hub metadata.
-- No relative link in any file of the entry leaves its directory.
+  no file (besides `README.md`) that no link reaches. `license` present.
+- First-level headings (`# Title`) in `SKILL.md` and `README.md`
+  must not contain the word `Harness`.
+- `SKILL.md` allows only `type` and `version` under `metadata`.
+- `README.md` carries YAML frontmatter with `tags` (required YAML list of distinct
+  lowercase hyphenated tags) and `based-on` (optional YAML list of distinct
+  http(s) URLs without credentials), no other keys, and renders the entry's
+  human-readable overview page on the website.
+- No relative link in any file of the entry (`SKILL.md` or `README.md`) leaves its directory.
 - Every file in English and generic: no private project, no secret.
+- Minimal viable constraints for its topic without over-constraining orthogonal concerns
+  (such as hosting platform or unrelated project-management mechanics),
+  so entries compose cleanly.
 - A complete harness or a stated part of one;
   the `description` and the introduction of `SKILL.md` say which.
 
@@ -47,7 +53,8 @@ fix the summary in the same change. In short:
 The mechanical rules above, through `scripts/check_hub.ts`:
 
 - `skills/` holds only entry directories;
-- every entry conforms to the format and to the hub's metadata and link rules;
+- every entry conforms to the format (with `README.md` exempt from `file-unreachable`)
+  and to the hub's `README.md`, title, metadata, reserved-path, and link rules;
 - every `SKILL.md` outside `skills/` carries `metadata.internal: "true"`,
   so skill installers list the entries and nothing else.
 
@@ -77,6 +84,13 @@ A reviewer, and an agent preparing an entry, asks:
 - **Scope and omissions stated?**
   A partial entry says what it covers and what it leaves to the reader;
   what is deliberately not done is said, with why.
+- **Minimal scope and composability?**
+  Does it enforce the minimum viable constraints for its topic without over-constraining
+  orthogonal concerns (such as hosting platform or unrelated project management),
+  so it composes cleanly with other entries?
+- **Title and human-readable `README.md`?**
+  Are first-level headings free of the word `Harness`, and does `README.md`
+  give human readers a clear overview separate from the agent-facing `SKILL.md`?
 - **No outside vocabulary?**
   No term of a tool or a methodology is used
   without being explained in the entry's own files.

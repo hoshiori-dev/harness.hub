@@ -41,6 +41,9 @@ and can be browsed or searched on the
    Keep the decisions whose reasons hold for your project,
    change the ones whose premises do not match,
    and approve the plan before anything is built.
+4. Combine entries when a project's concerns span multiple topics:
+   each entry covers its own topic with the minimum viable constraints,
+   leaving orthogonal choices to the project or to another entry.
 
 Skill installers also find `skills/<name>/`,
 because `skills/` holds only entries and every project skill outside it
@@ -56,42 +59,56 @@ can read an entry from its address alone.
 ## Entry rules
 
 An entry is a directory `skills/<name>/` that conforms to `HARNESS.md`:
-its main file is `SKILL.md`, and other files may sit beside it.
+its main file is `SKILL.md`, it carries a human-readable `README.md`,
+and other files may sit beside them.
 `skills/` holds entry directories and nothing else.
 Beyond the format specification, the hub enforces these rules:
 
 - **Layout and reserved files:**
-  no `index.html` directly inside `skills/<name>/`
-  (the website serves the entry's page at that address),
+  every entry includes `README.md` beside `SKILL.md`
+  (exempt from the format's reachability rule, so `SKILL.md` does not have to link it).
+  No `index.html` directly inside `skills/<name>/`
+  and no `skill/index.html`
+  (the website serves the entry overview and rendered `SKILL.md` pages at those addresses),
   no symbolic links,
   no file or directory whose name starts with a dot,
   and no second `SKILL.md` anywhere inside the entry in any letter case.
+- **Title:**
+  the first-level heading (`# Title`) of `SKILL.md` and `README.md`
+  must not contain the word `Harness`,
+  since every entry in the hub is already a `HARNESS.md`.
 - **Frontmatter and metadata:**
-  `license` is present and non-empty (for example `license: Apache-2.0`),
+  in `SKILL.md`, `license` is present and non-empty (for example `license: Apache-2.0`),
   `metadata.type` is `harness-design`,
-  and `metadata.tags` is a string of one or more distinct,
-  lowercase, hyphenated tags separated by commas
-  (for example `tags: open-source, library`).
-  `metadata.based-on` is optional:
-  a comma-separated string of `http://` or `https://` URLs with a host
-  and without credentials (encode any comma inside a URL as `%2C`).
-  Only `type`, `version`, `tags`, and `based-on` are allowed under `metadata`.
-  No unknown top-level key and no `allowed-tools` key may appear;
+  and only `type` and `version` are allowed under `metadata`.
+  In `README.md`, YAML frontmatter carries `tags` (required) and `based-on` (optional)
+  and no other top-level keys:
+  `tags` is a YAML list of one or more distinct, lowercase, hyphenated tags
+  (for example `tags: [open-source, library]`),
+  and `based-on` is a YAML list of distinct `http://` or `https://` URLs with a host
+  and without credentials.
+  No unknown top-level key and no `allowed-tools` key may appear in `SKILL.md`;
   the validator treats every warning as a failure.
 - **Links and bundled files:**
-  every relative link resolves inside `skills/<name>/`,
-  a link reaches every file in the entry,
+  every relative link in `SKILL.md`, `README.md`, and reached Markdown files
+  resolves inside `skills/<name>/`,
+  a link from `SKILL.md` reaches every other file in the entry besides `README.md`,
   and no relative link leaves the entry directory.
   External references, including files elsewhere in this repository,
   use a full URL or plain text.
   Any file beside `SKILL.md` stays on topic,
   independent of any one project,
   and clear about what to replace where project values are unavoidable.
-  The website serves only Markdown (`.md`) files directly under `/skills/<name>/`;
+  The website renders `README.md` at `/skills/<name>/` and `SKILL.md` at `/skills/<name>/skill/`,
+  and serves only Markdown (`.md`) files directly under `/skills/<name>/`;
   any other bundled file opens on GitHub in a new tab.
-- **Language, privacy, and scope:**
+- **Minimal scope, composability, language, and privacy:**
   every file is in English and generic,
   with no private project names, hostnames, paths, or credentials.
+  An entry enforces the minimum viable constraints for its topic
+  and avoids over-constraining orthogonal concerns
+  (such as a specific hosting platform or unrelated project-management mechanics),
+  so entries can be composed together.
   The entry covers a complete harness or a stated part of one,
   and states which in both `description` and the introduction of `SKILL.md`
   (a partial entry says what it leaves to the reader).

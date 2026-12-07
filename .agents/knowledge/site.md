@@ -10,8 +10,10 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
 
 - `site/` is its own pnpm workspace package with its own Biome configuration;
   the root `biome.json` ignores it. Install with `just site-install`.
-- The site renders every `skills/<name>/SKILL.md` at build time
+- The site renders `skills/<name>/README.md` (overview page) and
+  `skills/<name>/SKILL.md` (full design page) at build time
   and holds no copy of any entry: to change entry text, edit the source under `skills/`.
+  `tags` and `based-on` are read from `README.md` frontmatter.
 - `DESIGN.md` at the repository root is the site's visual design
   (tokens in frontmatter, guidance in prose).
   Read it before changing a colour, a type size, spacing, a corner,
@@ -19,9 +21,14 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
   Intent comes from `DESIGN.md`; the values in force are the custom properties
   in `site/src/styles/global.css`. A visual change updates both in the same change.
   No new colour, shadow, or card without changing `DESIGN.md` first.
-- Every entry page (`/skills/<name>/` and `/zh/skills/<name>/`)
-  links to the entry's raw `SKILL.md` via `<link rel="alternate" type="text/markdown">`
-  and the page-actions menu.
+- Each entry has two rendered views, switched by `site/src/components/EntryViewTabs.astro`:
+  - `/skills/<name>/` (and `/zh/skills/<name>/`) renders `README.md` as the human-readable
+    overview page (with fact list, file tree, and agent prompt) and links its
+    `<link rel="alternate" type="text/markdown">` to raw `README.md`.
+  - `/skills/<name>/skill/` (and `/zh/skills/<name>/skill/`) renders `SKILL.md`
+    as HTML and links its `<link rel="alternate" type="text/markdown">` to raw `SKILL.md`.
+  Both pages carry `data-pagefind-body` under the same entry ID so search indexes
+  both the overview and the full specification without duplicating search results.
   The home page (`/` and `/zh/`) is navigation and search, and has no Markdown version.
   `/llms.txt` (`llmsText()` in `site/src/lib/hub.ts`) is the index an agent starts from:
   it lists every entry's `SKILL.md` with a plain-text description
@@ -38,8 +45,9 @@ by GitHub Pages at `https://hoshiori-dev.github.io/harness.hub/`.
   from both `FileTree.astro` and rewritten relative body links.
   The list comes from `entryFiles()` and `isPublishedRawFile()` in `site/src/lib/hub.ts`;
   a file added under `skills/<name>/` needs no edit under `site/`.
-  An entry may not hold `index.html` at its top, the address of its own page:
-  `just hub-check` reports it, and the build fails naming the entry.
+  An entry may not hold `index.html` at its top or `skill/index.html`,
+  the addresses of its own pages:
+  `just hub-check` reports both, and the build fails naming the entry.
 - An entry's page lists its files as a tree (`site/src/components/FileTree.astro`)
   in the last row of the fact list, above the body, for every entry;
   each file opens in a new tab.

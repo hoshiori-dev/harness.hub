@@ -63,6 +63,9 @@ const en = {
     basedOn: "Based on",
     files: "Files",
     sections: "Sections",
+    viewsLabel: "Entry view",
+    overview: "Overview",
+    fullDesign: "SKILL.md",
     entryLang: "The entry is written in English.",
   },
   prompt: {
@@ -149,6 +152,9 @@ const zh: Strings = {
     basedOn: "基于",
     files: "文件",
     sections: "章节",
+    viewsLabel: "条目视图",
+    overview: "说明",
+    fullDesign: "SKILL.md",
     entryLang: "条目正文为英文。",
   },
   prompt: {
