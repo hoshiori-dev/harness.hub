@@ -17,7 +17,7 @@ metadata:
   based-on: https://github.com/hoshiori-dev/harness.md
 ---
 
-# Agent Plugin Harness
+# Agent Plugin
 
 This file is the design of an agent harness:
 everything around a coding agent that decides where it runs, what it reads,
