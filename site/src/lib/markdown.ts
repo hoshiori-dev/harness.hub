@@ -75,9 +75,82 @@ export interface EmbedSectionOptions {
   preserveUnconflictedIds?: boolean;
 }
 
+const TAG_RE = /<(\/?)([a-z][a-z0-9:-]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
+const ATTR_RE = /\s+([a-z_:][a-z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gi;
+const CONTAINER_TAGS = new Set(["blockquote", "ul", "ol", "table"]);
+
+function getIdAttr(attrs: string): string | undefined {
+  for (const attr of attrs.matchAll(ATTR_RE)) {
+    if (attr[1]?.toLowerCase() === "id") return attr[2] ?? attr[3] ?? attr[4];
+  }
+  return undefined;
+}
+
+/**
+ * Strips the first top-level `<h1>` (not nested inside containers such as
+ * `<blockquote>`), drops its matching entry from `headings`, and demotes any
+ * leftover `<h1>` (e.g. a quoted `> # Note`) to `<h2>` so the page keeps one `<h1>`.
+ */
+function stripTopLevelH1(html: string, headings: MarkdownHeading[]): { html: string; headings: MarkdownHeading[] } {
+  let depth = 0;
+  let openStart = -1;
+  let openAttrs = "";
+  let closeEnd = -1;
+
+  for (const match of html.matchAll(TAG_RE)) {
+    const isClose = match[1] === "/";
+    const tagName = (match[2] ?? "").toLowerCase();
+    const index = match.index ?? 0;
+    if (CONTAINER_TAGS.has(tagName)) {
+      depth += isClose ? -1 : 1;
+      if (depth < 0) depth = 0;
+      continue;
+    }
+    if (tagName === "h1" && depth === 0) {
+      if (!isClose && openStart === -1) {
+        openStart = index;
+        openAttrs = match[3] ?? "";
+      } else if (isClose && openStart !== -1) {
+        closeEnd = index + match[0].length;
+        break;
+      }
+    }
+  }
+
+  let workingHtml = html;
+  let workingHeadings = headings;
+
+  if (openStart !== -1 && closeEnd !== -1) {
+    let trailing = closeEnd;
+    while (trailing < workingHtml.length && /\s/.test(workingHtml[trailing] ?? "")) trailing++;
+    const strippedId = getIdAttr(openAttrs);
+    workingHtml = `${workingHtml.slice(0, openStart)}${workingHtml.slice(trailing)}`;
+    const dropIndex =
+      strippedId !== undefined
+        ? workingHeadings.findIndex((heading) => heading.slug === strippedId)
+        : workingHeadings.findIndex((heading) => heading.depth === 1);
+    if (dropIndex !== -1) {
+      workingHeadings = workingHeadings.filter((_, index) => index !== dropIndex);
+    } else {
+      const firstH1 = workingHeadings.findIndex((heading) => heading.depth === 1);
+      if (firstH1 !== -1) workingHeadings = workingHeadings.filter((_, index) => index !== firstH1);
+    }
+  }
+
+  if (/<h1\b/i.test(workingHtml)) {
+    workingHtml = workingHtml.replace(
+      /(<\/?)h1\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi,
+      (_m, slash: string, attrs: string) => `${slash}h2${attrs}>`,
+    );
+    workingHeadings = workingHeadings.map((heading) => (heading.depth === 1 ? { ...heading, depth: 2 } : heading));
+  }
+
+  return { html: workingHtml, headings: workingHeadings };
+}
+
 /**
  * Prepares rendered entry Markdown for embedding into the unified entry page:
- * optionally strips a duplicate leading `<h1>`, optionally demotes heading
+ * optionally strips a duplicate top-level `<h1>`, optionally demotes heading
  * levels by one, preserves unconflicted IDs when requested (so existing
  * `#section` deep links into `SKILL.md` keep working), deduplicates collisions
  * against `usedIds`, and rewrites matching in-section `#fragment` (decoding
@@ -94,27 +167,16 @@ export function embedSection(
   let workingHeadings = headings;
 
   if (stripLeadingH1) {
-    const h1Match = /<h1\b([^>]*)>[\s\S]*?<\/h1>\s*/i.exec(workingHtml);
-    if (h1Match) {
-      const strippedId = /\bid=(["'])([^"']+)\1/i.exec(h1Match[1] ?? "")?.[2];
-      workingHtml = `${workingHtml.slice(0, h1Match.index)}${workingHtml.slice(h1Match.index + h1Match[0].length)}`;
-      const dropIndex =
-        strippedId !== undefined
-          ? workingHeadings.findIndex((heading) => heading.slug === strippedId)
-          : workingHeadings.findIndex((heading) => heading.depth === 1);
-      if (dropIndex !== -1) {
-        workingHeadings = workingHeadings.filter((_, index) => index !== dropIndex);
-      } else {
-        const firstH1 = workingHeadings.findIndex((heading) => heading.depth === 1);
-        if (firstH1 !== -1) workingHeadings = workingHeadings.filter((_, index) => index !== firstH1);
-      }
-    }
+    const stripped = stripTopLevelH1(workingHtml, workingHeadings);
+    workingHtml = stripped.html;
+    workingHeadings = stripped.headings;
   }
 
   const rawIds = new Set(workingHeadings.map((heading) => heading.slug));
-  for (const tag of workingHtml.matchAll(/<[a-z][^>]*>/gi)) {
-    const idMatch = /\sid=(["'])([^"']+)\1/i.exec(tag[0]);
-    if (idMatch?.[2]) rawIds.add(idMatch[2]);
+  for (const tag of workingHtml.matchAll(TAG_RE)) {
+    if (tag[1] === "/") continue;
+    const id = getIdAttr(tag[3] ?? "");
+    if (id !== undefined) rawIds.add(id);
   }
 
   const allocateUnique = (rawId: string): string => {
@@ -136,42 +198,52 @@ export function embedSection(
 
   const assignedIds = new Set<string>();
   const shifted = demoteHeadings
-    ? workingHtml.replace(/(<\/?)h([1-6])\b([^>]*)>/gi, (_match, slash: string, rawDepth: string, attrs: string) => {
-        const nextDepth = Math.min(Number(rawDepth) + 1, 6);
-        return `${slash}h${nextDepth}${attrs}>`;
-      })
+    ? workingHtml.replace(
+        /(<\/?)h([1-6])\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi,
+        (_match, slash: string, rawDepth: string, attrs: string) => {
+          const nextDepth = Math.min(Number(rawDepth) + 1, 6);
+          return `${slash}h${nextDepth}${attrs}>`;
+        },
+      )
     : workingHtml;
 
-  const transformed = shifted.replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (match, name: string, attrs: string) => {
-    if (attrs === "") return match;
-    const updated = attrs
-      .replace(/\sid=(["'])([^"']+)\1/gi, (_m, quote: string, rawId: string) => {
-        const mapped = idMap.get(rawId);
-        const finalId = mapped && !assignedIds.has(mapped) ? mapped : allocateUnique(rawId);
-        assignedIds.add(finalId);
-        return ` id=${quote}${finalId}${quote}`;
-      })
-      .replace(/\shref=(["'])#([^"']+)\1/gi, (hrefMatch, quote: string, rawFragment: string) => {
-        let decoded = rawFragment;
-        try {
-          decoded = decodeURIComponent(rawFragment);
-        } catch {
-          // Invalid percent-encoding: match raw fragment as written.
+  const transformed = shifted.replace(TAG_RE, (match, slash: string, name: string, attrs: string) => {
+    if (slash === "/" || attrs === "") return match;
+    const updated = attrs.replace(
+      ATTR_RE,
+      (attrMatch, rawAttr: string, dVal?: string, sVal?: string, bVal?: string) => {
+        const attrName = rawAttr.toLowerCase();
+        const val = dVal ?? sVal ?? bVal;
+        if (val === undefined) return attrMatch;
+        const quote = dVal !== undefined ? '"' : sVal !== undefined ? "'" : '"';
+        if (attrName === "id") {
+          const mapped = idMap.get(val);
+          const finalId = mapped && !assignedIds.has(mapped) ? mapped : allocateUnique(val);
+          assignedIds.add(finalId);
+          return ` ${rawAttr}=${quote}${finalId}${quote}`;
         }
-        const mapped = idMap.get(decoded) ?? idMap.get(rawFragment);
-        if (!mapped || mapped === decoded) return hrefMatch;
-        return ` href=${quote}#${encodeURIComponent(mapped)}${quote}`;
-      })
-      .replace(
-        /\s(aria-labelledby|aria-describedby)=(["'])([^"']+)\2/gi,
-        (_ariaMatch, attr: string, quote: string, list: string) => {
-          const rewritten = list
+        if (attrName === "href" && val.startsWith("#")) {
+          const rawFragment = val.slice(1);
+          let decoded = rawFragment;
+          try {
+            decoded = decodeURIComponent(rawFragment);
+          } catch {
+            // Invalid percent-encoding: match raw fragment as written.
+          }
+          const mapped = idMap.get(decoded) ?? idMap.get(rawFragment);
+          if (!mapped || mapped === decoded) return attrMatch;
+          return ` ${rawAttr}=${quote}#${encodeURIComponent(mapped)}${quote}`;
+        }
+        if (attrName === "aria-labelledby" || attrName === "aria-describedby") {
+          const rewritten = val
             .split(/\s+/)
             .map((tok) => idMap.get(tok) ?? tok)
             .join(" ");
-          return ` ${attr}=${quote}${rewritten}${quote}`;
-        },
-      );
+          return ` ${rawAttr}=${quote}${rewritten}${quote}`;
+        }
+        return attrMatch;
+      },
+    );
     return `<${name}${updated}>`;
   });
 
