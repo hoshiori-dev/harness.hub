@@ -60,7 +60,7 @@
   不能有符号链接，不能有以点开头的文件或目录，
   条目内任何位置也不能出现第二个 `SKILL.md`（不区分大小写）。
 - **标题规范**：
-  `README.md` 必须有一个非空的一级标题（`# Title`）；
+  `README.md` 有且仅有一个非空的一级标题（`# Title`）；
   因为 hub 中的所有条目本身就是 `HARNESS.md`，
   `SKILL.md` 与 `README.md` 的一级标题都应省去 `Harness` 一词（由人工评审把关）。
 - **Frontmatter 与元数据**：

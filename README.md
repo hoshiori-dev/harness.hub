@@ -73,7 +73,7 @@ Beyond the format specification, the hub enforces these rules:
   no file or directory whose name starts with a dot,
   and no second `SKILL.md` anywhere inside the entry in any letter case.
 - **Title:**
-  `README.md` opens with a non-empty first-level heading (`# Title`),
+  `README.md` has a single non-empty first-level heading (`# Title`),
   and first-level headings in `SKILL.md` and `README.md` omit the word `Harness`
   (every entry in the hub is already a `HARNESS.md`, checked during review).
 - **Frontmatter and metadata:**

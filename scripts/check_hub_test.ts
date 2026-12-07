@@ -214,7 +214,7 @@ test("a metadata key the hub does not define in SKILL.md fails", () => {
 // ---------------------------------------------------------------------------
 // README.md presence, frontmatter, tags, based-on, and links
 
-test("an entry without README.md or with a directory named README.md fails", () => {
+test("an entry without README.md, with a directory named README.md, or with a symlinked README.md fails", () => {
   const missing = oneFinding({ [`${ENTRY}/SKILL.md`]: skill() });
   assert.match(missing, /^skills\/solo-library:1: hub\/readme-missing: /);
 
@@ -226,6 +226,23 @@ test("an entry without README.md or with a directory named README.md fails", () 
   const dirLines = dirResult.output.trimEnd().split("\n");
   assert.equal(dirLines.length, 2, dirResult.output);
   assert.match(dirLines[0] ?? "", /^skills\/solo-library\/README\.md:1: hub\/readme-missing: /);
+
+  const outsideExisting = `${makeTree({ "outside.md": "# Outside\n" })}/outside.md`;
+  const outsideMissing = `${makeTree({})}/missing.md`;
+  const symlinkResults = [outsideExisting, outsideMissing].map((target) =>
+    check({
+      [`${ENTRY}/SKILL.md`]: skill(),
+      [`${ENTRY}/README.md`]: { symlink: target },
+    }),
+  );
+  for (const result of symlinkResults) {
+    assert.equal(result.code, 1);
+    assert.deepEqual(
+      result.lines.map((line) => line.split(": ").slice(0, 2).join(": ")),
+      ["skills/solo-library/README.md: hub/symlink", "hub-check: 1 finding(s)"],
+    );
+  }
+  assert.deepEqual(symlinkResults[0]?.lines, symlinkResults[1]?.lines);
 });
 
 test("README.md with invalid UTF-8 fails", () => {

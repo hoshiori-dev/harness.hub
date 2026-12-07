@@ -56,8 +56,9 @@ export function rewriteLinks(html: string, sourceDir: string, known: Record<stri
 
 /**
  * Demotes every heading by one level (h1 -> h2 ... h5 -> h6) and prefixes
- * its id so README.md and SKILL.md can be embedded on one entry page without
- * introducing a second h1 or duplicate fragment ids.
+ * every element id and matching in-section reference (headings, footnotes) so
+ * README.md and SKILL.md can be embedded on one entry page without introducing
+ * a second h1 or duplicate DOM ids.
  */
 export function embedSection(
   html: string,
@@ -65,27 +66,35 @@ export function embedSection(
   prefix: string,
 ): { html: string; headings: MarkdownHeading[] } {
   const ids = new Set(headings.map((heading) => heading.slug));
-  for (const match of html.matchAll(/<h[1-6]\b[^>]*\bid=(["'])([^"']+)\1/gi)) {
-    if (match[2]) ids.add(match[2]);
+  for (const tag of html.matchAll(/<[a-z][^>]*>/gi)) {
+    const idMatch = /\sid=(["'])([^"']+)\1/i.exec(tag[0]);
+    if (idMatch?.[2]) ids.add(idMatch[2]);
   }
 
   const transformed = html
     .replace(/(<\/?)h([1-6])\b([^>]*)>/gi, (_match, slash: string, rawDepth: string, attrs: string) => {
       const nextDepth = Math.min(Number(rawDepth) + 1, 6);
-      if (slash === "</") return `</h${nextDepth}${attrs}>`;
-      const nextAttrs = attrs.replace(
-        /\bid=(["'])([^"']+)\1/i,
-        (_idMatch, quote: string, id: string) => `id=${quote}${prefix}-${id}${quote}`,
-      );
-      return `<h${nextDepth}${nextAttrs}>`;
+      return `${slash}h${nextDepth}${attrs}>`;
     })
-    .replace(
-      /(<a\b[^>]*?)\shref=(["'])#([^"']+)\2([^>]*)>/gi,
-      (match, before: string, quote: string, slug: string, after: string) => {
-        if (!ids.has(slug)) return match;
-        return `${before} href=${quote}#${prefix}-${slug}${quote}${after}>`;
-      },
-    );
+    .replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (match, name: string, attrs: string) => {
+      if (attrs === "") return match;
+      const updated = attrs
+        .replace(/\sid=(["'])([^"']+)\1/gi, (_m, quote: string, id: string) => ` id=${quote}${prefix}-${id}${quote}`)
+        .replace(/\shref=(["'])#([^"']+)\1/gi, (hrefMatch, quote: string, slug: string) =>
+          ids.has(slug) ? ` href=${quote}#${prefix}-${slug}${quote}` : hrefMatch,
+        )
+        .replace(
+          /\s(aria-labelledby|aria-describedby)=(["'])([^"']+)\2/gi,
+          (_ariaMatch, attr: string, quote: string, list: string) => {
+            const rewritten = list
+              .split(/\s+/)
+              .map((tok) => (ids.has(tok) ? `${prefix}-${tok}` : tok))
+              .join(" ");
+            return ` ${attr}=${quote}${rewritten}${quote}`;
+          },
+        );
+      return `<${name}${updated}>`;
+    });
 
   return {
     html: transformed,
