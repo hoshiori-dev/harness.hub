@@ -34,6 +34,9 @@
 3. 和 Agent 一起核对计划。
    理由在你的项目里成立的决定就保留，前提不合的就改掉，
    计划确定之后再动手搭建。
+4. 如果项目涉及多个正交主题，可以组合多个条目一起参考：
+   每个条目只做对应主题所需的最小可用约束，
+   把主题之外的选择留给项目自身或另一份专门的条目。
 
 因为 `skills/` 下只放条目，仓库里其他位置的 `SKILL.md` 都带有 `metadata.internal: "true"`，
 所以 skill 安装器只会列出这些条目。
@@ -44,35 +47,46 @@
 
 ## 条目规则
 
-每个条目都是符合 `HARNESS.md` 格式的 `skills/<name>/` 目录，主文件是 `SKILL.md`，旁边可以放其他文件。
+每个条目都是符合 `HARNESS.md` 格式的 `skills/<name>/` 目录，
+主文件是 `SKILL.md`，旁边配有供人阅读的 `README.md`，也可以放其他文件。
 `skills/` 目录下只允许放条目目录，不能放别的东西。
 在格式规范之外，hub 还要求以下几点：
 
 - **目录结构与保留文件**：
-  `skills/<name>/` 根目录下不能有 `index.html`（网站会在这个地址提供条目页面），
+  每个条目必须在 `SKILL.md` 旁边提供 `README.md`
+  （对格式规范的可达性规则豁免，`SKILL.md` 不必反向链接它）。
+  `skills/<name>/` 根目录下不能有 `index.html`
+  （网站会在这个地址提供条目页面），
   不能有符号链接，不能有以点开头的文件或目录，
   条目内任何位置也不能出现第二个 `SKILL.md`（不区分大小写）。
+- **标题规范**：
+  `README.md` 有且仅有一个非空的一级标题（`# Title`）；
+  因为 hub 中的所有条目本身就是 `HARNESS.md`，
+  `SKILL.md` 与 `README.md` 的一级标题都应省去 `Harness` 一词（由人工评审把关）。
 - **Frontmatter 与元数据**：
-  frontmatter 里必须有非空的 `license`，例如 `license: Apache-2.0`；
-  `metadata.type` 必须是 `harness-design`；
-  `metadata.tags` 是一个字符串，
-  写一个或多个全小写、用连字符连接的标签，彼此不重复，用逗号分隔，例如 `tags: open-source, library`。
-  `metadata.based-on` 为可选项，用逗号分隔一个或多个带主机名且不含账号密码的 `http://` 或 `https://` 地址，
-  URL 本身若含逗号则写成 `%2C`。
-  `metadata` 下只允许 `type`、`version`、`tags` 和 `based-on` 这四个键。
-  不能出现规范未定义的顶层键，也不能使用 `allowed-tools`；
+  `SKILL.md` 的 frontmatter 里必须有非空的 `license`，例如 `license: Apache-2.0`，
+  `metadata.type` 必须是 `harness-design`，
+  `metadata` 下只允许 `type` 和 `version` 两个键。
+  `tags`（必填）和 `based-on`（选填）统一写在 `README.md` 的 YAML frontmatter 中，
+  且 `README.md` frontmatter 不允许其他顶层键：
+  `tags` 写为全小写、连字符连接的标签 YAML 列表，彼此不重复（例如 `tags: [open-source, library]`）；
+  `based-on` 写为带主机名且不含账号密码的 `http://` 或 `https://` URL YAML 列表，彼此不重复。
+  `SKILL.md` 不能出现规范未定义的顶层键，也不能使用 `allowed-tools`；
   校验器会把所有警告一并判为不通过。
 - **链接与附带文件**：
-  条目内的相对链接必须都能在 `skills/<name>/` 内找到目标，
-  条目里的每个文件都要有链接指到，
+  `SKILL.md`、`README.md` 以及它们指向的 Markdown 文件内的相对链接都必须留在 `skills/<name>/` 内并能解析到目标，
+  除 `README.md` 外条目里的每个文件都要能从 `SKILL.md` 到达，
   任何相对链接都不能超出条目目录之外。
   引用外部资料（包括本仓库其他位置的文件）时，请写完整 URL 或直接用文字说明。
   `SKILL.md` 旁边的其他文件应紧扣主题，不绑死在单个项目上；
   实在避不开项目信息的地方，要在 `SKILL.md` 里写清楚替换什么、怎么替换。
-  网站只在 `/skills/<name>/` 下直接提供 Markdown（`.md`）文件，
+  网站在 `/skills/<name>/` 把 `README.md`、文件树和 `SKILL.md` 合在同一个页面里展示，
+  并只在 `/skills/<name>/` 下直接提供 Markdown（`.md`）文件，
   其他附带文件会在新窗口跳转到 GitHub 浏览。
-- **语言、隐私与范围**：
+- **最小约束、可组合性、语言与隐私**：
   所有文件都用英文写作，保持通用，不能包含私有项目名称、主机名、路径或凭证。
+  条目应当只陈述满足主题所需的最小可用约束，
+  不在主题之外做过度约束（例如绑定特定托管平台或无关的项目管理方式），以便与 hub 中的其他条目组合使用。
   条目可以覆盖整套 harness，也可以只覆盖明确说明的一部分，
   `description` 和 `SKILL.md` 的导言都要写清楚属于哪一种，部分条目还要交代哪些部分留给读者自行设计。
   条目在声明的范围内必须足够完整，让没装插件的 Agent 单凭这些文件就能设计并搭建出对应内容：
