@@ -35,7 +35,7 @@ so you can pair it with your project's general harness or other hub entries:
   choosing target clients and a weakest supported model tier,
   deriving client adapters from one portable source and tracking workarounds,
   authoring and testing skills against that model floor alongside portable scripts and MCP servers,
-  gating release archives (`dist/<name>-<version>.zip`) plus tag-verified publishing,
+  gating release archives (`dist/<name>-<version>.zip`) plus version-bump or tag-triggered publishing,
   and (optionally) Spec-Driven Development plus threat-model-grounded code review.
 - **Left open:** general repository layout and entrypoint budgets,
   container sandboxing and secret scanning, formatting and lint stacks,
@@ -50,7 +50,8 @@ Before generating files from [SKILL.md](SKILL.md), settle six choices with your 
 2. **Weakest supported model tier:** what is the lowest-capability model that must run your shipped skills reliably?
 3. **Catalogs and runtimes:** `skills/` alone, or also `mcp/`, client-specific `agents/`,
    and Agent Plugins v1.1.0 `hooks/`—and how should shipped scripts declare dependencies?
-4. **Release distribution shape:** full plugin zip only, or also standalone per-skill zips with SHA-256 checksums?
+4. **Release trigger and distribution shape:** auto-release when a `plugin.json` version bump lands on the default branch,
+   trigger on explicit tags, or distribute via git only—and ship the full plugin zip alone or also standalone per-skill zips with SHA-256 checksums?
 5. **Spec-Driven Development:** adopt living 1-to-1 specs (`spec-anchored`), lightweight per-change specs (`spec-first`),
    or keep acceptance scenarios directly beside each skill's tests?
 6. **Review shape and security disclosure:** a threat-model matrix for human review only,
@@ -61,7 +62,7 @@ Before generating files from [SKILL.md](SKILL.md), settle six choices with your 
 
 - [Client Scope, Compatibility, and Adapter Generation](references/client-compatibility.md):
   portable-only vs. adapted client scope, three-tier client adaptation, explicit client registry,
-  root isolation, release archive and README link validation, two-stage release publishing,
+  root isolation, release archive and README link validation, version-bump vs. tag-triggered two-stage publishing,
   compatibility watch register, and local CLI validation.
 - [Skill Authoring, Catalogs, Portability, and Behavioral Testing](references/skill-and-catalog-design.md):
   capability-floor trade-offs, leading words, client-independent instructions and shared blocks,

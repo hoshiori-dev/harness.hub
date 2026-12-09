@@ -140,21 +140,41 @@ the archive builder (for example `just dist`) builds `dist/<name>-<version>.zip`
 
 ## Plugin release mechanism
 
-Separate routine pull requests from versioned release publishing through human-triggered tags and least-privilege stages
-(omit archive publishing stages when distributing solely via git or marketplaces):
+Separate routine pull requests from versioned release publishing through human-triggered releases and least-privilege stages
+(omit archive publishing stages when distributing solely via git or marketplaces).
+Ordinary changes leave `plugin.json#version` untouched.
 
-- **Human-triggered version bump and tag:** ordinary changes leave `plugin.json#version` untouched.
-  To release, a human bumps `plugin.json#version` (valid SemVer, strictly monotonic relative to the default branch and existing release tags),
-  updates release notes (for example `CHANGELOG.md`), lands the change on the default branch, and pushes a `v<version>` tag.
-- **Pre-publish verification gates:** verify on the tagged commit that:
-  1) the tag points to an ancestor of the default branch (for example `git merge-base --is-ancestor HEAD origin/main`);
-  2) `v<version>` is valid SemVer matching `plugin.json#version` exactly;
-  3) the full verification suite (lint, types, tests, plugin/spec checks, harness self-check, and git-history secret scan) passes before building release artifacts.
-- **Checksums and release notes:** emit SHA-256 checksums (`<name>-<version>.zip.sha256` and, when shipping per-skill archives, `skills-sha256sums.txt`),
-  and—when maintaining a changelog—extract the matching `## [<version>]` section from `CHANGELOG.md` as release notes.
-- **Two-stage least-privilege release pipeline:** split automated release workflows into two stages so write tokens never run build scripts:
-  1) `verify-and-build` (read-only repository permissions): runs all gates, builds and validates archives plus SHA-256 checksums, and uploads the verified release bundle artifact;
-  2) `publish` (release-write permissions only after `verify-and-build` succeeds): downloads the verified bundle and creates the release without running repository build scripts.
+### Choosing a release trigger pattern
+
+Give one default and clear selection criteria rather than leaving teams to mix triggers inconsistently:
+
+- **Default (recommended when merging to the protected default branch is the human release decision): version-bump auto-release on the default branch.**
+  Trigger the release workflow on pushes to the protected default branch that modify `plugin.json`
+  (plus a manual dispatch fallback from the default branch).
+  Run a deterministic release-plan check (for example `release_plan`) supporting two explicit modes:
+  - **Push mode (for example `--before <sha>`):** compare `plugin.json#version` at `HEAD` against the prior commit (skipping that comparison on initial commits or when `plugin.json` is newly added), and exit cleanly (`should_release=false`) when `version` is unchanged—such as metadata-only `plugin.json` edits;
+  - **Manual dispatch mode (for example `--dispatch`):** skip the `--before` check and compare `HEAD`'s `plugin.json#version` directly against existing `v<semver>` tags, emitting `should_release=false` only when `v<version>` already exists so maintainers can retry failed publishes or release after fix commits without touching `plugin.json`.
+  In both modes, require `HEAD`'s `plugin.json#version` to be strictly greater under **SemVer 2.0.0 precedence** (numerical major/minor/patch and pre-release precedence such as `1.2.0-rc.1 < 1.2.0`, never lexicographical string sorting) than every existing `v<semver>` tag and the prior commit's version—failing loudly on downgrades or out-of-order versions, detecting pre-release suffixes automatically, and emitting release metadata (such as target `tag` `v<version>`, `prerelease` flag, and target `sha`).
+  Serialize release runs with **non-cancelling** concurrency (for example `cancel-in-progress: false` in GitHub Actions or `resource_group` in GitLab CI) so back-to-back merges queue rather than dropping an earlier release, and re-verify SemVer tag order right before creating the tag and publishing.
+  Because only an authorised human maintainer can merge a version bump into the protected default branch,
+  release authority stays human-only without manual tag drift.
+- **Alternative (when the team separates merge timing from release timing): explicit `v<version>` tag push.**
+  A human bumps `plugin.json#version` (strictly greater under SemVer 2.0.0 precedence than the default branch and existing tags),
+  updates release notes (for example `CHANGELOG.md`), merges to the default branch,
+  and pushes a `v<version>` tag when ready to publish.
+
+### Pre-publish gates, checksums, and two-stage pipeline
+
+- **Pre-publish verification gates:** verify before building release artifacts that:
+  1) under version-bump auto-release, the release-plan check confirms the version is untagged and strictly greater under SemVer 2.0.0 precedence than prior commits/tags on the default branch (or cleanly exits to skip packaging and publishing when `should_release=false`);
+     under explicit tag push, the tagged commit is an ancestor of the default branch (for example `git merge-base --is-ancestor HEAD origin/main`), `v<version>` equals `plugin.json#version` exactly, and the version satisfies SemVer 2.0.0 precedence against prior tags;
+  2) the full verification suite (lint, types, tests, plugin/spec checks, harness self-check, and git-history secret scan) passes cleanly.
+- **Checksums, pre-release flags, and release notes:** emit SHA-256 checksums (`<name>-<version>.zip.sha256` and, when shipping per-skill archives, `skills-sha256sums.txt`),
+  mark SemVer pre-release versions (`X.Y.Z-<prerelease>`) as pre-releases automatically,
+  and generate release notes either from the hosting platform's release-notes config or by extracting the matching `## [<version>]` section from `CHANGELOG.md`.
+- **Two-stage least-privilege release pipeline:** split automated release workflows into two **non-cancelling** serialized stages so write tokens never run untrusted build code:
+  1) `verify-and-build` (read-only repository permissions): runs the release-plan check (or ancestry/tag parity) and—only when `should_release` is true, skipping archive build and publish cleanly when `should_release=false`—runs all verification gates, builds and validates archives plus SHA-256 checksums, and uploads the verified release bundle artifact;
+  2) `publish` (release-write permissions only after `verify-and-build` succeeds **and** `should_release` is true): re-verifies SemVer 2.0.0 tag order, downloads the verified bundle, and creates the tag (for auto-release) and release without running repository build scripts.
   Pin all external CI steps/actions and downloaded release tools by immutable revision (commit SHA) or SHA-256 checksum.
 
 ## The compatibility watch register
