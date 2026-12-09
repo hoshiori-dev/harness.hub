@@ -39,8 +39,11 @@ If the declared floor model already handles a task reliably bare, do not ship a 
 - **Directive, agent-first prose.**
   Omit conversational filler and commentary about the document itself.
   Phrase routine output conventions positively ("write one-line field notes") rather than issuing vague prohibitions ("don't write long notes").
-  When countering a **strong model default or safety boundary** (such as placing `${PLUGIN_ROOT}` in `mcp.json#command` or calling interactive `input()`),
-  **pair an explicit prohibition with the exact positive alternative** ("Never put `${PLUGIN_ROOT}` in `command`; keep `command` bare on `PATH` or `./`-relative and pass `${PLUGIN_ROOT}` in `args` or `env`").
+  When countering a **strong model default or safety boundary**,
+  **pair an explicit prohibition with the exact positive alternative**:
+  - For `mcp.json`: never put `${PLUGIN_ROOT}` in `command`; keep `command` bare on `PATH` or `./`-relative and pass `${PLUGIN_ROOT}` in `args`, `env`, or `cwd`.
+  - For `SKILL.md` script calls: Agent Plugins v1.0.0 (`§7.1`, `§9.1–§9.2`) guarantees `${PLUGIN_ROOT}` expansion only in `mcp.json` stdio subprocess configurations, whereas Agent Skills requires self-contained skills. Never invoke bundled scripts via `${PLUGIN_ROOT}/skills/...` or cross-skill `../<other>/scripts/` paths in `SKILL.md`; instead invoke only that skill's own `scripts/<file>` via skill-root relative paths, pass absolute project or workspace paths for user CLI file/directory arguments, and delegate cross-skill responsibilities at the skill level.
+  - For scripts: never call interactive `input()`; accept non-interactive CLI flags or positional arguments.
 - **Client-independent instructions and sibling routing.**
   Describe host capabilities by property ("a tool that asks the user", "a clean-context read-only subagent")
   rather than binding steps to client-specific tool names, config keys, or versions that drift silently.
@@ -186,9 +189,10 @@ Code bundled inside `skills/` or `mcp/` runs on users' machines, not inside the 
   report what failed and how to fix it;
   and default huge outputs to a bounded summary with `--full` or `--output FILE`
   (for example capping default `stdout` near ~10,000 characters so host truncation cannot hide errors).
-- **Zero repository leakage & isolated CLI tests:**
-  reference only `${PLUGIN_ROOT}` (installed plugin directory), `${PLUGIN_DATA}` (persistent plugin-data directory),
-  or relative paths inside the component directory—never internal `.agents/` paths or private hosts.
+- **Zero repository leakage, strict path separation & isolated CLI tests:**
+  - In `SKILL.md`, invoke bundled scripts strictly via skill-root relative paths (`scripts/<file>`), pass absolute project/workspace paths for CLI file or directory arguments so commands succeed when run from the skill root, and use skill-level delegation across skills—never `${PLUGIN_ROOT}` or cross-skill `../<other>/scripts/` paths in `SKILL.md` (enforced by a static regression test checking every `skills/*/SKILL.md`).
+  - Reserve `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` placeholder expansion for `mcp.json` (`args`, `env`, and `cwd`—never `command` or `url`); inside shipped scripts, read `PLUGIN_DATA` or `PLUGIN_ROOT` only as optional OS environment variables (never relying on `${...}` text substitution inside `SKILL.md`).
+  - Never reference internal `.agents/` paths, `openspec/`, or private maintainer hosts inside shipped skills or scripts.
   Verify every added or changed script in an isolated environment:
   check `--help` plus its usage example (including without optional dependencies when applicable),
   a representative success, an identical repeated run proving idempotence,

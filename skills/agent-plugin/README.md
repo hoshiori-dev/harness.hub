@@ -6,6 +6,7 @@ tags:
   - composable
 based-on:
   - https://github.com/hoshiori-dev/harness.md
+  - https://github.com/hoshiori-dev/pro-designer
   - https://github.com/ryan-minato/skills/tree/main/skills/core/great-skill-writing
   - https://github.com/ryan-minato/skills/tree/main/skills/core/agentic-writing
 ---
@@ -13,7 +14,7 @@ based-on:
 # Agent Plugin
 
 A composable harness design for repositories that ship skills,
-MCP servers, and optional client-specific components under the Agent Plugins standard.
+Model Context Protocol (MCP) servers, and optional client-specific components under the Agent Plugins standard.
 
 ## What makes a plugin repository different
 
@@ -30,10 +31,11 @@ and skills misfire on weaker models while helper scripts or copied templates bre
 This design governs only what belongs to Agent Plugins,
 so you can pair it with your project's general harness or other hub entries:
 
-- **Included:** isolating the distributable plugin root from internal project files and release archives (`dist/<name>-<version>.zip`),
+- **Included:** isolating the distributable plugin root from internal project files,
   choosing target clients and a weakest supported model tier,
   deriving client adapters from one portable source and tracking workarounds,
   authoring and testing skills against that model floor alongside portable scripts and MCP servers,
+  gating release archives (`dist/<name>-<version>.zip`) plus tag-verified publishing,
   and (optionally) Spec-Driven Development plus threat-model-grounded code review.
 - **Left open:** general repository layout and entrypoint budgets,
   container sandboxing and secret scanning, formatting and lint stacks,
@@ -41,24 +43,26 @@ so you can pair it with your project's general harness or other hub entries:
 
 ## Questions to settle before building
 
-Before generating files from [SKILL.md](SKILL.md), settle five choices with your coding agent:
+Before generating files from [SKILL.md](SKILL.md), settle six choices with your coding agent:
 
-1. **Target client scope:** one client natively, a chosen subset,
+1. **Target client scope:** portable-only with zero generated adapters, one client natively, a chosen subset,
    or multiple clients from one portable baseline with generated adapters?
 2. **Weakest supported model tier:** what is the lowest-capability model that must run your shipped skills reliably?
 3. **Catalogs and runtimes:** `skills/` alone, or also `mcp/`, client-specific `agents/`,
    and Agent Plugins v1.1.0 `hooks/`—and how should shipped scripts declare dependencies?
-4. **Spec-Driven Development:** adopt living 1-to-1 specs (`spec-anchored`), lightweight per-change specs (`spec-first`),
+4. **Release distribution shape:** full plugin zip only, or also standalone per-skill zips with SHA-256 checksums?
+5. **Spec-Driven Development:** adopt living 1-to-1 specs (`spec-anchored`), lightweight per-change specs (`spec-first`),
    or keep acceptance scenarios directly beside each skill's tests?
-5. **Review shape and security disclosure:** a threat-model matrix for human review only,
+6. **Review shape and security disclosure:** a threat-model matrix for human review only,
    one clean-context reviewer, or parallel Implementation, Security, and Pipeline reviewers—and
    is the repository public, or private with a private security channel?
 
 ## Reference files
 
 - [Client Scope, Compatibility, and Adapter Generation](references/client-compatibility.md):
-  client scope trade-offs, three-tier client adaptation, explicit client registry,
-  root isolation and `dist` archive boundaries, compatibility watch register, and local CLI validation.
+  portable-only vs. adapted client scope, three-tier client adaptation, explicit client registry,
+  root isolation, release archive and README link validation, two-stage release publishing,
+  compatibility watch register, and local CLI validation.
 - [Skill Authoring, Catalogs, Portability, and Behavioral Testing](references/skill-and-catalog-design.md):
   capability-floor trade-offs, leading words, client-independent instructions and shared blocks,
   plugin-wide description budgets, loading-frequency splits, inline vs. script vs. MCP boundaries,

@@ -67,7 +67,7 @@ and never describes one individual component:
   self-containment and canonical shared-block sync,
   per-kind and combined description character budgets,
   invocation mode portability (`disable-model-invocation` paired with client opt-outs),
-  stand-alone deposited assets, and bundled script CLI conventions.
+  stand-alone deposited assets, skill-root relative `scripts/` paths with absolute workspace CLI arguments and skill-level delegation (forbidding `${PLUGIN_ROOT}` and cross-skill script paths in `SKILL.md`), and bundled script CLI conventions.
 - **`mcp/spec.md` (when shipping MCP servers):** portable `mcp.json` schema conformance,
   allowed transports, `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` placement rules,
   credential-free `stdio` smoke-test contract, and credential non-leakage.
@@ -194,3 +194,9 @@ When a living spec disagrees with shipped skills, scripts, or manifests,
 treat the specification as an active source of falsehood that will mislead the next agent.
 Stop normal work on that component and resolve the contradiction explicitly
 by updating the spec, fixing the shipped component through a change, or deleting the obsolete spec.
+
+**Tool-upgrade hygiene for root-as-plugin repositories:**
+Upgrading specification tooling (for example `openspec init` or `openspec update`) often regenerates internal workflow skills under `.agents/skills/*/SKILL.md`
+without `metadata.internal: "true"`, which immediately exposes internal SDD workflows to external skill installers.
+Wrap every tool upgrade recipe with an idempotent post-update marker script (such as `mark-internal-skills`)
+and keep the plugin isolation check enforcing `metadata.internal: "true"` on all non-`skills/` skill files.

@@ -4,10 +4,16 @@ Read alongside [../SKILL.md](../SKILL.md) when deciding which coding-agent clien
 the plugin supports and how to ship for them without drifting manifests or workspace pollution.
 For release-archive threat modeling and review checks, also see [threat-model-and-review.md](threat-model-and-review.md).
 
-## Choosing single-client, subset, or multi-client scope
+## Choosing portable-only, single-client, subset, or multi-client scope
 
 Settle the target client scope before building adapters or generators:
 
+- **Portable-floor-only (zero generated adapters):**
+  ship only portable root files (`plugin.json`, `skills/`, and optional portable `mcp.json`, `hooks.json`, or `assets/icon.*`)
+  with zero generated client adapters (`.claude-plugin/`, `com.*`, `gen`)
+  and optionally omit local proprietary client CLIs from the development container.
+  Record this omission explicitly as a deferred premise to revisit if an unadapted target client fails to load the root package,
+  and report local `clients-validate` explicitly as deferred/unverified while relying on strict schema and zip-level archive validation.
 - **Multi-client (portable floor + adapters):**
   keep `plugin.json`, `skills/`, and `mcp.json` portable under Agent Plugins,
   generate client adapters where loaders diverge,
@@ -117,13 +123,39 @@ the archive builder (for example `just dist`) builds `dist/<name>-<version>.zip`
 - **Included:** `plugin.json`, `skills/`, optional `mcp.json` and `mcp/`,
   optional v1.1.0 `hooks.json`, `hooks/`, and `assets/`,
   generated client adapters for the chosen clients (such as `.claude-plugin/` and `mcp_config.json`),
-  supported `com.<vendor>.<client>/` directories, and user-facing root files (`README.md`, `LICENSE`, `CHANGELOG.md`).
+  supported `com.<vendor>.<client>/` directories, and user-facing root files (`README.md`, localized mirrors such as `README.zh-CN.md`, `LICENSE`, `CHANGELOG.md`).
 - **Excluded:** internal project harness and hosting directories (`.agents/`, `.claude/`, `.codex/`,
   any hosting-platform or CI directory, container specs, optional spec directories such as `openspec/` or `specs/`,
   internal `scripts/`, `AGENTS.md`, task-runner files, linter/hook configs),
   non-runtime test files, and local build outputs (`dist/`).
-- **Symlink and path-containment guard:** reject symbolic links in packaged paths and verify that every entry in both the source payload and the unpacked archive resolves strictly inside the allowed distributable paths under the plugin root (per Agent Plugins §4.1),
+- **Direct zip-entry inspection & symlink containment:** parse built zip entries directly against both the explicit allowlist and forbidden-prefix list,
+  rejecting symbolic links, leading `/`, backslashes `\`, and `..` segments in both source payloads and the zip archive without needing to unpack untrusted paths onto disk (per Agent Plugins §4.1),
   so dereferenced symlinks never smuggle internal `.agents/` or host files into `dist/<name>-<version>.zip`.
+- **Packaged `README*` relative-link check:** validate every relative Markdown link and HTML `href`/`src` inside packaged `README*` files against the archive entry set,
+  so release archives never ship broken links to excluded internal files (`AGENTS.md`, `openspec/`, `scripts/`).
+- **Optional standalone and incremental per-skill archives (`dist/skills/`):**
+  for plugins whose users also install individual skills outside plugin-native clients,
+  optionally build standalone per-skill zip packages (`dist/skills/<skill>.zip` containing only that skill's own directory, validated with the same zip-entry and symlink containment checks),
+  supporting incremental builds against the previous published release tag (for example `--changed-since-prev-tag`) and updating packaged README download links to matching release assets when those links are maintained.
+
+## Plugin release mechanism
+
+Separate routine pull requests from versioned release publishing through human-triggered tags and least-privilege stages
+(omit archive publishing stages when distributing solely via git or marketplaces):
+
+- **Human-triggered version bump and tag:** ordinary changes leave `plugin.json#version` untouched.
+  To release, a human bumps `plugin.json#version` (valid SemVer, strictly monotonic relative to the default branch and existing release tags),
+  updates release notes (for example `CHANGELOG.md`), lands the change on the default branch, and pushes a `v<version>` tag.
+- **Pre-publish verification gates:** verify on the tagged commit that:
+  1) the tag points to an ancestor of the default branch (for example `git merge-base --is-ancestor HEAD origin/main`);
+  2) `v<version>` is valid SemVer matching `plugin.json#version` exactly;
+  3) the full verification suite (lint, types, tests, plugin/spec checks, harness self-check, and git-history secret scan) passes before building release artifacts.
+- **Checksums and release notes:** emit SHA-256 checksums (`<name>-<version>.zip.sha256` and, when shipping per-skill archives, `skills-sha256sums.txt`),
+  and—when maintaining a changelog—extract the matching `## [<version>]` section from `CHANGELOG.md` as release notes.
+- **Two-stage least-privilege release pipeline:** split automated release workflows into two stages so write tokens never run build scripts:
+  1) `verify-and-build` (read-only repository permissions): runs all gates, builds and validates archives plus SHA-256 checksums, and uploads the verified release bundle artifact;
+  2) `publish` (release-write permissions only after `verify-and-build` succeeds): downloads the verified bundle and creates the release without running repository build scripts.
+  Pin all external CI steps/actions and downloaded release tools by immutable revision (commit SHA) or SHA-256 checksum.
 
 ## The compatibility watch register
 

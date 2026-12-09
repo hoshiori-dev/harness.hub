@@ -7,10 +7,11 @@ description: >-
   components. Covers root-as-plugin isolation, project-chosen client scope and
   weakest model tier, three-tier adapter derivation, skill authoring and
   clean-context behavioral testing, portable runtime and MCP contracts,
-  release archive boundaries, local real-client validation, client compatibility
-  tracking, optional Spec-Driven Development (SDD) spec architecture, plugin
-  threat modeling and typical uses, and structured clean-context code review,
-  leaving general repository harness layers to the project or companion designs.
+  release archive boundaries and least-privilege publishing, local real-client
+  validation, client compatibility tracking, optional Spec-Driven Development
+  (SDD) spec architecture, plugin threat modeling and typical uses, and
+  structured clean-context code review, leaving general repository harness
+  layers to the project or companion designs.
 license: Apache-2.0
 metadata:
   type: harness-design
@@ -46,7 +47,7 @@ companion hub entries, or dedicated layer-building skills
   three-tier client adapter derivation,
   plugin-wide skill budgets, shared-block sync, client-independent instructions, and capability-floor authoring craft,
   portable shipped script, asset, and MCP server contracts,
-  explicit release archive boundaries,
+  explicit release archive boundaries and two-stage least-privilege release publishing,
   local real-client CLI validation and risk-tiered clean-context behavioral testing,
   client compatibility tracking,
   optional Spec-Driven Development (SDD) architecture for shipped components,
@@ -103,7 +104,8 @@ verify each condition against the repository first:
   Client plugin loaders, frontmatter extensions, and placeholder rules evolve continuously,
   so client workarounds require recorded verification criteria and explicit retirement triggers.
 - **Target client scope: decided by the project, not preset.**
-  Choose between multi-client support (building on the portable floor and deriving adapters where clients diverge),
+  Choose between portable-floor-only (zero generated adapters, deferred until a target client fails to load the root package),
+  multi-client support (building on the portable floor and deriving adapters where clients diverge),
   a chosen subset of clients,
   or a single client targeted natively.
   That decision sets which client registry rows, adapter generators,
@@ -139,12 +141,14 @@ verify each condition against the repository first:
    and release archives use an explicit inclusion/exclusion boundary so internal harness files never ship to users.
    Enforced by the plugin isolation gate and archive path-containment validation.
 3. **Shipped runtime code and deposited assets are portable, stand-alone, and safe on users' machines.**
-   Bundled scripts and MCP servers declare their own runtime prerequisites,
-   use `${PLUGIN_ROOT}` (the installed plugin directory),
-   `${PLUGIN_DATA}` (the persistent plugin-data directory), or component-relative paths only,
-   follow a non-interactive CLI contract,
+   Bundled scripts and MCP servers declare their own runtime prerequisites
    and leak no repository-only paths, maintainer hosts, or unresolved template placeholders into target projects.
-   Enforced by isolated CLI/MCP smoke tests, placeholder checks, and security review.
+   `SKILL.md` invokes bundled scripts strictly via skill-root relative `scripts/` paths
+   (passing absolute workspace arguments and using skill-level delegation across skills, never `${PLUGIN_ROOT}` or `../<other>/scripts/`),
+   while `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` placeholder expansion is reserved for `mcp.json` (`args`, `env`, `cwd`)
+   (with runtime scripts reading `PLUGIN_DATA` / `PLUGIN_ROOT` only as optional OS environment variables rather than `${...}` text placeholders inside `SKILL.md`),
+   following a non-interactive CLI contract.
+   Enforced by static script-path regression checks, isolated CLI/MCP smoke tests, placeholder checks, and security review.
 4. **Shipped skills target the declared model floor, stay client-independent, and pass risk-tiered behavioral evaluation.**
    Skill instructions avoid binding steps to single-client tool names or config keys,
    keep duplicated invariants in canonical shared blocks,
@@ -225,6 +229,8 @@ Add these plugin-specific constraints:
 - **Install only chosen target client CLIs locally.**
   Place only the CLIs of the targeted clients (for example `claude`, `codex`, `agy`)
   in the local validation environment solely to test plugin loading, validation, and archive round-trips.
+  Plugins adopting the **portable-floor-only** scope may omit proprietary client CLIs from the container
+  and record `clients-validate` as deferred/unverified until a client fails to load the root package.
   Keep interactive sessions on the maintainer's own login; store no client credential in the repository.
 - **Normative schemas and documentation availability.**
   Keep the normative specifications and targeted client plugin documentation reachable in the built project's harness environment:
@@ -266,16 +272,19 @@ Add these plugin-specific knowledge boundaries:
     - OpenAI / Codex Plugins (<https://developers.openai.com/plugins.md>): `plugin.json`, skills, MCP servers, and Codex plugin packaging;
     - Antigravity Plugins (<https://antigravity.google/docs/plugins.md>): plugin bundles, skills, MCP, custom agents, and hooks;
     - plus the official plugin documentation URL for any other client registered in the project's explicit client registry.
-- **Internal plugin skills.**
-  Keep recurring internal workflows (such as scaffolding or removing a shipped component) outside `skills/` with `metadata.internal: "true"` and client symlinks where needed so external skill installers never surface them.
+- **Internal plugin skills and tool-upgrade hygiene.**
+  Keep recurring internal workflows (such as scaffolding or removing a shipped component, or OpenSpec workflows) outside `skills/` with `metadata.internal: "true"` and client symlinks where needed so external skill installers never surface them.
+  Because upgrading SDD or workflow tooling (for example `openspec init` or `openspec update`) often regenerates `.agents/skills/*/SKILL.md` without `metadata.internal: "true"`,
+  wrap every tool upgrade command with an idempotent post-update marker step (such as `mark-internal-skills`) and enforce the marker in plugin validation.
 
 ## Feedback
 
 Beyond the repository's general lint and unit-test suite, run plugin-specific verification in increasing cost:
 
 1. **Adapter drift & structural checks (fast):**
-   verify generated client adapters match portable sources (`gen --check`),
+   verify generated client adapters match portable sources (`gen --check` when adapters exist),
    internal skills carry `metadata.internal: "true"` with zero name collisions,
+   no `skills/*/SKILL.md` references `${PLUGIN_ROOT}` or cross-skill `../.../scripts/` paths,
    canonical `shared-blocks` match byte-for-byte,
    deposited `assets/` carry no unresolved template placeholders or plugin references,
    and shipped skill descriptions stay within per-kind and combined context caps.
@@ -289,9 +298,10 @@ Beyond the repository's general lint and unit-test suite, run plugin-specific ve
    verify `tools/list` schemas, and automatically invoke only read-only or fixture/dry-run-safe tools
    (validate remote `streamable-http` / `sse` entries structurally—or against an isolated mock endpoint—rather than calling live external endpoints blindly,
    and report any skipped mutating or auth-gated tools/endpoints as unverified).
-3. **Local real-client CLI & archive validation (`clients-validate`):**
-   run every targeted client's built-in validator and safe local install/uninstall checks against **both** the working tree and the unpacked release archive (`dist/<name>-<version>.zip`).
-   Because client CLIs require local installations and logins, CI cannot substitute for this step.
+3. **Local real-client CLI & archive validation (`clients-validate` / `dist-check`):**
+   validate the built archive directly (`dist-check`, checking allowlist/forbidden prefixes, symlinks, and packaged `README*` relative links),
+   and—whenever target client CLIs are installed locally (including single-client native plugins)—run every targeted client's built-in validator and safe local install/uninstall checks against **both** the working tree and the unpacked release archive (`dist/<name>-<version>.zip`).
+   Because client CLIs require local installations and logins (and portable-floor-only repos may omit them), CI cannot substitute for real-client checks; report omitted runs explicitly as deferred/unverified.
 4. **Risk-tiered behavioral skill verification on the weakest supported model tier:**
    scale clean-context subagent runs to change risk:
    run full trigger (2-of-3 attempt rule), sibling near-miss, and rubric-graded outcome evaluations on the floor tier
@@ -312,8 +322,8 @@ never infer them from green CI.
 Enforce these plugin-specific deterministic checks locally and in CI, leaving formatting, secret scanning, and commit/PR mechanics to the project's Gates layer:
 
 - **Adapter drift gate (`gen --check`):** fails whenever hand-edited generated files differ from portable declarations.
-- **Plugin isolation & catalog gate:** checks `skills/` vs. internal `metadata.internal: "true"` isolation, relative links, shared-block parity, per-kind and combined description character budgets, deposited-asset placeholder hygiene, client registry coverage, release archive inclusion/exclusion rules, and symlink/resolved-path containment (rejecting symlinks or paths escaping the allowed distributable payload on both source and unpacked archive).
-- **Version monotonicity gate:** ensures `plugin.json#version` stays valid Semantic Versioning (SemVer) and never decreases against the target branch, and—when changed relative to the target branch or during release tagging—collides with no existing release tag.
+- **Plugin isolation & catalog gate:** checks `skills/` vs. internal `metadata.internal: "true"` isolation, skill-root relative `scripts/` paths (forbidding `${PLUGIN_ROOT}` and cross-skill script paths in `skills/*/SKILL.md`), relative links, shared-block parity, per-kind and combined description character budgets, deposited-asset placeholder hygiene, client registry coverage, zip-level archive allowlist/forbidden-prefix rules, packaged `README*` relative links (`href`/`src` included), and symlink/resolved-path containment (rejecting symlinks or paths escaping the allowed distributable payload on both source and archive).
+- **Version monotonicity & release gates:** ensures `plugin.json#version` stays valid Semantic Versioning (SemVer) and never decreases against the default branch or existing release tags; when automated release publishing is enabled, release tags (`v<version>`) enforce default-branch ancestry, exact tag-to-`plugin.json#version` parity, full verification plus git-history secret scan, and validated archives (plus optional standalone/incremental per-skill zips and SHA-256 checksums) before any publish stage runs.
 - **Optional SDD gates (when SDD is adopted):** validate specification structure strictly
   (such as `openspec validate --all --strict` when using OpenSpec),
   invalidate hash-bound spec approval if pre-implementation specs change,
@@ -334,9 +344,10 @@ Within the plugin layer:
 - **Never hand-edit generated client files.**
   Edit portable declarations (`plugin.json`, `mcp.json`, client extensions) and regenerate adapters with the generator command.
 - **Human-only release and version authority.**
-  Agents and CI may build local or ephemeral `dist/<name>-<version>.zip` archives for validation.
+  Agents and CI may build local or ephemeral `dist/<name>-<version>.zip` archives (and optional per-skill zips) for validation.
   Ordinary changes leave `plugin.json#version` untouched;
-  bumping `plugin.json#version`, cutting release tags, and publishing release archives happen only on explicit human direction.
+  bumping `plugin.json#version`, updating release notes (such as `CHANGELOG.md` when maintained), pushing release tags (`v<version>`) on the default branch, and publishing release archives happen only on explicit human direction.
+  When using automated release pipelines, split them into two least-privilege stages—read-only `verify-and-build` (running gates, building archives, and generating SHA-256 checksums plus optional release notes) followed by `publish` (holding release-write scope only after `verify-and-build` succeeds)—and pin external CI steps and downloaded tools by immutable revision or SHA-256 checksum ([references/client-compatibility.md](references/client-compatibility.md)).
 - **Human-only spec approval (when SDD is adopted).**
   Agents may draft and revise component spec proposals, implement approved tasks, and archive finished specs,
   but recording spec approval before changing shipped behaviour belongs solely to a human maintainer.
@@ -383,7 +394,9 @@ Beyond the project's general completion criteria, a plugin change is ready only 
 ## Entropy
 
 - **Plugin keep-in-sync contracts:**
-  - `plugin.json`, `mcp.json`, or `com.*/agents/` <-> generated client adapters (enforced by `gen --check`);
+  - `plugin.json`, `mcp.json`, or `com.*/agents/` <-> generated client adapters (enforced by `gen --check` when adapters exist);
+  - SDD/workflow tool upgrades (such as `openspec update`) <-> `metadata.internal: "true"` on internal `.agents/skills/` (enforced by post-update marker automation and plugin isolation checks);
+  - `plugin.json#version` <-> release notes (`CHANGELOG.md` when maintained) and `v<version>` release tags;
   - `shared-blocks` canon <-> shipped skills using `<!-- shared:<id> -->` (enforced by catalog/skill validation);
   - shipped components <-> README listings (and 1-to-1 component specs when SDD is adopted);
   - shipped components and input channels <-> the `review` threat-model matrix;
@@ -398,7 +411,8 @@ Beyond the project's general completion criteria, a plugin change is ready only 
 
 Settle these project choices before scaffolding files:
 
-- **Target client scope:** multi-client on the portable floor, a chosen subset, or one client targeted natively?
+- **Target client scope:** portable-floor-only (zero generated adapters until a client fails), multi-client on the portable floor with adapters, a chosen subset, or one client targeted natively?
+- **Release distribution shape:** full plugin zip (`dist/<name>-<version>.zip`) only, or also standalone/incremental per-skill zips (`dist/skills/<skill>.zip`) with SHA-256 checksums?
 - **Weakest supported model tier:** which lowest model tier must follow and execute shipped skills reliably?
 - **Shipped catalogs:** `skills/` only, or also `mcp/`, client-specific `agents/`, and v1.1.0 `hooks/` or `assets/icon.*`?
 - **Spec-Driven Development:** adopt `spec-anchored` (living 1-to-1 specs via OpenSpec or similar), lightweight `spec-first` per-change specs, or skip SDD and keep acceptance tests beside each skill?
@@ -414,6 +428,8 @@ projects built from this file embed them into their own **Knowledge** layer
 
 - `hoshiori-dev/harness.md`: `HARNESS.md` format specification, layer separation, root-as-plugin layout, explicit client registry, adapter generation (`gen`), `client-matrix`, `compatibility-watch`, canonical `shared-blocks`, two-tier OpenSpec catalog/component spec architecture (`spec-anchored` vs. `spec-first`, hash-bound approval, artifact roles), and component-matrix threat-model & clean-context review workflow:
   <https://github.com/hoshiori-dev/harness.md>
+- `hoshiori-dev/pro-designer`: real-world Agent Plugins v1.0.0 repository demonstrating portable-floor-only zero-adapter scope, strict `SKILL.md` skill-root relative `scripts/` paths and skill-level delegation (reserving `${PLUGIN_ROOT}` for `mcp.json`), post-`openspec update` `metadata.internal: "true"` preservation, zip-level allowlist and packaged `README*` relative-link checks, optional incremental per-skill archives, and two-stage least-privilege tag-verified release publishing:
+  <https://github.com/hoshiori-dev/pro-designer>
 - `ryan-minato/skills` (`great-skill-writing`): value test (`context provision` + `output restriction`), teaching the approach across variations, instruction patterns, upfront trigger-signal scanning, information hierarchy, premature completion vs. thin legwork, pruning (`deduplicate`, `relevance`, `no-op` deletion), deferred optional-dependency script imports and non-interactive CLI conventions, 2-of-3 clean-context floor-solver vs. capable-grader evaluation, and symptom-to-cause diagnosis:
   <https://github.com/ryan-minato/skills/tree/main/skills/core/great-skill-writing>
 - `ryan-minato/skills` (`agentic-writing`): splitting files by loading frequency (weighing tool-call round trips), leading words across pretraining priors, keeping *why* on judgement-bearing rules, treating `--help` and schemas as live truth instead of stale prose caches, pairing anti-prior prohibitions with positive replacements, and explicit placeholders for caller inputs:
