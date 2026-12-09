@@ -17,6 +17,7 @@
 | --- | --- |
 | [agent-plugin](skills/agent-plugin/SKILL.md) | 发布 Agent Plugin（含 skills、MCP 服务器及可选客户端组件）的仓库，只覆盖插件层并可与其他条目组合。守住插件隔离、客户端适配、skill 测试、可选规范与代码审查，其余通用层留给项目自行选择。 |
 | [exploratory-prototype](skills/exploratory-prototype/SKILL.md) | 原型、演示或实验：一个人，Agent 每一轮都有人看着，代码一个季度内就会丢弃。有意做得很薄。 |
+| [openspec-sdd](skills/openspec-sdd/SKILL.md) | 面向 OpenSpec 规范驱动开发（SDD）及其自动化 CI/CD 门禁的可组合设计。覆盖产品规范与仓库基建边界、产物职责分离、双门禁审批与归档冻结、挂起式归档检查及分支隔离标签自动化，其余通用层留给项目自行决定。 |
 | [production-engineering](skills/production-engineering/SKILL.md) | 团队维护多年的生产代码库，改错了会影响用户、数据或资金。harness 的每一层都写全了，并由机器强制执行。 |
 | [solo-open-source-library](skills/solo-open-source-library/SKILL.md) | 一位维护者、接受外部贡献的公开库。守住公开 API 和发布，其余地方流程从简。 |
 
