@@ -21,43 +21,53 @@ Most packages separate source code from build artifacts.
 An Agent Plugin repository turns the repository root into the distributable plugin itself,
 while the same tree holds your `AGENTS.md`, knowledge files, internal project skills,
 and release scripts.
-Without clear boundaries, internal project workflows leak into users' skill installers,
-generated client manifests drift away from portable declarations,
-and helper scripts or skills built on one model fail on weaker models or other people's machines.
+Without explicit boundaries, internal workflows leak into users' skill installers,
+generated client manifests drift from portable declarations,
+and skills misfire on weaker models while helper scripts or copied templates break on other people's machines.
 
 ## Scope and boundaries
 
-This design governs only what is specific to Agent Plugins so you can combine it
-with your project's own harness or companion entries:
+This design governs only what belongs to Agent Plugins,
+so you can pair it with your project's general harness or other hub entries:
 
-- **Included:** isolating the shipped root plugin from internal project workflows,
-  choosing target client scope and the weakest supported model tier,
-  deriving client adapters mechanically from one portable source,
-  writing and evaluating skills against a chosen model floor with risk-tiered behavioral tests,
-  deciding between inline logic, bundled scripts, and MCP servers,
-  tracking client workarounds and archive boundaries (`dist/<name>-<version>.zip`),
-  and optionally pairing shipped components 1-to-1 with Spec-Driven Development (SDD).
+- **Included:** isolating the distributable plugin root from internal project files and release archives (`dist/<name>-<version>.zip`),
+  choosing target clients and a weakest supported model tier,
+  deriving client adapters from one portable source and tracking workarounds,
+  authoring and testing skills against that model floor alongside portable scripts and MCP servers,
+  and (optionally) Spec-Driven Development plus threat-model-grounded code review.
 - **Left open:** general repository layout and entrypoint budgets,
   container sandboxing and secret scanning, formatting and lint stacks,
   hosting platforms, CI wiring, branching, commit style, and team roles.
 
 ## Questions to settle before building
 
-Before generating files from [SKILL.md](SKILL.md), decide four things with your coding agent:
+Before generating files from [SKILL.md](SKILL.md), settle five choices with your coding agent:
 
-1. **Target client scope:** one client natively, a chosen subset, or multiple clients on the portable floor?
-2. **Weakest supported model tier:** which lowest model tier must follow and run your shipped skills reliably?
-3. **Catalogs and runtimes:** `skills/` alone, or also `mcp/`, client-specific `agents/`, v1.1.0 `hooks/`,
-   plus how shipped helper scripts declare dependencies?
-4. **Optional SDD adoption:** pair shipped components 1-to-1 with specs (recommended for stable releases),
-   or track acceptance scenarios directly beside each skill's tests?
+1. **Target client scope:** one client natively, a chosen subset,
+   or multiple clients from one portable baseline with generated adapters?
+2. **Weakest supported model tier:** what is the lowest-capability model that must run your shipped skills reliably?
+3. **Catalogs and runtimes:** `skills/` alone, or also `mcp/`, client-specific `agents/`,
+   and Agent Plugins v1.1.0 `hooks/`—and how should shipped scripts declare dependencies?
+4. **Spec-Driven Development:** adopt living 1-to-1 specs (`spec-anchored`), lightweight per-change specs (`spec-first`),
+   or keep acceptance scenarios directly beside each skill's tests?
+5. **Review shape and security disclosure:** a threat-model matrix for human review only,
+   one clean-context reviewer, or parallel Implementation, Security, and Pipeline reviewers—and
+   is the repository public, or private with a private security channel?
 
 ## Reference files
 
 - [Client Scope, Compatibility, and Adapter Generation](references/client-compatibility.md):
-  client scope trade-offs, three-tier adapter generation, explicit client registries,
-  root isolation and `dist` archive boundaries, compatibility watch registers, and local CLI validation.
+  client scope trade-offs, three-tier client adaptation, explicit client registry,
+  root isolation and `dist` archive boundaries, compatibility watch register, and local CLI validation.
 - [Skill Authoring, Catalogs, Portability, and Behavioral Testing](references/skill-and-catalog-design.md):
-  capability-floor trade-offs, instruction patterns, plugin-wide description budgeting,
-  loading-frequency file splits, inline vs. script vs. MCP boundaries, optional SDD pairing,
-  risk-tiered clean-context evaluation, and failure-mode diagnosis.
+  capability-floor trade-offs, leading words, client-independent instructions and shared blocks,
+  plugin-wide description budgets, loading-frequency splits, inline vs. script vs. MCP boundaries,
+  risk-tiered trigger and outcome evaluation, and failure-mode diagnosis.
+- [Spec-Driven Development for Agent Plugins](references/spec-design.md):
+  specification lifetime (`spec-anchored` vs. `spec-first`), shipped-surface vs. spec-less boundaries,
+  two-tier catalog and 1-to-1 component specs, proposal/delta/design/tasks artifact roles,
+  two-gate approval, freezing, and drift resolution.
+- [Threat Model, Typical Uses, and Code Review](references/threat-model-and-review.md):
+  two trust zones, good-faith floor-tier reading standard vs. hostile outside inputs,
+  component typical-use and threat-model matrix, review shapes, clean-context briefing,
+  structured finding forms, safe security disclosure, and convergence rules.

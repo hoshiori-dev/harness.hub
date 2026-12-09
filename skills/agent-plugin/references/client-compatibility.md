@@ -2,6 +2,7 @@
 
 Read alongside [../SKILL.md](../SKILL.md) when deciding which coding-agent clients
 the plugin supports and how to ship for them without drifting manifests or workspace pollution.
+For release-archive threat modeling and review checks, also see [threat-model-and-review.md](threat-model-and-review.md).
 
 ## Choosing single-client, subset, or multi-client scope
 
@@ -70,7 +71,10 @@ and reject `agents/` or extension directories under unsupported client namespace
 ## Illustrative client loading matrix
 
 Each project records its own verified loading facts, client versions,
-and verification dates in its `client-matrix` knowledge file.
+and verification dates in its `client-matrix` knowledge file,
+and embeds the normative Agent Plugins / Agent Skills specification URLs
+alongside each targeted client's official plugin documentation URL
+(stating what each source is authoritative for) so agents working inside the built harness consult live specs rather than relying on memory.
 The table below illustrates the typical differences across Claude Code, Codex, and Antigravity
 that motivate the three-tier adaptation pattern:
 
