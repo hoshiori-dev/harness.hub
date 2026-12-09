@@ -13,7 +13,7 @@ a duplicate copy of deterministic checks:
 
 | Change target | OpenSpec carrier | Authoritative enforcement |
 |---|---|---|
-| Shipped product behaviour, public formats, CLI/API contracts, shipped skills/agents | Active change with delta specs (`openspec/changes/<slug>/specs/`) | Living specs (`openspec/specs/`) + runnable acceptance checks |
+| Shipped product behaviour, public formats, CLI/API contracts, shipped components | Active change with delta specs (`openspec/changes/<slug>/specs/`) | Living specs (`openspec/specs/`) + runnable acceptance checks |
 | Routine harness, CI, check internals, docs, formatting, copy-only edits | Spec-less change (no OpenSpec directory; labelled `spec:skipped` in recorded mode) | Mechanical checks (`lint`, `harness-check`, CI) |
 | Large internal refactor warranting a recorded architectural decision | Spec-less change record (`skip_specs: true` in `.openspec.yaml`: proposal + design + tasks, no delta specs) | Design `Checked by` verification plan + CI checks |
 
@@ -31,7 +31,7 @@ Choose one of two domain layouts at setup and record it in `.agents/knowledge/sp
   Suited to applications, libraries, and multi-module services.
 - **Two-tier catalog + 1-to-1 component domains (`specs/<catalog>/spec.md` + `specs/<catalog>/<name>/spec.md`):**
   store shared invariants once in the catalog spec and observable behaviour
-  1-to-1 per shipped component (such as skills, MCP servers, or packaged agents).
+  1-to-1 per shipped component (such as plugins, skills, MCP servers, or packaged agents).
   Pair this with a deterministic validator check ensuring every shipped component
   has a spec and deleting a component removes its spec in the same change.
 
@@ -69,7 +69,7 @@ Omit `design.md` on wording-only or trivial changes where only one reasonable ap
    scenarios into `## MODIFIED Requirements`, because archiving replaces the whole requirement block.
 4. **Judgeable without opening code:**
    every `## Acceptance` item and scenario must be verifiable by running a command,
-   inspecting output, or executing a clean-context prompt—never subjective phrases like "code feels clean".
+   inspecting output, or executing a clean-context check—never subjective phrases like "code feels clean".
 
 ## Thin `openspec/config.yaml` vs. custom `openspec/schemas/`
 
@@ -79,9 +79,9 @@ OpenSpec reads project context and artifact guidance from `openspec/config.yaml`
 - **Small or standard projects:**
   use the built-in `spec-driven` schema and put concise `context:`, per-artifact `rules:`,
   and `operations.apply` / `operations.archive` pointers in `openspec/config.yaml`.
-- **Mature repositories with strict domain skeletons (for example skill libraries):**
+- **Mature repositories with strict domain skeletons (for example component catalogs):**
   define a custom `openspec/schemas/<name>/schema.yaml` holding fixed requirement skeletons
-  (such as `Trigger: description` with near-miss prompts and `Behavior:` / `Outcomes` scenarios)
+  (such as `Trigger:` and `Behavior:` / `Outcomes` scenarios)
   and artifact templates.
   Keep `openspec/config.yaml` thin—pointing to `.agents/knowledge/spec-workflow.md`
   and stating `apply`/`archive` guardrails—so rules never duplicate across two files.
@@ -93,49 +93,49 @@ Execute every specification change inside a single pull or merge request:
 1. **Scaffold via CLI:**
    run `openspec --help` first, then create the change with `openspec new change <slug>`
    (never hand-create `.openspec.yaml`). Set `skip_specs: true` only for spec-less design records.
-2. **Draft & Clarify:**
+2. **Draft and Clarify:**
    write `proposal.md`, delta `specs/`, and `design.md` (when warranted).
    Resolve every ambiguity with the user (one recommended option + one-sentence alternatives)
    and write answers directly into the spec so zero `[NEEDS CLARIFICATION]` markers remain.
    Run `openspec validate --all --strict --no-interactive`.
-3. **Publish package & Gate 1 (Approval):**
+3. **Publish package and Gate 1 (Approval):**
    push the branch and open a draft pull or merge request carrying only the approval package
    (keep any tool-generated `tasks.md` out of the approved package or clearly marked after-approval).
    Wait for the human maintainer to close Gate 1
-   (by adding `spec:approved` in recorded mode, or confirming in conversation/request body in conversational mode).
-4. **Reconcile & Write `tasks.md`:**
+   (by adding `spec:approved` in recorded mode, or confirming in conversation or the request body in conversational mode).
+4. **Reconcile and Write `tasks.md`:**
    list unresolved review threads, requested adjustments, and contradictions;
    confirm open items with the approver, then write ordered `tasks.md` where every task
    names its verification command or closed scenarios and no task archives the change.
-5. **Implement & Handle deviations:**
+5. **Implement and Handle deviations:**
    work task by task, ticking a task only after its verification runs and passes,
    and keeping strict validation green.
    If implementation reveals an impossible bound or missing API, stop immediately,
-   update the change package (`openspec-update-change`), obtain fresh Gate 1 approval, and continue.
-6. **Verify & Mark ready (Still unarchived):**
+   revise the active change files (via OpenSpec's update workflow or direct file edits followed by strict validation),
+   obtain fresh Gate 1 approval, and continue.
+6. **Verify and Mark ready (Still unarchived):**
    execute every Acceptance item and scenario against the running system
-   (or clean-context subagents on the weakest supported model tier for skill prompts),
+   (or clean-context subagent runs when testing prompt deliverables),
    report any unverifiable check explicitly, validate strictly,
    and mark the request ready *without archiving*.
-   In recorded/automated setups, the withheld archive gate cleanly holds merge until freeze.
-7. **Gate 2 & Freeze (Archive on branch):**
+   In automated setups, the withheld archive gate holds merge until freeze.
+7. **Gate 2 and Freeze (Archive on branch):**
    once the maintainer closes implementation review, reconcile review threads,
-   run the guardrailed local archive script (which refuses open tasks, handles `--skip-specs`,
+   run the guarded local `spec_changes archive` command (which refuses open tasks, handles `--skip-specs`,
    and validates strictly), commit the archive on the branch, and verify the archive gate reports green.
    Never edit files under `openspec/changes/archive/`; any commit after the archive commit
    reopens review.
 
 ## Authoring principles for specs and harness contracts
 
-Apply these agentic authoring habits (drawn from `great-skill-writing` and `agentic-writing`)
+Apply these authoring habits (drawn from `great-skill-writing` and `agentic-writing`)
 to `spec-workflow.md`, `openspec/config.yaml`, and custom schemas:
 
 - **One source of truth per meaning:**
   state each rule in one authoritative file and link to it;
-  tracker issues and PR descriptions carry only a `Spec:` link and status lines (`Phase:`, `Approval:`),
-  never copied spec text.
+  tracker issues and PR/MR descriptions link to the branch change directory rather than copying spec text.
 - **Environment as live truth:**
-  never cache volatile `openspec` subcommands or flags in prose contracts;
+  never cache volatile `openspec` subcommands or generated skill names in prose contracts;
   instruct agents to read `openspec --help` at runtime.
 - **Value test and model-floor calibration:**
   write contracts for the weakest model tier in scope—provide concrete traps and strict checklists
