@@ -1,0 +1,170 @@
+name: Spec Freeze Check
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+      - ready_for_review
+      - converted_to_draft
+  push:
+    branches:
+      - "{{DEFAULT_BRANCH}}"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spec-freeze-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  spec-lint:
+    name: checks / spec-lint
+    runs-on: ubuntu-latest
+    env:
+      CHANGES_DIR: "{{CHANGES_DIR}}"
+      PR_MODE: "{{PR_MODE}}"
+      SPEC_FREEZE_SCRIPT: "{{SPEC_FREEZE_SCRIPT}}"
+      EVENT_NAME: ${{ github.event_name }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout trusted base or default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Lint lightweight specs (or check default branch cleanliness)
+        run: |
+          set -euo pipefail
+          if [ ! -f "$SPEC_FREEZE_SCRIPT" ]; then
+            echo "error: missing validator at $SPEC_FREEZE_SCRIPT" >&2
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            ASKPASS_SCRIPT="$(mktemp)"
+            trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
+            printf '#!/bin/sh\ncase "$1" in *Username*) printf x-access-token;; *) printf "%s" "$GH_TOKEN";; esac\n' > "$ASKPASS_SCRIPT"
+            chmod 700 "$ASKPASS_SCRIPT"
+            GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$ASKPASS_SCRIPT" \
+              git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/origin/pr-head"
+            HEAD_SHA="$(git rev-parse refs/remotes/origin/pr-head)"
+            python3 "$SPEC_FREEZE_SCRIPT" lint --all --json \
+              --changes-dir "$CHANGES_DIR" \
+              --base "$BASE_SHA" \
+              --head "$HEAD_SHA"
+          else
+            python3 "$SPEC_FREEZE_SCRIPT" check --all --json \
+              --changes-dir "$CHANGES_DIR" \
+              --pr-mode "$PR_MODE"
+          fi
+
+  freeze-verdict:
+    if: github.event_name == 'pull_request'
+    name: Evaluate spec freeze readiness
+    runs-on: ubuntu-latest
+    outputs:
+      frozen: ${{ steps.check.outputs.frozen }}
+    env:
+      DEFAULT_BRANCH: "{{DEFAULT_BRANCH}}"
+      CHANGES_DIR: "{{CHANGES_DIR}}"
+      PR_MODE: "{{PR_MODE}}"
+      SPEC_FREEZE_SCRIPT: "{{SPEC_FREEZE_SCRIPT}}"
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      BASE_REF: ${{ github.base_ref }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      IS_DRAFT: ${{ github.event.pull_request.draft }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout trusted PR base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run freeze readiness verdict
+        id: check
+        run: |
+          set -euo pipefail
+          if [ ! -f "$SPEC_FREEZE_SCRIPT" ]; then
+            echo "error: missing validator at $SPEC_FREEZE_SCRIPT" >&2
+            exit 1
+          fi
+          ASKPASS_SCRIPT="$(mktemp)"
+          trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
+          printf '#!/bin/sh\ncase "$1" in *Username*) printf x-access-token;; *) printf "%s" "$GH_TOKEN";; esac\n' > "$ASKPASS_SCRIPT"
+          chmod 700 "$ASKPASS_SCRIPT"
+          GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$ASKPASS_SCRIPT" \
+            git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/origin/pr-head"
+          HEAD_SHA="$(git rev-parse refs/remotes/origin/pr-head)"
+
+          draft_args=()
+          if [ "$IS_DRAFT" = "true" ]; then
+            draft_args+=(--draft)
+          fi
+
+          OUT_JSON="$(mktemp)"
+          trap 'rm -f "$ASKPASS_SCRIPT" "$OUT_JSON"' EXIT
+          set +e
+          python3 "$SPEC_FREEZE_SCRIPT" check --json \
+            --changes-dir "$CHANGES_DIR" \
+            --pr-mode "$PR_MODE" \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            "${draft_args[@]}" > "$OUT_JSON"
+          rc=$?
+          set -e
+
+          cat "$OUT_JSON"
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
+            echo "error: spec lint, safety check, or invocation failed (exit $rc)" >&2
+            exit 1
+          fi
+
+          verdict="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("verdict",""))' "$OUT_JSON" 2>/dev/null || true)"
+          if [ "$rc" -eq 0 ] && [ "$verdict" = "pass" ]; then
+            if [ "$BASE_REF" = "$DEFAULT_BRANCH" ] && [ "$IS_DRAFT" != "true" ]; then
+              echo "frozen=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "frozen=false" >> "$GITHUB_OUTPUT"
+            fi
+          elif [ "$rc" -eq 1 ] && { [ "$verdict" = "awaiting-freeze" ] || [ "$verdict" = "draft-withheld" ]; }; then
+            echo "frozen=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "error: unexpected verdict ($verdict) for exit code $rc" >&2
+            exit 1
+          fi
+
+  spec-frozen:
+    if: always() && github.event_name == 'pull_request' && !cancelled() && needs.freeze-verdict.result == 'success'
+    needs: [freeze-verdict]
+    name: ${{ needs.freeze-verdict.outputs.frozen == 'true' && 'checks / spec-frozen' || 'checks / awaiting-freeze' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report freeze status
+        env:
+          FROZEN: ${{ needs.freeze-verdict.outputs.frozen }}
+        run: |
+          set -euo pipefail
+          if [ "$FROZEN" = "true" ]; then
+            echo "All lightweight change files are frozen and checked."
+          else
+            echo "Withholding checks / spec-frozen until PR is non-draft, targets default branch, and freezes active changes."
+          fi
