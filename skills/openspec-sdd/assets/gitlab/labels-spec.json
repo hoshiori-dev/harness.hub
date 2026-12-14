@@ -12,7 +12,7 @@
   {
     "name": "spec:archived",
     "color": "#006b75",
-    "description": "OpenSpec change archived on the branch with valid approval (managed by spec:labels)"
+    "description": "Archived delta matches the approved change. Review the final living specs separately."
   },
   {
     "name": "spec:skipped",

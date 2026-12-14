@@ -28,7 +28,7 @@ as an explicit opt-in departure.)*
 | Dimension | Baseline (Default) | Tier 2: Recorded Approval (Opt-in) |
 |---|---|---|
 | **Best fit** | Solo maintainers, private repos, interactive teams | Public repos, external forks, multi-approver async PRs, unattended agents |
-| **Validation & archive gate** | Strict OpenSpec validation + base-checkout withheld archive gate (`combined` or `split`) | Same strict validation + base-checkout withheld archive gate |
+| **Validation & archive gate** | Strict OpenSpec validation + withheld archive gate (`combined` or `split`) | Same strict validation + withheld archive gate |
 | **Contract approval** | Conversational in PR/session; `spec` edits require agreement, `design` follows agreed rule | `spec:approved` label triggers default-branch REST snapshot, author-authenticated record comment, and package hash lock |
 | **Privilege surface** | Read-only (`contents: read`) across every job | Adds `pull-requests: write` (GitHub `pull_request_target` on default branch) or protected `SPEC_LABELS_TOKEN` (GitLab default-branch schedule) |
 | **Files adapted** | `spec_changes.py` + `spec-checks.yml` (or `spec:check` + `spec:archive` in `spec-ci.yml`) | Baseline files + `spec-labels.yml` (or `spec:labels`) + `labels-spec.json` |
@@ -39,7 +39,7 @@ as an explicit opt-in departure.)*
 
 - **In-job path filtering:** never use workflow-level `on.paths:` filters,
   because skipping the workflow prevents required summary gate jobs from receiving a status.
-  Compute `git diff --name-only --no-renames "$BASE...$HEAD"` inside the job (disabling rename collapsing
+  Compute `git diff -z --name-only --no-renames "$BASE...$HEAD"` with a NUL-aware matcher such as GNU `grep -zE` (disabling rename collapsing
   so moving a file out of `openspec/` still triggers validation) and exit early only when
   no OpenSpec, schema, script, or synced-skill path changed (include component directories too
   if enforcing 1-to-1 component pairing).
@@ -58,7 +58,7 @@ as an explicit opt-in departure.)*
 A valid PR waiting for code review or archive should not display a red X for days.
 Withhold the required merge check cleanly while keeping CI green:
 
-- **Tamper-resistant base checkout:** on PRs targeting the default branch,
+- **GitHub base checkout:** on PRs targeting the default branch,
   check out `pull_request.base.sha`, fetch `refs/pull/<n>/head` as git objects **without checking it out**,
   and execute the **base branch's** `spec_changes.py check --no-validate`.
   A contributor PR cannot weaken its own archive gate by editing `scripts/spec_changes.py`.
@@ -72,35 +72,51 @@ Withhold the required merge check cleanly while keeping CI green:
   cannot carry over when marked ready without a new push.
 - **`combined` vs. `split` shape enforcement (`--shape`):**
   - `combined` *(default)*: holds if any own active change remains under `openspec/changes/`.
-  - `split`: allows pure-spec PRs where every active own change has **zero ticked tasks** (`tasks.done == 0`);
-    once implementation starts (`tasks.done >= 1`), holds the merge until the change archives.
+  - `split`: allows pure-spec PRs confined to `openspec/changes/` where every active own change has **zero ticked tasks** (`tasks.done == 0`);
+    hold mixed requests until archive. Review code-only follow-ups against their parent change manually.
+- Reject archived changes with open tasks, removal of active changes without an archive,
+  and living spec edits without a matching archived capability delta.
+  Reviewers check the actual fold, including missing updates and capability retirement.
 
 #### GitHub mapping (`assets/github/spec-checks.yml`)
 
 - Uses two separate jobs (`archive-verdict` + `spec-archived`) left **out** of any summary `gate` job's `needs:`.
 - `spec-archived` sets a dynamic `name:`:
   `${{ needs.archive-verdict.outputs.archived == 'true' && 'checks / spec-archived' || 'checks / awaiting-archive' }}`.
-- Require `checks / spec-archived` (never `checks / awaiting-archive`) in the default branch's ruleset.
+- Require both `checks / spec-archived` and `checks / spec` in the default branch's ruleset.
+  A required summary that fails when strict validation fails can stand in for `checks / spec`.
 - *Handled base retargeting:* `spec-checks.yml` and `spec-labels.yml` include `edited` in `pull_request` /
   `pull_request_target` triggers so retargeting a PR from a feature branch onto `{{DEFAULT_BRANCH}}`
   re-evaluates `archive-verdict` and `spec:labels`.
 
 #### GitLab mapping (`assets/gitlab/spec-ci.yml`)
 
+- Declare a matching rule directly in the root `.gitlab-ci.yml`.
+  Including the fragment alone cannot enable merge request pipelines.
+  Merge this example into existing workflow rules, preserving other project triggers:
+
+  ```yaml
+  workflow:
+    rules:
+      - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  ```
+
 - GitLab has no dynamic required check names; enable **Pipelines must succeed** instead.
 - Standard GitLab `merge_request_event` pipelines do not automatically re-run when an MR's target branch changes,
   and **Pipelines must succeed** is project-wide; therefore rule 1 of `spec:archive` (and `spec:check`) rejects
-  MRs targeting any branch other than `$CI_DEFAULT_BRANCH` so a stacked MR cannot later be retargeted
+  MRs targeting any branch other than the configured upstream default branch so a stacked MR cannot later be retargeted
   onto `$CI_DEFAULT_BRANCH` with an unguarded green pipeline.
   Projects that merge stacked MRs into non-default branches must enable **Merged Results Pipelines**
   (or re-run pipelines on target change) before relaxing that guard.
-- In `combined` mode on `$CI_DEFAULT_BRANCH`, `spec:archive` blocks active changes via `when: manual`,
-  `allow_failure: false` across depth-4 metadata and depth-6/7 `specs/` deltas (`openspec/changes/*/*`,
-  `openspec/changes/*/specs/*/*`, `openspec/changes/*/specs/*/*/*`, excluding `archive/`), putting unarchived
+- In `combined` mode on the upstream default branch, `spec:archive` blocks active changes via `when: manual`,
+  `allow_failure: false` across depth-4 metadata and nested `specs/` deltas (`openspec/changes/*/*`,
+  `openspec/changes/*/specs/**/*`, excluding `archive/`), putting unarchived
   MRs into **blocked** (not failed) until the archive commit lands.
 - In `split` mode, drop `exists:` and `when: manual` on that second rule so `spec:archive` runs automatically
-  on every `$CI_DEFAULT_BRANCH` MR (`spec_changes.py check ... --shape split` passes `0` on pure-spec, unrelated,
-  and archived MRs, and fails `1` only once tasks begin without archiving).
+  on every MR targeting the upstream default branch (`spec_changes.py check ... --shape split` passes `0` on pure-spec, unrelated,
+  and archived MRs, and returns `1` for active implementation work).
+  This opt-in GitLab variant reports a failed pipeline while waiting for archive.
 - *Tamper-resistance note:* standard GitLab MR pipelines execute the MR branch's `.gitlab-ci.yml`;
   protect CI files, `scripts/`, and `CODEOWNERS` itself via `CODEOWNERS` or GitLab Pipeline Execution Policies.
 
@@ -109,7 +125,13 @@ Withhold the required merge check cleanly while keeping CI green:
 Enable [../assets/github/spec-labels.yml](../assets/github/spec-labels.yml) (or `spec:labels` in
 [../assets/gitlab/spec-ci.yml](../assets/gitlab/spec-ci.yml)) and the corresponding `labels-spec.json`
 ([GitHub](../assets/github/labels-spec.json), [GitLab](../assets/gitlab/labels-spec.json))
-only when the repository needs machine-enforced approval tracking across forks or async reviewers:
+to record contract approval across forks or asynchronous reviews.
+
+The merge checks enforce validation and archive state. Tier 2 tracks the approved delta.
+Require a maintainer to compare the final living specs with that delta before merging,
+including on forks. Require fresh review after any new push.
+A pending record or a failed sync calls for reconciliation before sign-off.
+The label alone cannot authorize a merge.
 
 ### Three-tier-aware package hash
 
@@ -132,7 +154,7 @@ only when the repository needs machine-enforced approval tracking across forks o
    reads PR metadata/trees/events via REST (`spec_changes.py snapshot`, including `base.ref` and `merge_base`),
    and passes event variables solely via `env:`.
    On GitLab, `spec:labels` runs only on default-branch `schedule`/`web` pipelines serialized by `resource_group: spec-labels`
-   with a masked, **protected** `SPEC_LABELS_TOKEN` (Reporter + `api` scope, never running fork pipelines in the parent project),
+   with a masked, **protected** `SPEC_LABELS_TOKEN` (dedicated Developer token + `api` scope, never running fork pipelines in the parent project),
    fetches `refs/merge-requests/<iid>/head` solely for git-plumbing inspection, requires Maintainer/Owner
    (`access_level >= 40`) to approve `spec:approved`, passes `--base-ref` (`target_branch`),
    and binds each approval event to the MR diff version created at or before the label event timestamp
@@ -147,7 +169,7 @@ only when the repository needs machine-enforced approval tracking across forks o
    Any human `unlabeled spec:approved` or `labeled spec:pending` event after the latest approval withdraws approval even after archiving.
 3. **Symlinks, gitlinks, and timeouts:** any symlink (`120000`) or submodule (`160000`) inside a related change
    or referenced living spec—and any working-tree symlink inside `openspec/` before `check --all` or `archive` runs—fails closed.
-   Both GitHub (`spec-labels.yml`) and GitLab (`spec:labels`) roll back partial state fail-closed: GitHub strips `spec:approved` first
+   Cleanup is best effort when the host API fails or a job is cancelled. GitHub strips `spec:approved` first
    on `if: failure()` and withdraws any newly written record comment, GitLab withdraws newly written `"approved"` notes if `PUT` labels fails,
    both allowlist label names, GitHub keeps step `timeout-minutes` strictly shorter than the job's, and concurrency is serialized per PR/MR.
 
@@ -159,17 +181,19 @@ Copy [../assets/spec_changes.py](../assets/spec_changes.py) to `scripts/spec_cha
 (or port its behaviour to the project's script language):
 
 - `status (--base <ref> --head <ref> | --snapshot FILE) [--full]`: inspects related changes,
-  capability targets, and OpenSpec-compliant checkbox counts (ignoring fenced code blocks).
+  capability targets, and ordered and unordered checkbox counts in `tasks.md` (ignoring fenced code blocks).
+  Adapt the task reader before using a schema that tracks another file.
 - `check (--all | --base <ref> --head <ref>) [--shape combined|split] [--draft] [--no-validate]`:
   runs strict validation unless `--no-validate`, applies `--shape` and `--draft`, and exits `0` (`pass`),
   `1` (`awaiting-archive` / `draft-withheld`), or `2` (`invalid` / error).
 - `archive (--base <ref> [--head HEAD] | --change <name>...) [--message <msg>] [--no-commit]`:
   verifies clean `openspec/` working tree, refuses any open task (`- [ ]`, `- []`, `- [~]`, `- [-]`),
   backs up `openspec/` before calling `openspec archive <name> --yes` (adding `--skip-specs` when supported
-  and declared), validates strictly, atomically restores `openspec/` on failure, commits when `--message` is given,
-  and exits `0` idempotently when already archived.
+  and declared), validates strictly, atomically restores `openspec/` on failure, commits only the OpenSpec paths when `--message` is given,
+  and exits `0` idempotently when already archived. An explicit `--head` must resolve to the checked-out commit.
 - `snapshot`, `labels`, and read-only `approval` *(Tier 2)*: collect REST state (including `base.ref` and `merge_base`),
   compute label/comment plans with `--base-ref`, `--lock-design`, and optional `--include-skipped`, or inspect approval state locally without mutating remote state.
+  `approval` returns success only for active approval. An archived delta still needs final review.
 
 ### Template placeholder reference
 
@@ -186,7 +210,7 @@ Replace every `{{PLACEHOLDER}}` across the workflow assets before committing (`g
 | `{{SPEC_SYNC_COMMAND}}` / `{{GENERATED_SKILLS_PATH}}` | Optional CLI skill-sync command + path, or remove that step when not committing generated skills |
 | `{{LOCK_DESIGN_FLAG}}` | `--lock-design` if strict `design.md` pre-approval is enabled, otherwise empty string |
 | `{{SKIPPED_LABEL_FLAG}}` | `--include-skipped` to apply `spec:skipped` on non-spec PRs, otherwise empty string |
-| `{{CI_IMAGE}}` | GitLab container image with bash, git, python3 >= 3.10, node, curl, jq |
+| `{{CI_IMAGE}}` | GitLab container image with bash, GNU grep, git, python3 >= 3.10, node, curl, jq |
 
 ## 6. Rollout Order
 
@@ -194,7 +218,7 @@ Replace every `{{PLACEHOLDER}}` across the workflow assets before committing (`g
 2. Merge the Baseline workflow (`spec-checks.yml` or `spec-ci.yml`) onto the default branch
    and confirm one green default-branch push reports `checks / spec-archived`
    (required checks never observed on GitHub block all PRs).
-3. Enable the branch protection / ruleset requirement (`checks / spec-archived` on GitHub; **Pipelines must succeed** on GitLab)
-   and verify on a test PR that unarchived changes hold merge without turning red.
+3. Enable the branch protection / ruleset requirement (`checks / spec` and `checks / spec-archived` on GitHub; **Pipelines must succeed** on GitLab)
+   and verify that invalid specs block merge and a valid combined request waits for archive without turning red.
 4. *(Tier 2 only)* Sync `labels-spec.json` to the host, create protected `SPEC_LABELS_TOKEN` and schedule if on GitLab,
    and enable `spec-labels`.

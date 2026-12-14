@@ -46,9 +46,9 @@ SNAPSHOT_SCHEMA = "spec-snapshot/2"
 OUTPUT_LIMIT = 10_000
 
 FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
-DONE_TASK_RE = re.compile(r"^[ \t]*[-*+][ \t]*\[[ \t]*[xX][ \t]*\]")
+DONE_TASK_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]*\[[ \t]*[xX][ \t]*\]")
 OPEN_TASK_RE = re.compile(
-    r"^[ \t]*[-*+][ \t]*\[(?![ \t]*[xX][ \t]*\])[^\]]*\][ \t]*(.*)$"
+    r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]*\[(?![ \t]*[xX][ \t]*\])[^\]]*\][ \t]*(.*)$"
 )
 SKIP_SPECS_RE = re.compile(r"^[ \t]*skip_specs[ \t]*:[ \t]*true[ \t]*$", re.MULTILINE)
 ARCHIVE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-")
@@ -769,7 +769,7 @@ def decide_labels(
             if problem is None:
                 state = ARCHIVED
                 reason = (
-                    f"{names}: archived with valid approval at {standing['commit']}"
+                    f"{names}: archived delta matches approval at {standing['commit']}"
                 )
             else:
                 state = PENDING
@@ -1369,16 +1369,30 @@ def cmd_check(
                 check_fs_tree(root, rel)
         validated = args.no_validate or run_validator(root, args.openspec)
         changes = related_changes(source, changes_dir)
+        paths = source.changed_paths()
+        spec_only = args.shape == "split" and all(
+            path.startswith(f"{changes_dir}/") for path in paths
+        )
+        archived_specs = {
+            f"{specs_dir}/{cap}/spec.md"
+            for change in changes
+            if change["own"] and change["state"] == "archived" and not change["skip_specs"]
+            for cap in change["capabilities"]
+        }
+        for path in paths:
+            if path.startswith(f"{specs_dir}/") and path.endswith("/spec.md"):
+                if path not in archived_specs:
+                    raise Failure(f"{path} has no corresponding archived delta")
         for c in changes:
             if c["state"] == "active" and c["own"]:
-                if args.shape == "split" and c["tasks"]["done"] == 0:
+                if spec_only and c["tasks"]["done"] == 0:
                     allowed_active.append(c["name"])
                 else:
                     blocking.append(c["name"])
             elif c["state"] == "archived" and c["tasks"]["open"]:
-                warnings.append(
-                    f"archived change {c['name']} still has {c['tasks']['open']} open task(s)"
-                )
+                raise Failure(f"archived change {c['name']} still has open tasks")
+            elif c["state"] == "removed" and c["at_base"] == "active":
+                raise Failure(f"active change {c['name']} was removed without an archive")
         data = {"base": source.base_sha, "head": source.head_sha}
 
     if not validated:
@@ -1497,6 +1511,8 @@ def cmd_archive(
     else:
         head_ref = args.head or "HEAD"
         source = GitSource(root, args.base, head_ref, changes_dir, specs_dir)
+        if source.head_sha != source._resolve("HEAD", "working tree HEAD"):
+            raise Usage("archive --head must identify the checked-out commit.")
         for c in related_changes(source, changes_dir):
             if c["state"] == "active" and c["own"]:
                 targets.append(c)
@@ -1560,7 +1576,7 @@ def cmd_archive(
             committed = False
             if args.message and not args.no_commit:
                 run_git(root, "add", "-A", "--", *protected_rels)
-                run_git(root, "commit", "-m", args.message)
+                run_git(root, "commit", "--only", "-m", args.message, "--", *protected_rels)
                 committed = True
         except Exception as exc:
             _restore_trees(backups, root, protected_rels)
@@ -1701,7 +1717,7 @@ def cmd_approval(
         record_author=args.record_author,
     )
     emit(plan, args, plain_summary)
-    return 0 if plan["state"] in (APPROVED, ARCHIVED) else 1
+    return 0 if plan["state"] == APPROVED else 1
 
 
 # --- parser & entrypoint -------------------------------------------------

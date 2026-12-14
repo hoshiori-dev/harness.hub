@@ -44,12 +44,15 @@ so CI never pushes archive commits directly to `main`.
 On GitHub, a read-only `archive-verdict` job checks out the base branch and inspects the PR commits without running PR code.
 A second check job sets its reported name from that verdict: it reports passing as `checks / awaiting-archive` while a change stays open, keeping CI green during review,
 and switches to `checks / spec-archived`—the check name required by branch protection—once archiving finishes.
-On GitLab, a manual `.post` job puts unarchived merge requests into a blocked pipeline state under **Pipelines must succeed**.
+On GitLab in combined mode, a manual `.post` job puts unarchived merge requests into a blocked pipeline state under **Pipelines must succeed**.
 
+Require both strict validation and the archive check before merging.
 That read-only archive check forms the **Baseline** tier and uses zero write tokens.
 Public or multi-approver repos can add optional **Tier 2** automation on the default branch to record maintainer `spec:approved` sign-off in a workflow comment and sync `spec:*` labels.
 Because the approval hash ignores `tasks.md` and `design.md` by default,
 routine task edits or design updates will not invalidate a `spec` sign-off.
+The archived label confirms that the delta matches the approved change.
+A maintainer checks the resulting living specs before merging.
 
 Code formatting, linting, container sandboxing, secret scanning,
 commit conventions, and general code review stay outside this entry so it composes with your repository's existing harness.

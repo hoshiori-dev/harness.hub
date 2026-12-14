@@ -153,7 +153,7 @@ always stating one **recommended default derived from the project's facts** and 
    Offer `split` (a pure-spec request with zero completed tasks merges first, followed by implementation requests
    until the final request archives) when multi-week features or separate spec/code owners warrant it.
 4. **CI/CD governance tier (Baseline vs. Recorded Approval):**
-   *Default (Baseline):* strict OpenSpec validation + base-checkout withheld archive gate (`zero write tokens`),
+   *Default (Baseline):* strict OpenSpec validation + withheld archive gate (`zero write tokens`),
    with human contract approval recorded conversationally.
    Recommend **Opt-in Recorded Approval** (`spec:pending` / `spec:approved` / `spec:archived` label state machine)
    when the repository accepts external fork PRs, uses asynchronous multi-approver reviews, or runs unattended agents;
@@ -206,11 +206,11 @@ re-evaluate them whenever a project's conditions shift:
    and documented in `.agents/knowledge/spec-workflow.md` (and/or a project skill);
    untouched legacy modules are never backfilled.
    Enforced during setup and entropy sync checks.
-4. **In-PR archiving with no standing CI failure.**
+4. **In-PR archiving with a waiting state in combined mode.**
    Changes archive on their branch before merging toward the default branch (under `combined`,
    or once implementation starts under `split`), using a withheld required archive gate
-   that stays green while waiting rather than leaving builds red; CI holds no `contents: write` archive bot.
-   Enforced by the base-checkout archive gate and absence of write tokens in CI.
+   that stays green while waiting in combined mode; CI holds no `contents: write` archive bot.
+   Enforced by the archive gate and read-only validation jobs.
 5. **Runtime falsifiability and immediate drift resolution.**
    Every requirement carries scenarios verifiable by running tests, commands, or observable checks
    (never by reading diffs); any mismatch between `openspec/specs/` and live code is an active falsehood
@@ -219,7 +219,8 @@ re-evaluate them whenever a project's conditions shift:
 6. **Privileged recorded-approval automation never executes request code and fails closed.**
    When Tier 2 recorded approval is enabled, label/comment jobs run solely from the default branch,
    parse request metadata strictly as data, authenticate comment authors, reject symlinks or submodules,
-   and strip `spec:approved` on any mismatch, human withdrawal, timeout, or error.
+   and attempt to remove `spec:approved` on mismatch, withdrawal or failure.
+   A failed sync requires human reconciliation before merge.
    Enforced by workflow permissions, author-filtered record parsing, and `if: failure()` guards.
 
 ## File Structure
@@ -312,17 +313,19 @@ Enforce these deterministic gates locally and in CI
   and default-branch pushes fail whenever blocking active changes remain outside `archive/`.
   Optionally re-runs generated skill sync in CI to detect CLI drift.
 - **Withheld required archive gate (`checks / spec-archived` or `spec:archive`):**
-  on PRs targeting the default branch, checks out the **base commit**,
+  on GitHub PRs targeting the default branch, checks out the **base commit**,
   fetches the PR head as git objects without checking it out,
   and runs the base branch's `spec_changes check --no-validate`
   with the chosen `--shape` (`combined` blocks any active own change;
-  `split` allows active changes with zero ticked tasks and blocks once implementation begins)
+  `split` allows change-only requests with zero ticked tasks and blocks once implementation begins)
   and `--draft` (withholding on drafts so a draft pass never carries over on ready transition).
   Under GitHub, a carrier job reports `checks / awaiting-archive` while waiting
   (green run, merge blocked waiting for required `checks / spec-archived`);
-  under GitLab, a `.post` manual job with `allow_failure: false`
+  under GitLab combined mode, a `.post` manual job with `allow_failure: false`
   puts the pipeline in *blocked* state under **Pipelines must succeed**.
-- **Optional Tier 2 hash-bound approval gate (`spec-labels`):**
+  GitLab uses the MR pipeline checkout. Protect the CI files and helper with required owner review.
+  Its optional split mode reports failure while implementation awaits archive.
+- **Optional Tier 2 hash-bound approval tracking (`spec-labels`):**
   maintains `spec:pending`, `spec:approved`, `spec:archived` (and optional `spec:skipped`),
   verifies write-permission approvers, binds approval in one **author-authenticated** bot comment
   to a deterministic hash of own unarchived changes + target living specs
@@ -372,7 +375,10 @@ when mapping the Baseline or Tier 2 gates onto CI and adapting these bundled ref
   4. **Runtime Verification and Ready (Unarchived):** verify every `spec` scenario by execution,
      mark the PR/MR ready while the change stays unarchived (withheld archive gate holds merge cleanly).
   5. **Review Closing and In-PR Archive:** once review closes, reconcile comments, run `spec_changes archive`
-     (which verifies all tasks ticked, archives, runs strict validation, and commits), and confirm the archive gate reports green.
+     (which checks tasks, archives, validates, and commits when given `--message`).
+     Require strict validation and the archive check to pass.
+     A maintainer reviews the final living specs against the agreed delta before merge.
+     Tier 2 records approval of the delta. The archived label cannot certify the resulting living specs.
 - **Optional `split` lifecycle:**
   a pure-spec request (zero ticked tasks) merges while the change stays active in `openspec/changes/`;
   implementation requests remain held by the archive gate once tasks begin until the final request archives the change.

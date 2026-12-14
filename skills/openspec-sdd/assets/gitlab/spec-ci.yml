@@ -2,7 +2,8 @@
 # gate, and optional Tier 2 default-branch scheduled label sync.
 #
 # Include from `.gitlab-ci.yml` (`include: - local: ci/spec-ci.yml`) and declare
-# stage `spec` in `stages:`. Omit `spec:labels` when using Baseline approval.
+# stage `spec` in `stages:`. In the root file itself, add a job or workflow
+# rule matching CI_PIPELINE_SOURCE == "merge_request_event". Omit `spec:labels` when using Baseline approval.
 #
 # Tamper-resistance note: standard GitLab MR pipelines execute the MR branch's
 # `.gitlab-ci.yml` and scripts. Protect `.gitlab-ci.yml`, this include file, and
@@ -13,6 +14,7 @@
 #   grep -rn '{{[A-Z]' .gitlab-ci.yml ci/
 
 variables:
+  SPEC_TARGET_BRANCH: "{{DEFAULT_BRANCH}}"
   GIT_DEPTH: "0"
   OPENSPEC_NO_UPDATE_CHECK: "1"
   OPENSPEC_TELEMETRY: "0"
@@ -27,7 +29,7 @@ variables:
 spec:check:
   extends: .spec-base
   variables:
-    SPEC_PATH_REGEX: "{{SPEC_PATH_REGEX}}"
+    SPEC_PATH_REGEX: '{{SPEC_PATH_REGEX}}'
     GENERATED_SKILLS_PATH: "{{GENERATED_SKILLS_PATH}}"
     SHAPE: "{{SPEC_SHAPE}}"
   rules:
@@ -37,14 +39,15 @@ spec:check:
     - |
       set -euo pipefail
       if [ -n "${CI_MERGE_REQUEST_IID:-}" ]; then
-        if [ "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" != "$CI_DEFAULT_BRANCH" ]; then
-          echo "Error: OpenSpec MR checks only certify MRs targeting $CI_DEFAULT_BRANCH (got ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-unknown}; standard MR pipelines do not re-run on retargeting)." >&2
+        if [ "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" != "$SPEC_TARGET_BRANCH" ]; then
+          echo "Error: OpenSpec MR checks only certify MRs targeting $SPEC_TARGET_BRANCH (got ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-unknown}; standard MR pipelines do not re-run on retargeting)." >&2
           exit 1
         fi
         mr_head="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
-        git diff --name-only --no-renames "$CI_MERGE_REQUEST_DIFF_BASE_SHA...$mr_head" > changed.txt
+        changed="$(mktemp)"
+        git diff -z --name-only --no-renames "$CI_MERGE_REQUEST_DIFF_BASE_SHA...$mr_head" > "$changed"
         rc=0
-        grep -Eq "$SPEC_PATH_REGEX" changed.txt || rc=$?
+        grep -zEq "$SPEC_PATH_REGEX" "$changed" || rc=$?
         case "$rc" in
           0) ;;
           1)
@@ -84,30 +87,29 @@ spec:archive:
   # when an MR is retargeted, so rule 1 withholds green pipelines on non-default
   # targets (enable Merged Results Pipelines before relaxing that guard for
   # stacked MRs). In `combined` mode, rule 2 blocks active changes (`exists:`
-  # covers depth-4 metadata and depth-6/7 `specs/` deltas while excluding
+  # covers depth-4 metadata and nested `specs/` deltas while excluding
   # `archive/`); in `split` mode, drop `exists:` and `when: manual` on rule 2
   # so `spec:archive` runs automatically on every `$CI_DEFAULT_BRANCH` MR.
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME != $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME != $SPEC_TARGET_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       exists:
         - "openspec/changes/*/*"
-        - "openspec/changes/*/specs/*/*"
-        - "openspec/changes/*/specs/*/*/*"
+        - "openspec/changes/*/specs/**/*"
       when: manual
       allow_failure: false
   script:
     - |
       set -euo pipefail
-      if [ "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" != "$CI_DEFAULT_BRANCH" ]; then
-        echo "Error: spec:archive only certifies MRs targeting $CI_DEFAULT_BRANCH (got ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-unknown})." >&2
+      if [ "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" != "$SPEC_TARGET_BRANCH" ]; then
+        echo "Error: spec:archive only certifies MRs targeting $SPEC_TARGET_BRANCH (got ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-unknown})." >&2
         exit 1
       fi
       mr_head="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
       {{SPEC_CHANGES_COMMAND}} check --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --head "$mr_head" --no-validate --shape "$SHAPE"
 
 # Tier 2 only: runs exclusively on protected default-branch schedules or manual
-# web runs using a masked, protected SPEC_LABELS_TOKEN (Reporter, `api` scope).
+# web runs using a masked, protected SPEC_LABELS_TOKEN (Developer, `api` scope).
 # Never trigger on `merge_request_event` and never enable fork pipelines in parent.
 spec:labels:
   extends: .spec-base
@@ -121,7 +123,7 @@ spec:labels:
     - |
       set -euo pipefail
       if [ -z "${SPEC_LABELS_TOKEN:-}" ]; then
-        echo "SPEC_LABELS_TOKEN must be a masked, protected CI/CD variable (Reporter, api scope)." >&2
+        echo "SPEC_LABELS_TOKEN must be a masked, protected CI/CD variable (Developer, api scope)." >&2
         exit 2
       fi
       auth="PRIVATE-TOKEN: $SPEC_LABELS_TOKEN"
@@ -152,22 +154,24 @@ spec:labels:
       if [ -n "$SKIPPED_LABEL_FLAG" ]; then flags+=("$SKIPPED_LABEL_FLAG"); fi
 
       overall_rc=0
-      for iid in $(jq -r '.[].iid' requests.json); do
-        if ! (
+      jq -r '.[].iid' requests.json > request-ids.txt
+      while IFS= read -r iid; do
+        # Keep the worker outside a conditional so Bash honors errexit.
+        (
           set -euo pipefail
           api="$project/merge_requests/$iid"
           curl -fsS -H "$auth" "$api" > request.json
           base="$(jq -r '.diff_refs.base_sha // empty' request.json)"
           head="$(jq -r '.sha // empty' request.json)"
           if [ -z "$base" ] || [ -z "$head" ]; then
-            echo "!$iid lacks diff_refs/sha; skipping until calculated." >&2
-            exit 0
+            echo "!$iid lacks diff_refs/sha; cannot verify approval." >&2
+            exit 1
           fi
 
           git fetch --quiet --no-tags origin "refs/merge-requests/$iid/head"
           if [ "$(git rev-parse FETCH_HEAD)" != "$head" ]; then
-            echo "!$iid moved during fetch; deferring to next run." >&2
-            exit 0
+            echo "!$iid moved during fetch; cannot verify approval." >&2
+            exit 1
           fi
 
           fetch_all "$api/notes?sort=asc&order_by=created_at" notes.json
@@ -227,12 +231,14 @@ spec:labels:
           {{SPEC_CHANGES_COMMAND}} labels "${args[@]}" "${flags[@]}" > plan.json
           echo "!$iid:"; cat plan.json
 
-          for lbl in $(jq -r '.add[], .remove[]' plan.json); do
+          jq -e '(.add | type == "array") and (.remove | type == "array") and (.record_updates | type == "array")' plan.json > /dev/null
+          jq -r '.add[], .remove[]' plan.json > planned-labels.txt
+          while IFS= read -r lbl; do
             case "$lbl" in
               "spec:pending"|"spec:approved"|"spec:archived"|"spec:skipped") ;;
               *) echo "Refusing unexpected label: $lbl" >&2; exit 2 ;;
             esac
-          done
+          done < planned-labels.txt
 
           approved_note_id=""
           approved_rec=""
@@ -267,9 +273,13 @@ spec:labels:
             fi
             exit 1
           fi
-        ); then
+        ) &
+        worker=$!
+        if ! wait "$worker"; then
+          curl -fsS -X PUT -H "$auth" --data-urlencode "remove_labels=spec:approved" \
+            "$project/merge_requests/$iid" > /dev/null || echo "Approval cleanup failed for !$iid" >&2
           echo "ERROR: failed processing !$iid; continuing remaining MRs." >&2
           overall_rc=1
         fi
-      done
+      done < request-ids.txt
       exit "$overall_rc"
