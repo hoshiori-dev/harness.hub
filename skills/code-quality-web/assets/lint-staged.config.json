@@ -1,5 +1,0 @@
-{
-  "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,json,css}": [
-    "biome check --write --no-errors-on-unmatched --files-ignore-unknown=true"
-  ]
-}

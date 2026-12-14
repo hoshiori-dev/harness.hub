@@ -33,9 +33,9 @@ causes one to overwrite `.git/hooks/` or run duplicate checks on every commit.
 
 | Ecosystem / Repo Shape | Recommended Runner | Reason and Premise |
 | --- | --- | --- |
-| Polyglot, Go, Rust, C/C++ | `lefthook` | Single static Go binary, zero Python/Node runtime required, native parallel execution, clean `staged_files` globbing and `pre-push` split |
+| Polyglot, Node.js / Web, Go, Rust, C/C++ | `lefthook` | Org-backed static Go binary (also installable via npm/pnpm devDependency for Web), native parallel execution, clean `staged_files` globbing without needing `lint-staged`, and `pre-push` split |
 | Python-centric or declarative hooks | `pre-commit` or `prek` | Rich upstream hook ecosystem; `prek` is a drop-in Rust runner for `.pre-commit-config.yaml` with no Python runtime dependency |
-| Node.js / Web | `husky` + `lint-staged` | Native to `package.json` and `pnpm`/`npm` lockfiles; contributors need zero extra system binaries |
+| Node.js / Web (JS-native alternative) | `husky` or `simple-git-hooks` + `lint-staged` | Native to `package.json`; `lint-staged` auto-stashes partial `git add -p` hunks |
 | .NET / C# | `husky.net` | Managed in `.config/dotnet-tools.json` via `dotnet tool restore` with no Node or Python dependency |
 
 Use [assets/lefthook.yml](../assets/lefthook.yml) (copied to `lefthook.yml`)

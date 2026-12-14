@@ -25,7 +25,7 @@
 | [code-quality-python](skills/code-quality-python/SKILL.md) | 只覆盖 Python 仓库代码质量的可组合条目。涵盖 Ruff（v0.16+ 默认规则集）格式化与静态检查、ty 类型检查、Google 风格文档字符串、pre-commit 或 prek 钩子、EditorConfig 与 CI 质量门禁。 |
 | [code-quality-rust](skills/code-quality-rust/SKILL.md) | 只覆盖 Rust crate 与工作区代码质量的可组合条目。涵盖 Rust 2024 版 rustfmt 格式化、clippy 与 Cargo 工作区 lint 配置、cargo check 与 rustdoc 门禁、#[expect] 豁免规范、lefthook 钩子以及 CI。 |
 | [code-quality-shell](skills/code-quality-shell/SKILL.md) | 只覆盖 Bash 与 POSIX shell 脚本质量的可组合条目。涵盖 Google Shell 风格约定、shfmt 格式化、shellcheck 检查、bash -n 语法校验、LF 换行约束、Git hook 与 CI 门禁。 |
-| [code-quality-web](skills/code-quality-web/SKILL.md) | 只覆盖 Node.js、TypeScript、JavaScript、HTML 与 CSS/SCSS 代码质量的可组合条目。涵盖 Biome v2 默认方案、严格 tsc 类型检查、Oxlint 或 ESLint v10 Flat Config 搭配 Prettier 的备选方案、TSDoc/JSDoc、husky 与 lint-staged 以及 CI。 |
+| [code-quality-web](skills/code-quality-web/SKILL.md) | 只覆盖 Node.js、TypeScript、JavaScript、HTML 与 CSS/SCSS 代码质量的可组合条目。涵盖 Biome v2 默认方案、严格 tsc 类型检查、Oxlint 或 ESLint v10 Flat Config 搭配 Prettier 的备选方案、TSDoc/JSDoc、lefthook 钩子以及 CI。 |
 | [exploratory-prototype](skills/exploratory-prototype/SKILL.md) | 原型、演示或实验：一个人，Agent 每一轮都有人看着，代码一个季度内就会丢弃。有意做得很薄。 |
 | [openspec-sdd](skills/openspec-sdd/SKILL.md) | 面向 OpenSpec 规范驱动开发（SDD）与 CI/CD 归档门禁的可组合设计。覆盖 OpenSpec 流式差分模型、`spec`/`design`/`tasks` 三层修改权限梯度、贴合项目架构的规范目录设计、不留持续红灯的 PR 内归档门禁、对 fork 安全的标签自动化及即用型参考资产，其余通用层留给项目自行决定。 |
 | [production-engineering](skills/production-engineering/SKILL.md) | 团队维护多年的生产代码库，改错了会影响用户、数据或资金。harness 的每一层都写全了，并由机器强制执行。 |

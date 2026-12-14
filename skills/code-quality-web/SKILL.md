@@ -5,10 +5,10 @@ description: >-
   formatting, linting, TypeScript and JSDoc type checking, TSDoc and inline
   comment conventions, agent clean-code discipline, EditorConfig, Git hooks,
   and GitHub Actions or GitLab CI quality gates across TS, JS, JSX/TSX, HTML,
-  and CSS/SCSS. Defaults to Biome v2 (v2 schema), strict tsc, husky with
-  lint-staged, and an explicit framework decision tree for Oxlint or ESLint v10
-  Flat Config, leaving tests, secret scanning, deployment, sandboxing, and
-  general repository budgets to companion designs.
+  and CSS/SCSS. Defaults to Biome v2 (v2 schema), strict tsc, lefthook hooks,
+  and an explicit framework decision tree for Oxlint or ESLint v10 Flat Config,
+  leaving tests, secret scanning, deployment, sandboxing, and general repository
+  budgets to companion designs.
 license: Apache-2.0
 metadata:
   type: harness-design
@@ -37,7 +37,7 @@ and the project's general harness:
   (`Oxlint` + `Oxfmt`/`Prettier`, or ESLint v10 Flat Config + Prettier + Stylelint
   + Markuplint/`@html-eslint/eslint-plugin`), TSDoc/JSDoc without redundant TS types,
   `@ts-expect-error` and `biome-ignore` discipline, `.editorconfig`,
-  `husky` + `lint-staged` or `lefthook`, legacy adoption, and GitHub Actions
+  `lefthook` (or `husky` / `simple-git-hooks` + `lint-staged`), legacy adoption, and GitHub Actions
   plus GitLab CI pipelines.
 - **Left to the project or companion harness:** unit/integration/end-to-end test runners,
   secret scanning, bundle/runtime performance budgets, release publishing,
@@ -113,7 +113,7 @@ revisit a rule whenever a project departs from them:
    Lint waivers require rule code and reason (`// biome-ignore <rule>: <reason>`),
    dead code is deleted rather than commented out, and `git commit --no-verify` is forbidden.
 5. **Local hooks and CI enforce the same standard with zero silent waivers.**
-   `husky` + `lint-staged` (or `lefthook`) checks staged files locally,
+   `lefthook` (or `husky` / `simple-git-hooks` + `lint-staged`) checks staged files locally,
    while CI runs check-only parity jobs with zero `|| true` or `continue-on-error: true` escapes.
 
 ## Style
@@ -181,14 +181,14 @@ revisit a rule whenever a project departs from them:
 ## File Structure
 
 Assets omit leading dots where needed so this directory packages cleanly;
-place each file at the exact target path below (leaving out `lint-staged` or `biome`
-files if the decision tree selects `lefthook` or ESLint v10):
+place each file at the exact target path below (leaving out `lefthook` or `biome`
+files if the decision tree selects `husky`/`simple-git-hooks` or ESLint v10):
 
 ```text
 .editorconfig                      <- from assets/editorconfig-web (2-space indent, LF)
 biome.json                         <- from assets/biome.json (Biome v2 schema)
 tsconfig.json                      <- from assets/tsconfig-strict.json (strict TypeScript config)
-.lintstagedrc.json                 <- from assets/lint-staged.config.json (or package.json "lint-staged" key)
+lefthook.yml                       <- from assets/lefthook-web.yml (staged Biome + EditorConfig pre-commit, tsc pre-push)
 .github/workflows/web-quality.yml  <- from assets/github-web-quality.yml (GitHub Actions Modes A/B/C + gate)
 .gitlab/ci/web-quality.yml         <- from assets/gitlab-web-quality.yml (included from root .gitlab-ci.yml)
 .git-blame-ignore-revs             <- optional: initial bulk reformat SHA on legacy repositories
@@ -198,7 +198,7 @@ Link templates directly:
 - [assets/editorconfig-web](assets/editorconfig-web)
 - [assets/biome.json](assets/biome.json)
 - [assets/tsconfig-strict.json](assets/tsconfig-strict.json)
-- [assets/lint-staged.config.json](assets/lint-staged.config.json)
+- [assets/lefthook-web.yml](assets/lefthook-web.yml)
 - [assets/github-web-quality.yml](assets/github-web-quality.yml)
 - [assets/gitlab-web-quality.yml](assets/gitlab-web-quality.yml)
 
@@ -208,11 +208,14 @@ Link templates directly:
   or `>=24`, which ESLint v10 also requires) via `.nvmrc` / `package.json#engines`,
   and lock `@biomejs/biome`, `typescript`, and optional plugins in `pnpm-lock.yaml`
   or `package-lock.json` so local hooks and CI install identical binaries (`--frozen-lockfile` / `npm ci`).
-- **Hook runner:** default to **`husky` + `lint-staged`** in Node/Web repositories
-  because `package.json` already manages JavaScript devDependencies cleanly.
-  (`husky` is single-maintainer with infrequent releases; prefer **`lefthook`** in polyglot repositories,
-  large monorepos, or teams requiring organization-backed maintenance and zero Node hook startup overhead).
-  Never install both hook runners in the same repository.
+- **Hook runner:** default to **`lefthook`** (single Go binary maintained by Evil Martians,
+  installable directly via `pnpm`/`npm` devDependency or system package):
+  one `lefthook.yml` replaces both `husky` and `lint-staged` with parallel execution,
+  native `{staged_files}` globbing, and consistent conventions across polyglot repositories.
+  Alternatives for JS-only repos are **`husky` + `lint-staged`** (widely established,
+  auto-stashes `git add -p` partial staging; note `husky` itself is single-maintainer with infrequent releases)
+  or **`simple-git-hooks` + `lint-staged`** (minimalist `package.json` config).
+  Never install more than one hook runner in the same repository.
 
 ## Knowledge
 
@@ -237,8 +240,9 @@ Run checks in increasing cost while developing, keeping output compact:
 3. **Optional framework/CSS/HTML linters (when chosen by the decision tree):**
    `oxlint --type-aware`, `eslint --format compact .`, `stylelint`, or `markuplint`.
 
-**Hook split:** `husky` + `lint-staged` runs `biome check --write` (or check-only)
-on staged files in under 5 seconds at `pre-commit`,
+**Hook split:** `lefthook` runs check-only `biome check --reporter=concise`
+and `editorconfig-checker` in parallel on staged files in under 5 seconds at `pre-commit`
+(use the optional `--write` + `stage_fixed: true` variant only with whole-file staging, not `git add -p`),
 while whole-project `tsc --noEmit --pretty false` runs on `pre-push` or CI
 so type checking across workspace packages never stalls commits.
 
@@ -310,7 +314,7 @@ Settle these project choices before copying configuration templates:
 - **TypeScript strictness and runtime:** `baseline` (`strict: true`) or `strict`
   (adding `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`),
   TypeScript version (`typescript` 5.x vs. native `typescript` 7.x `tsc`), or pure JS (`allowJs` + `checkJs`)?
-- **Hook runner:** `husky` + `lint-staged` (default) or `lefthook`?
+- **Hook runner:** `lefthook` (default), `husky` + `lint-staged`, or `simple-git-hooks` + `lint-staged`?
 - **CI execution mode:** Mode A (local parity, default),
   Mode B (`pre-commit`/`prek` + `tsc`),
   or Mode C (SHA-pinned `setup-biome` + `tsc`)?
@@ -336,7 +340,9 @@ Settle these project choices before copying configuration templates:
   `eslint.config.*` format, removal of `.eslintrc.*`, and Node.js LTS requirements.
 - Stylelint (<https://stylelint.io/>) and Markuplint (<https://markuplint.dev/>):
   specialized CSS/SCSS and HTML/a11y linting.
-- `husky` (<https://typicode.github.io/husky/>), `lint-staged` (<https://github.com/lint-staged/lint-staged>),
-  and `lefthook` (<https://lefthook.dev/>): Git hook orchestration.
+- `lefthook` (<https://lefthook.dev/>): primary Git hook runner
+  (installable via npm/pnpm or native binary), with alternatives `husky` (<https://typicode.github.io/husky/>),
+  `simple-git-hooks` (<https://github.com/toplenboren/simple-git-hooks>),
+  and `lint-staged` (<https://github.com/lint-staged/lint-staged>).
 - Companion `code-quality-core` entry (<https://github.com/hoshiori-dev/harness.hub/tree/main/skills/code-quality-core>):
   cross-language clean-code, EditorConfig, hook, and CI conventions.

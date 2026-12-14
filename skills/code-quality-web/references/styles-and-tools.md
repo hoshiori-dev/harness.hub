@@ -80,12 +80,14 @@ never run Prettier and Biome formatting on the same files without disabling one.
 
 | Runner | Best fit | Trade-off |
 |---|---|---|
-| **`husky` + `lint-staged` (default)** | Standard Node.js / Web repos | Configured in `package.json` / `.lintstagedrc.json`; single-maintainer with infrequent npm releases |
-| **`lefthook`** | Monorepos and polyglot repos | Single org-backed native binary with parallel execution and no Node hook wrapper overhead |
+| **`lefthook` (default)** | Standard Web repos, monorepos, and polyglot repos | Org-backed Go binary (installable via npm/pnpm devDependency); single `lefthook.yml` with parallel execution and native `{staged_files}` filtering; check-only default avoids `git add -p` partial-staging issues |
+| **`husky` + `lint-staged`** | Existing JS-only repos already using it | Familiar `package.json` / `.lintstagedrc.json` workflow and built-in stash for `git add -p`; `husky` is single-maintainer with infrequent npm releases |
+| **`simple-git-hooks` + `lint-staged`** | Minimalist JS libraries | Zero-dependency JSON block in `package.json`; sequential hooks without built-in file filtering |
 
-Note on `lint-staged` and partial staging (`git add -p`):
+Note on `lint-staged` vs. `lefthook` and partial staging (`git add -p`):
 `lint-staged` stashes unstaged changes automatically before running formatters on staged files,
-avoiding the partial-staging corruption common in naive hook scripts.
+whereas `lefthook` defaults here to check-only `biome check` in `pre-commit`
+so partially staged commits never pull unstaged hunks via `stage_fixed: true`.
 
 ## Legacy adoption
 

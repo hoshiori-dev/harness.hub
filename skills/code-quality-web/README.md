@@ -13,6 +13,7 @@ based-on:
   - https://google.github.io/styleguide/tsguide.html
   - https://eslint.org/docs/latest/use/configure/configuration-files
   - https://oxc.rs/docs/guide/usage/linter
+  - https://lefthook.dev/
 ---
 
 # Web and Node.js Code Quality
@@ -38,7 +39,7 @@ framework decision tree when you need Oxlint, ESLint v10, Stylelint, or Markupli
   Biome v2 formatting and linting, `tsc` type checking (including `strict` flags,
   `checkJs` for pure JS, and TypeScript 7 native `tsc`), Oxlint/Oxfmt and ESLint v10 Flat Config
   alternatives, TSDoc/JSDoc rules, `@ts-expect-error` and `biome-ignore` discipline,
-  `.editorconfig`, `husky` + `lint-staged` or `lefthook`, and three CI execution modes.
+  `.editorconfig`, `lefthook` (or `husky` / `simple-git-hooks` + `lint-staged`), and three CI execution modes.
 - **Left open:** test frameworks, bundle size or Lighthouse budgets,
   secret scanning, package publishing, container sandboxing, branching rules,
   and general `AGENTS.md` line budgets.
@@ -53,7 +54,7 @@ framework decision tree when you need Oxlint, ESLint v10, Stylelint, or Markupli
 - **Frameworks and markup/SCSS:** decision tree routing Vue, Svelte, Astro,
   SCSS, and HTML/a11y projects to Oxlint (`--type-aware`) + Oxfmt/Prettier,
   or ESLint v10 Flat Config + Prettier + Stylelint + Markuplint.
-- **Hooks and CI:** `husky` + `lint-staged` (or `lefthook` for monorepos),
+- **Hooks and CI:** `lefthook` (default, installable via `pnpm`/`npm` or native binary; `husky` or `simple-git-hooks` + `lint-staged` as alternatives),
   and check-only parity jobs in GitHub Actions and GitLab CI.
 
 ## Files in this entry
@@ -65,6 +66,6 @@ framework decision tree when you need Oxlint, ESLint v10, Stylelint, or Markupli
 - Templates ready to adapt: [editorconfig-web](assets/editorconfig-web),
   [biome.json](assets/biome.json),
   [tsconfig-strict.json](assets/tsconfig-strict.json),
-  [lint-staged.config.json](assets/lint-staged.config.json),
+  [lefthook-web.yml](assets/lefthook-web.yml),
   [github-web-quality.yml](assets/github-web-quality.yml),
   and [gitlab-web-quality.yml](assets/gitlab-web-quality.yml).

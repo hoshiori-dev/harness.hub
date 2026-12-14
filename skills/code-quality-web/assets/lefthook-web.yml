@@ -1,0 +1,25 @@
+# Target path: lefthook.yml
+# Install hooks locally with: pnpm exec lefthook install
+# (Do not install alongside husky, simple-git-hooks, or pre-commit.)
+
+pre-commit:
+  parallel: true
+  commands:
+    biome-check:
+      glob: "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc,css}"
+      run: >-
+        pnpm exec biome check --reporter=concise
+        --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      # Optional auto-fix mode (safe when staging whole files; avoid with `git add -p`):
+      # run: >-
+      #   pnpm exec biome check --write --reporter=concise
+      #   --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      # stage_fixed: true
+    editorconfig:
+      run: editorconfig-checker {staged_files}
+
+pre-push:
+  parallel: false
+  commands:
+    typecheck:
+      run: pnpm exec tsc --noEmit --pretty false

@@ -145,9 +145,9 @@ Apply these cross-language conventions alongside the active companion language e
   ([references/agent-clean-code.md](references/agent-clean-code.md)).
 - **EditorConfig and single hook runner:**
   maintain a single root `.editorconfig` verified by `editorconfig-checker` (`ec`),
-  pick one hook runner matched to the ecosystem (`lefthook` for polyglot/Go/Rust/C++,
-  `pre-commit` or `prek` for Python/declarative configs, `husky` + `lint-staged` for Node/Web,
-  or `husky.net` for .NET),
+  pick one hook runner matched to the ecosystem (`lefthook` for polyglot/Web/Go/Rust/C++,
+  `pre-commit` or `prek` for Python/declarative configs, `husky` / `simple-git-hooks` + `lint-staged`
+  as Node-native alternatives, or `husky.net` for .NET),
   keep `pre-commit` within a 5–10 second staged-only budget,
   and weigh check-only vs. `stage_fixed: true` against the `git add -p` partial-staging pitfall
   ([references/editorconfig-and-hooks.md](references/editorconfig-and-hooks.md)).
