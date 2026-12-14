@@ -1,0 +1,113 @@
+# Target path: .github/workflows/code-quality.yml
+# Replace <COMMIT_SHA> with pinned full commit SHAs and <EC_VERSION>/<EC_ARCHIVE_SHA256> with your pinned editorconfig-checker release (EC_VERSION includes leading 'v', e.g. v4.0.2).
+# If your crate has mutually exclusive features, replace `--all-features` with a feature matrix.
+# Never attach `paths:` to a workflow whose `quality-gate` job is a required branch protection check.
+
+name: Rust Code Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: code-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Mode A (default): local-parity check-only commands.
+  format-and-editorconfig:
+    name: Format & EditorConfig
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      # Mode C note: actions-rust-lang/setup-rust-toolchain reads rust-toolchain.toml,
+      # installs rustfmt/clippy, configures caching, and enables Cargo/Clippy problem matchers.
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@<COMMIT_SHA>
+        with:
+          components: rustfmt
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Install pinned editorconfig-checker
+        env:
+          EC_VERSION: "<EC_VERSION>" # Include leading 'v' (e.g., "v4.0.2") to match release tag path.
+          EC_ARCHIVE_SHA256: "<EC_ARCHIVE_SHA256>"
+        run: |
+          set -euo pipefail
+          case "${EC_VERSION}${EC_ARCHIVE_SHA256}" in
+            *"<"* | *"PLACEHOLDER"* | "")
+              echo "Configure pinned EC_VERSION and EC_ARCHIVE_SHA256 before running." >&2
+              exit 1
+              ;;
+          esac
+          tools="$(mktemp -d "$RUNNER_TEMP/quality.XXXXXXXX")"
+          trap 'rm -rf -- "$tools"' EXIT
+          cd "$tools"
+          curl -fsSL "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/${EC_VERSION}/editorconfig-checker-linux-amd64.tar.gz" -o ec.tar.gz
+          printf '%s  ec.tar.gz\n' "${EC_ARCHIVE_SHA256}" | sha256sum -c -
+          tar -xzf ec.tar.gz editorconfig-checker
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 editorconfig-checker "$HOME/.local/bin/editorconfig-checker"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check EditorConfig
+        run: editorconfig-checker
+
+  check-clippy-and-docs:
+    name: Check, Clippy & Rustdoc
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@<COMMIT_SHA>
+        with:
+          components: clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@<COMMIT_SHA>
+
+      - name: Typecheck all targets
+        run: cargo check --workspace --all-targets -q --message-format=short
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --all-features -q --message-format=short -- -D warnings
+
+      - name: Verify Rustdoc warnings
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --workspace --no-deps --all-features
+
+  quality-gate:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - format-and-editorconfig
+      - check-clippy-and-docs
+    permissions:
+      contents: read
+    steps:
+      - name: Verify all quality checks passed
+        run: |
+          if [ "${{ needs.format-and-editorconfig.result }}" != "success" ] || [ "${{ needs.check-clippy-and-docs.result }}" != "success" ]; then
+            echo "One or more Rust quality checks failed."
+            exit 1
+          fi

@@ -1,0 +1,7 @@
+# Subdirectory override for pure-C directories inside a mixed C/C++ repository.
+# Copy into each pure-C subdirectory (for example `src/c/.clang-format`) as `.clang-format`.
+# Inherits all layout settings (IndentWidth, ColumnLimit, SortIncludes) from the root `.clang-format`
+# without relying on broken `Language: C` vs `Language: Cpp` multi-document rules.
+---
+BasedOnStyle: InheritParentConfig
+PointerAlignment: Right

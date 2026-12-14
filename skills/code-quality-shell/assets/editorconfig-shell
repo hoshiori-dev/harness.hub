@@ -1,0 +1,11 @@
+# Target path: .editorconfig (merge into the repository root .editorconfig)
+# CRITICAL: end_of_line = lf is mandatory for shell scripts;
+# CRLF breaks Linux/macOS shebangs (`env: 'bash\r': No such file or directory`).
+
+[*.{sh,bash,zsh,ksh}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2

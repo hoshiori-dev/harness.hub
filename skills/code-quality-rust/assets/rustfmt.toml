@@ -1,0 +1,6 @@
+# Target path: rustfmt.toml
+# Locks Rust 2024 formatting rules and community 100-column width.
+
+edition = "2024"
+style_edition = "2024"
+max_width = 100

@@ -1,0 +1,108 @@
+# Reference GitHub Actions workflow for C and C++ code quality.
+# Copy to `.github/workflows/cpp-quality.yml` and adapt build/preset commands.
+# Use the same digest for both jobs. Build a glibc image with Bash, Git, GNU findutils,
+# CMake, Ninja, Python and one LLVM release matching local Clang, clang-format and clang-tidy.
+# Do NOT add a `paths:` filter on a workflow that supplies a required branch-protection gate.
+
+name: C and C++ Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      # CONFIGURE: Match your repository's default branch name.
+      - main
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: cpp-quality-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Mode A (default): local-parity CLI check-only commands.
+  # Mode B alternative: replace the clang-format step below with `prek run --all-files --show-diff-on-failure`
+  # (or `pre-commit run --all-files --show-diff-on-failure`) and keep `compile-and-tidy` as a separate job.
+  format:
+    name: Format (clang-format)
+    runs-on: ubuntu-latest
+    container: <REGISTRY>/cpp-toolchain@sha256:<IMAGE_DIGEST>
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Verify toolchain
+        run: clang-format --version
+
+      - name: Check formatting
+        run: |
+          git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx' \
+            | xargs -0 -r clang-format --dry-run --Werror
+
+  compile-and-tidy:
+    name: Compiler Warnings and clang-tidy
+    runs-on: ubuntu-latest
+    container: <REGISTRY>/cpp-toolchain@sha256:<IMAGE_DIGEST>
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Verify toolchain
+        run: |
+          for tool in clang clang++ clang-tidy run-clang-tidy cmake ninja nproc; do
+            command -v "$tool" || exit 1
+          done
+
+      - name: Configure with compile_commands.json
+        # CONFIGURE: Adapt flags or CMake preset; strict tier adds `-Wconversion -Wshadow`.
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DCMAKE_C_FLAGS="-Wall -Wextra -Wpedantic -Werror" \
+            -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Werror"
+
+      - name: Build (type and warning check)
+        run: cmake --build build
+
+      - name: Run clang-tidy
+        run: |
+          # CONFIGURE: Adjust source path filter or invoke `run-clang-tidy -p build -quiet -j "$(nproc)"`.
+          git ls-files -z -- 'src/*.c' 'src/*.cc' 'src/*.cpp' 'src/*.cxx' \
+            | xargs -0 -r run-clang-tidy -p build -quiet -j "$(nproc)"
+
+  # Mode C (optional GitHub-only config-reading action):
+  # If the team prefers PR annotations from a community third-party config-reading action instead of CLI scripts:
+  # - uses: cpp-linter/cpp-linter-action@<COMMIT_SHA>
+  #   with:
+  #     style: file
+  #     tidy-checks: ''   # empty string delegates check selection to root `.clang-tidy`
+  #     version: '<LLVM_MAJOR_VERSION>'
+
+  quality-gate:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+    needs: [format, compile-and-tidy]
+    if: always()
+    permissions: {}
+    steps:
+      - name: Verify all quality jobs passed
+        env:
+          FORMAT_RESULT: ${{ needs.format.result }}
+          ANALYZE_RESULT: ${{ needs.compile-and-tidy.result }}
+        run: |
+          if [ "$FORMAT_RESULT" != "success" ] || [ "$ANALYZE_RESULT" != "success" ]; then
+            echo "error: code quality checks failed (format=$FORMAT_RESULT, compile-and-tidy=$ANALYZE_RESULT)"
+            exit 1
+          fi

@@ -1,0 +1,23 @@
+# Target path: .pre-commit-config.yaml
+# Compatible with both `pre-commit` and `prek` (Rust drop-in runner).
+# Keep the rev aligned with `ruff>=0.16` in pyproject.toml and CI.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.0
+    hooks:
+      - id: ruff-check
+        # Use `--output-format concise --quiet` for compact agent diagnostics.
+        # Add `--fix` if your team prefers auto-fixing safe lints on commit.
+        args: [--output-format, concise, --quiet]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: ty-check
+        name: ty static type check
+        entry: ty check --output-format concise
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
+        # Move to `stages: [pre-push]` on large repos so commits stay under 5-10 seconds.
+        stages: [pre-commit]

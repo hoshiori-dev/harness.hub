@@ -16,6 +16,16 @@
 | 条目 | 适用于 |
 | --- | --- |
 | [agent-plugin](skills/agent-plugin/SKILL.md) | 发布 Agent Plugin（含 skills、MCP 服务器及可选客户端组件）的仓库，只覆盖插件层并可与其他条目组合。守住插件隔离、客户端适配、skill 测试、可选规范与代码审查，其余通用层留给项目自行选择。 |
+| [code-quality-config](skills/code-quality-config/SKILL.md) | 只覆盖配置与数据文件（JSON/JSONC、YAML、TOML、XML/SVG、INI/properties/.env.example）代码质量的可组合条目。把 Biome、yamlfmt 与 yamllint、taplo、xmllint 及 editorconfig-checker 接进简洁编码规范、Git hook 和 CI 门禁。 |
+| [code-quality-core](skills/code-quality-core/SKILL.md) | 可组合的代码质量核心基线，只覆盖这一层：用工具管格式、静态检查与类型检查、公共文档注释与仅说明“为什么”的行内注释、禁止静默绕过、EditorConfig、单一 Git hook 工具以及 GitHub Actions 与 GitLab CI 质量门禁。 |
+| [code-quality-cpp](skills/code-quality-cpp/SKILL.md) | 只覆盖 C 与 C++ 仓库代码质量的可组合条目。涵盖 clang-format（基于 Google 风格的 2 空格、120 列默认配置及 C/C++ 指针位置处理）、clang-tidy、编译器告警门禁、Doxygen 注释、pre-commit 或 lefthook 与 CI。 |
+| [code-quality-csharp](skills/code-quality-csharp/SKILL.md) | 只覆盖 C# 与 .NET 仓库代码质量的可组合条目。涵盖 CSharpier 格式化、通过 Directory.Build.props 与 .editorconfig 启用的 Roslyn 分析器、XML 文档注释、husky.net 钩子以及 CI 质量门禁。 |
+| [code-quality-go](skills/code-quality-go/SKILL.md) | 只覆盖 Go 仓库代码质量的可组合条目。涵盖 golangci-lint v2 格式化（gofumpt、goimports）与静态检查、go vet 与 go build 类型检查、Go 文档注释、nolintlint 约束、lefthook 钩子以及 CI。 |
+| [code-quality-markdown](skills/code-quality-markdown/SKILL.md) | 只覆盖 Markdown 文档质量的可组合条目。涵盖 rumdl 检查与格式化、不设固定列宽的语义换行习惯、markdownlint-cli2 搭配 Prettier 的备选方案、EditorConfig、Git hook 与 CI。 |
+| [code-quality-python](skills/code-quality-python/SKILL.md) | 只覆盖 Python 仓库代码质量的可组合条目。涵盖 Ruff（v0.16+ 默认规则集）格式化与静态检查、ty 类型检查、Google 风格文档字符串、pre-commit 或 prek 钩子、EditorConfig 与 CI 质量门禁。 |
+| [code-quality-rust](skills/code-quality-rust/SKILL.md) | 只覆盖 Rust crate 与工作区代码质量的可组合条目。涵盖 Rust 2024 版 rustfmt 格式化、clippy 与 Cargo 工作区 lint 配置、cargo check 与 rustdoc 门禁、#[expect] 豁免规范、lefthook 钩子以及 CI。 |
+| [code-quality-shell](skills/code-quality-shell/SKILL.md) | 只覆盖 Bash 与 POSIX shell 脚本质量的可组合条目。涵盖 Google Shell 风格约定、shfmt 格式化、shellcheck 检查、bash -n 语法校验、LF 换行约束、Git hook 与 CI 门禁。 |
+| [code-quality-web](skills/code-quality-web/SKILL.md) | 只覆盖 Node.js、TypeScript、JavaScript、HTML 与 CSS/SCSS 代码质量的可组合条目。涵盖 Biome v2 默认方案、严格 tsc 类型检查、Oxlint 或 ESLint v10 Flat Config 搭配 Prettier 的备选方案、TSDoc/JSDoc、lefthook 钩子以及 CI。 |
 | [exploratory-prototype](skills/exploratory-prototype/SKILL.md) | 原型、演示或实验：一个人，Agent 每一轮都有人看着，代码一个季度内就会丢弃。有意做得很薄。 |
 | [openspec-sdd](skills/openspec-sdd/SKILL.md) | 面向 OpenSpec 规范驱动开发（SDD）与 CI/CD 归档门禁的可组合设计。覆盖 OpenSpec 流式差分模型、`spec`/`design`/`tasks` 三层修改权限梯度、贴合项目架构的规范目录设计、不留持续红灯的 PR 内归档门禁、对 fork 安全的标签自动化及即用型参考资产，其余通用层留给项目自行决定。 |
 | [production-engineering](skills/production-engineering/SKILL.md) | 团队维护多年的生产代码库，改错了会影响用户、数据或资金。harness 的每一层都写全了，并由机器强制执行。 |

@@ -1,0 +1,21 @@
+# Target path: lefthook.yml
+# Install hooks locally with: lefthook install
+
+pre-commit:
+  parallel: true
+  commands:
+    fmt-check:
+      glob: "*.go"
+      run: golangci-lint fmt --diff {staged_files}
+    editorconfig:
+      run: editorconfig-checker {staged_files}
+
+pre-push:
+  parallel: false
+  commands:
+    go-vet:
+      run: go vet ./...
+    go-typecheck-tests:
+      run: go test -run=^$ ./...
+    golangci-lint:
+      run: golangci-lint run ./...

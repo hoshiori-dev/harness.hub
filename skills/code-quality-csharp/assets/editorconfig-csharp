@@ -1,0 +1,70 @@
+# EditorConfig for C# and .NET repositories.
+# Copy to repository root as `.editorconfig`.
+# In .NET, the Roslyn compiler reads naming, code-style, and diagnostic severity rules directly from this file
+# when <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild> is set in Directory.Build.props.
+# NOTE: When using CSharpier, keep layout formatting out of `dotnet format whitespace` so the two never conflict.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+
+# Braces and var preferences (Microsoft C# Coding Conventions)
+csharp_new_line_before_open_brace = all
+csharp_style_var_for_built_in_types = false:suggestion
+csharp_style_var_when_type_is_apparent = true:warning
+csharp_style_var_elsewhere = false:suggestion
+csharp_prefer_braces = true:warning
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_prefer_primary_constructors = false:none
+
+# Naming rules: interfaces start with I, private instance fields use _camelCase
+dotnet_naming_rule.interface_should_be_pascal_case_with_i.severity = warning
+dotnet_naming_rule.interface_should_be_pascal_case_with_i.symbols = interface_symbols
+dotnet_naming_rule.interface_should_be_pascal_case_with_i.style = begins_with_i
+
+dotnet_naming_symbols.interface_symbols.applicable_kinds = interface
+dotnet_naming_symbols.interface_symbols.applicable_accessibilities = *
+
+dotnet_naming_style.begins_with_i.required_prefix = I
+dotnet_naming_style.begins_with_i.capitalization = pascal_case
+
+dotnet_naming_rule.private_fields_underscore_camel_case.severity = warning
+dotnet_naming_rule.private_fields_underscore_camel_case.symbols = private_instance_fields
+dotnet_naming_rule.private_fields_underscore_camel_case.style = underscore_camel_case
+
+dotnet_naming_symbols.private_instance_fields.applicable_kinds = field
+dotnet_naming_symbols.private_instance_fields.applicable_accessibilities = private, private_protected
+dotnet_naming_symbols.private_instance_fields.required_modifiers = none
+
+dotnet_naming_style.underscore_camel_case.required_prefix = _
+dotnet_naming_style.underscore_camel_case.capitalization = camel_case
+
+# Nullable and analyzer severity escalation examples
+# Unused private members and unnecessary usings are dead code
+dotnet_diagnostic.IDE0051.severity = warning
+dotnet_diagnostic.IDE0052.severity = warning
+dotnet_diagnostic.IDE0005.severity = warning
+# Nullability warnings fail the build when TreatWarningsAsErrors=true
+dotnet_diagnostic.CS8600.severity = error
+dotnet_diagnostic.CS8602.severity = error
+dotnet_diagnostic.CS8603.severity = error
+dotnet_diagnostic.CS8604.severity = error
+
+# CONFIGURE: For `strict` tier or public libraries, enforce missing XML doc comments:
+# dotnet_diagnostic.CS1591.severity = warning
+
+[*.{csproj,props,targets,xml,config}]
+indent_style = space
+indent_size = 2
+
+[*.json]
+indent_style = space
+indent_size = 2

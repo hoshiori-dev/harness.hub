@@ -1,0 +1,70 @@
+# Target path: .gitlab/ci/config-quality.yml
+# Modular module: include from root `.gitlab-ci.yml` alongside `workflow:` (with MR duplicate suppression),
+# `stages: [quality, gate]`, and a single root `quality-gate` job checking `ci-markers/*.ok` (`when: always`).
+# Pin image by immutable digest (<IMAGE_DIGEST>); never set allow_failure: true on quality gates.
+# Standalone root `.gitlab-ci.yml` snippet (uncomment only if not included from a shared root):
+# workflow:
+#   rules:
+#     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#       when: never
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# stages: [quality, gate]
+
+# Mode A (default): local-parity CLI checks across active config formats.
+# Mode B alternative: install pre-commit/prek in the tooling image and run `pre-commit run --all-files --show-diff-on-failure`.
+config-quality:
+  stage: quality
+  # Use a pinned image containing Bash, Git and the config tools below.
+  image: <REGISTRY>/config-tools@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
+  script:
+    - |
+      bash -euo pipefail <<'SCRIPT'
+      # Verify downloads when building the image. Keep this list in sync with enabled checks.
+      for tool in git mktemp biome yamlfmt yamllint taplo xmllint editorconfig-checker; do
+        command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
+      done
+      biome check --reporter=summary .
+      yamlfmt -lint .
+      yamllint -f parsable .
+      taplo fmt --check
+      taplo lint
+      # Check enumeration separately so Git errors cannot look like an empty tree.
+      file_list="$(mktemp)"
+      trap 'rm -f -- "$file_list"' EXIT
+      git ls-files -z -- '*.xml' '*.svg' '*.csproj' '*.props' > "$file_list"
+      xml_files=()
+      while IFS= read -r -d '' f; do
+        if [ -L "$f" ] || [ ! -f "$f" ]; then
+          echo "Expected a regular XML file." >&2
+          exit 1
+        fi
+        xml_files+=("./$f")
+      done < "$file_list"
+      if [ "${#xml_files[@]}" -gt 0 ]; then
+        xmllint --noout "${xml_files[@]}"
+      fi
+      editorconfig-checker
+      mkdir -p ci-markers && touch ci-markers/config-quality.ok
+      SCRIPT
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/config-quality.ok
+
+# Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
+# quality-gate:
+#   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
+#   image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
+#   when: always
+#   needs:
+#     - job: config-quality
+#       artifacts: true
+#   script:
+#     - test -f ci-markers/config-quality.ok

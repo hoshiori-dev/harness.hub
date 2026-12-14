@@ -1,0 +1,87 @@
+# Reference GitHub Actions workflow for C# code quality.
+# Copy to `.github/workflows/csharp-quality.yml` and adapt the .NET SDK version.
+# Do NOT add a `paths:` filter on a workflow that supplies a required branch-protection gate.
+
+name: C# Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      # CONFIGURE: Match your repository's default branch name.
+      - main
+
+permissions: {}
+
+concurrency:
+  group: csharp-quality-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Mode A (default): local-parity CLI check-only commands using `.config/dotnet-tools.json`.
+  # Never combine `dotnet csharpier check` with `dotnet format whitespace`: they conflict.
+  # Mode B alternative (polyglot repos): run `prek run --all-files --show-diff-on-failure`
+  # (or `pre-commit`) in `format` and keep `build-and-analyze` as a separate job.
+  format:
+    name: Format (CSharpier 1.x)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@<COMMIT_SHA>
+        with:
+          # CONFIGURE: Pin to your repo's SDK channel or global.json.
+          dotnet-version: "9.0.x"
+
+      - name: Restore local .NET tools and check formatting
+        run: |
+          dotnet tool restore
+          dotnet csharpier check .
+
+  build-and-analyze:
+    name: Build, Nullable, and Roslyn Analyzers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@<COMMIT_SHA>
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Restore dependencies
+        # CONFIGURE: Add `--locked-mode` when `packages.lock.json` is committed.
+        run: dotnet restore
+
+      - name: Build with Roslyn analyzers and warnings as errors
+        run: dotnet build --no-restore -warnaserror -v q -nologo
+
+  # Mode C (optional GitHub-only additions):
+  # CSharpier provides no dedicated official GitHub Action (official docs use `actions/setup-dotnet` + `dotnet csharpier check .` above).
+  # Teams wanting GitHub PR security/quality annotations may add a SHA-pinned `github/codeql-action` job.
+
+  quality-gate:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+    needs: [format, build-and-analyze]
+    if: always()
+    permissions: {}
+    steps:
+      - name: Verify all quality jobs passed
+        env:
+          FORMAT_RESULT: ${{ needs.format.result }}
+          ANALYZE_RESULT: ${{ needs.build-and-analyze.result }}
+        run: |
+          if [ "$FORMAT_RESULT" != "success" ] || [ "$ANALYZE_RESULT" != "success" ]; then
+            echo "error: C# code quality checks failed (format=$FORMAT_RESULT, build-and-analyze=$ANALYZE_RESULT)"
+            exit 1
+          fi

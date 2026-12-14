@@ -1,0 +1,35 @@
+# Reference template: copy to `.editorconfig` at the repository root
+# and adapt indent sizes or language sections to match your active stack.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Markdown: set trim_trailing_whitespace = false only if two-space hard line
+# breaks (<br>) are allowed; keep true if MD009 bans trailing spaces.
+[*.{md,mdx,markdown}]
+trim_trailing_whitespace = false
+
+[*.{py,pyi,rs,cs,fs,fsx,c,cc,cpp,cxx,h,hpp,hxx,java,kt,kts}]
+indent_size = 4
+
+# Go mandates tabs; match gofmt / gofumpt defaults.
+[*.go]
+indent_style = tab
+indent_size = 4
+
+[{Makefile,GNUmakefile,makefile,*.mk}]
+indent_style = tab
+indent_size = 4
+
+[*.{bat,cmd}]
+end_of_line = crlf
+
+[*.{patch,diff}]
+trim_trailing_whitespace = false
+insert_final_newline = unset

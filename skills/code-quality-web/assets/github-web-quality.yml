@@ -1,0 +1,99 @@
+# Target path: .github/workflows/web-quality.yml
+# Mode A (local-parity default) is active below.
+# Mode B (prek/pre-commit + separate tsc) and Mode C (SHA-pinned setup-biome)
+# alternatives are included as commented job snippets—pick one mode so jobs do not duplicate.
+name: Web Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: web-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # --- Mode A: Local-parity default (check-only commands matching local shells) ---
+  biome:
+    name: Biome format and lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@<COMMIT_SHA> # v4
+      - uses: actions/setup-node@<COMMIT_SHA> # v4
+        with:
+          node-version: "22" # >=20.19 / >=22.13 / >=24 LTS
+          cache: pnpm
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check formatting, imports, and lints
+        run: pnpm exec biome ci --reporter=concise .
+
+  typecheck:
+    name: TypeScript type check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@<COMMIT_SHA> # v4
+      - uses: actions/setup-node@<COMMIT_SHA> # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run tsc check
+        run: pnpm exec tsc --noEmit --pretty false
+
+  # --- Mode B alternative: pre-commit / prek lightweight hooks (+ keep typecheck job above) ---
+  # hooks:
+  #   name: Pre-commit quality hooks
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA> # v4
+  #       with:
+  #         persist-credentials: false
+  #     - uses: pre-commit/action@<COMMIT_SHA> # or install prek and run `prek run --all-files`
+  #       with:
+  #         extra_args: --all-files --show-diff-on-failure
+
+  # --- Mode C alternative: SHA-pinned official Biome Action (+ keep typecheck job above) ---
+  # biome-action:
+  #   name: Biome official action
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA> # v4
+  #       with:
+  #         persist-credentials: false
+  #     - uses: biomejs/setup-biome@<COMMIT_SHA> # auto-reads version from package.json / lockfile
+  #     - name: Run Biome CI
+  #       run: biome ci --reporter=concise .
+
+  quality-gate:
+    name: Web quality gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [biome, typecheck]
+    permissions: {}
+    steps:
+      - name: Require all quality jobs green
+        run: |
+          if [ "${{ needs.biome.result }}" != "success" ] || [ "${{ needs.typecheck.result }}" != "success" ]; then
+            echo "One or more Web quality jobs failed."
+            exit 1
+          fi

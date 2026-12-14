@@ -1,0 +1,39 @@
+# EditorConfig for C and C++ repositories.
+# Copy to repository root as `.editorconfig`.
+# Reference only: adapt line lengths or tab widths when choosing Core Guidelines or Linux Kernel C style.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Default: adapted Google C++ / modern C style (2 spaces, 120 columns).
+[*.{c,cc,cpp,cxx,h,hh,hpp,hxx,inl,tpp}]
+indent_style = space
+indent_size = 2
+max_line_length = 120
+
+# CONFIGURE: For C++ Core Guidelines / Microsoft 4-space style, replace the block above with:
+# [*.{c,cc,cpp,cxx,h,hh,hpp,hxx,inl,tpp}]
+# indent_style = space
+# indent_size = 4
+# max_line_length = 120
+
+# CONFIGURE: For Linux Kernel C style (8-column hard tabs, 80 columns), replace the block above with:
+# [*.{c,h}]
+# indent_style = tab
+# indent_size = 8
+# tab_width = 8
+# max_line_length = 80
+
+[CMakeLists.txt,*.cmake]
+indent_style = space
+indent_size = 2
+max_line_length = 120
+
+[Makefile,makefile,*.mk]
+indent_style = tab
+indent_size = 4

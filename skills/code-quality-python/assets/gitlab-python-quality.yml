@@ -1,0 +1,83 @@
+# Target path: .gitlab/ci/python-quality.yml
+# Modular module: include from root `.gitlab-ci.yml` alongside `workflow:` (with MR duplicate suppression),
+# `stages: [quality, gate]`, and a single root `quality-gate` job checking `ci-markers/*.ok` (`when: always`).
+# Standalone root `.gitlab-ci.yml` snippet (uncomment only if not included from a shared root):
+# workflow:
+#   rules:
+#     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#       when: never
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# stages: [quality, gate]
+
+.python-uv-base:
+  # Pin immutable digest matching your project's Python + uv baseline.
+  image: ghcr.io/astral-sh/uv@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
+  variables:
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+  cache:
+    key:
+      files:
+        - uv.lock
+    paths:
+      - .uv-cache
+
+# Mode A (local-parity default): Ruff format & lint + ty check
+python-ruff:
+  extends: .python-uv-base
+  stage: quality
+  script:
+    - uv sync --locked --no-install-project
+    - uv run --no-sync ruff format --check --quiet .
+    - uv run --no-sync ruff check --output-format concise --quiet .
+    - mkdir -p ci-markers && touch ci-markers/python-ruff.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/python-ruff.ok
+
+python-typecheck:
+  extends: .python-uv-base
+  stage: quality
+  script:
+    - uv sync --locked
+    - uv run --no-sync ty check --output-format concise
+    - mkdir -p ci-markers && touch ci-markers/python-typecheck.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/python-typecheck.ok
+
+# Mode B alternative: replace python-ruff with pre-commit/prek + keep python-typecheck
+# python-hooks:
+#   extends: .python-uv-base
+#   stage: quality
+#   script:
+#     - uv tool run prek run --all-files --show-diff-on-failure
+#     - mkdir -p ci-markers && touch ci-markers/python-hooks.ok
+#   artifacts:
+#     when: on_success
+#     expire_in: 1 day
+#     paths:
+#       - ci-markers/python-hooks.ok
+
+# Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
+# quality-gate:
+#   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
+#   image: alpine@sha256:<IMAGE_DIGEST>
+#   when: always
+#   needs:
+#     - job: python-ruff
+#       artifacts: true
+#     - job: python-typecheck
+#       artifacts: true
+#   script:
+#     - test -f ci-markers/python-ruff.ok
+#     - test -f ci-markers/python-typecheck.ok

@@ -1,0 +1,71 @@
+# Target path: .gitlab/ci/cpp-quality.yml
+# Modular module: include from root `.gitlab-ci.yml` alongside `workflow:` (with MR duplicate suppression),
+# `stages: [quality, gate]`, and a single root `quality-gate` job checking `ci-markers/*.ok` (`when: always`).
+# Standalone root `.gitlab-ci.yml` snippet (uncomment only if not included from a shared root):
+# workflow:
+#   rules:
+#     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#       when: never
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# stages: [quality, gate]
+
+.cpp-base:
+  # CONFIGURE: Pin a digest-immutable container image carrying clang-format, clang-tidy, and your build toolchain.
+  image: registry.example.invalid/ci/cpp-toolchain@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
+
+cpp-format:
+  extends: .cpp-base
+  stage: quality
+  script:
+    - |
+      git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx' \
+        | xargs -0 -r clang-format --dry-run --Werror
+    - mkdir -p ci-markers && touch ci-markers/cpp-format.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/cpp-format.ok
+
+cpp-compile-and-tidy:
+  extends: .cpp-base
+  stage: quality
+  script:
+    # CONFIGURE: Adapt configure/build commands (CMake, Meson, or Bear + Make); strict adds -Wconversion -Wshadow.
+    - |
+      cmake -S . -B build -G Ninja \
+        -DCMAKE_CXX_COMPILER=clang++ \
+        -DCMAKE_C_COMPILER=clang \
+        -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+        -DCMAKE_C_FLAGS="-Wall -Wextra -Wpedantic -Werror" \
+        -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Werror"
+    - cmake --build build
+    - |
+      git ls-files -z -- 'src/*.c' 'src/*.cc' 'src/*.cpp' 'src/*.cxx' \
+        | xargs -0 -r run-clang-tidy -p build -quiet -j "$(nproc)"
+    - mkdir -p ci-markers && touch ci-markers/cpp-compile-and-tidy.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/cpp-compile-and-tidy.ok
+
+# Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
+# quality-gate:
+#   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
+#   image: registry.example.invalid/ci/cpp-toolchain@sha256:<IMAGE_DIGEST>
+#   when: always
+#   needs:
+#     - job: cpp-format
+#       artifacts: true
+#     - job: cpp-compile-and-tidy
+#       artifacts: true
+#   script:
+#     - test -f ci-markers/cpp-format.ok
+#     - test -f ci-markers/cpp-compile-and-tidy.ok

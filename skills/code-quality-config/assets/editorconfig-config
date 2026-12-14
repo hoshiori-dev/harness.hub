@@ -1,0 +1,23 @@
+# Target path: .editorconfig (merge into the repository root .editorconfig)
+# Include only the format sections that exist in your repository.
+
+[*.{json,jsonc,yml,yaml,toml,xml,svg,ini,properties}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[{.env.example,*.env.example}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Ecosystem convention exception: .NET MSBuild XML and Maven POM files use 4-space indentation.
+[*.{csproj,props,targets}]
+indent_size = 4
+
+[pom.xml]
+indent_size = 4

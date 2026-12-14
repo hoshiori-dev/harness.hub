@@ -1,0 +1,147 @@
+# Target path: .github/workflows/shell-quality.yml
+# Demonstrates Mode A (default local-parity CLI) plus commented Mode B and Mode C options.
+# Never add a paths: filter if branch protection requires the quality-gate job.
+
+name: Shell Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: shell-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Mode A (default): install pinned shfmt + shellcheck and run syntax, format, and lint parity checks.
+  shell-lint-format:
+    name: Shell syntax, format & lint (Mode A)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Install pinned shfmt and shellcheck
+        env:
+          SHFMT_VERSION: "3.15.0"
+          SHFMT_SHA256: "<SHFMT_ARCHIVE_SHA256>"
+          SHELLCHECK_VERSION: "0.12.0"
+          SHELLCHECK_SHA256: "<SHELLCHECK_ARCHIVE_SHA256>"
+        run: |
+          set -euo pipefail
+          case "${SHFMT_SHA256}${SHELLCHECK_SHA256}" in
+            *"<"* | *"PLACEHOLDER"* | "")
+              echo "Configure pinned SHFMT_SHA256 and SHELLCHECK_SHA256 before running." >&2
+              exit 1
+              ;;
+          esac
+          tools="$(mktemp -d "$RUNNER_TEMP/quality.XXXXXXXX")"
+          trap 'rm -rf -- "$tools"' EXIT
+          cd "$tools"
+          mkdir -p "${HOME}/.local/bin"
+          curl -fsSL "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" -o shfmt
+          printf '%s  shfmt\n' "${SHFMT_SHA256}" | sha256sum -c -
+          install -m 0755 shfmt "$HOME/.local/bin/shfmt"
+          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" -o shellcheck.tar.xz
+          printf '%s  shellcheck.tar.xz\n' "${SHELLCHECK_SHA256}" | sha256sum -c -
+          tar -xJf shellcheck.tar.xz --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
+          install -m 0755 shellcheck "$HOME/.local/bin/shellcheck"
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Discover and validate shell scripts
+        run: |
+          set -euo pipefail
+          # Check enumeration separately so Git errors cannot look like an empty tree.
+          file_list="$(mktemp)"
+          trap 'rm -f -- "$file_list"' EXIT
+          git ls-files -z -- > "$file_list"
+          bash_files=()
+          posix_files=()
+          all_shell=()
+          while IFS= read -r -d '' f; do
+            f="./$f"
+            [ -f "$f" ] && [ ! -L "$f" ] || continue
+            shebang=""
+            if IFS= read -r shebang < "$f"; then :; fi
+            shebang="${shebang%$'\r'}"
+            case "$shebang" in
+              '#!/usr/bin/env bash'* | '#!/bin/bash'*)
+                bash_files+=("$f")
+                all_shell+=("$f")
+                ;;
+              '#!/bin/sh'* | '#!/usr/bin/env sh'*)
+                posix_files+=("$f")
+                all_shell+=("$f")
+                ;;
+              *)
+                case "$f" in
+                  *.bash | *.sh)
+                    bash_files+=("$f")
+                    all_shell+=("$f")
+                    ;;
+                esac
+                ;;
+            esac
+          done < "$file_list"
+
+          if [ "${#all_shell[@]}" -eq 0 ]; then
+            echo "No shell scripts found."
+            exit 0
+          fi
+
+          if [ "${#bash_files[@]}" -gt 0 ]; then
+            for f in "${bash_files[@]}"; do
+              bash -n "$f"
+            done
+          fi
+          if [ "${#posix_files[@]}" -gt 0 ]; then
+            for f in "${posix_files[@]}"; do
+              sh -n "$f"
+            done
+          fi
+
+          shfmt -i 2 -ci -bn -d "${all_shell[@]}"
+          shellcheck -f gcc -S warning "${all_shell[@]}"
+
+  # Mode B (alternative): run pre-commit / prek across all tracked files.
+  # pre-commit-all:
+  #   name: Shell pre-commit (Mode B)
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA>
+  #       with:
+  #         persist-credentials: false
+  #     - uses: actions/setup-python@<COMMIT_SHA>
+  #       with:
+  #         python-version: "3.13"
+  #     - uses: pre-commit/action@<COMMIT_SHA>
+  #       with:
+  #         extra_args: --all-files --show-diff-on-failure
+
+  # Mode C note: no first-party ShellCheck or shfmt GitHub Action is published upstream,
+  # so prefer Mode A (SHA-256 verified official releases above) or Mode B (`pre-commit`/`prek`).
+
+  quality-gate:
+    name: Shell quality gate
+    runs-on: ubuntu-latest
+    needs:
+      - shell-lint-format
+    if: always()
+    permissions:
+      contents: read
+    steps:
+      - name: Require all shell checks to pass
+        run: |
+          if [ "${{ needs.shell-lint-format.result }}" != "success" ]; then
+            echo "Shell quality check failed: ${{ needs.shell-lint-format.result }}"
+            exit 1
+          fi

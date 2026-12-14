@@ -1,0 +1,22 @@
+# Target path: .yamllint.yml
+# Aligned with .yamlfmt (2-space indent, 2-space comment padding, LF endings).
+
+extends: default
+
+rules:
+  comments:
+    # Must match .yamlfmt pad_line_comments: 2.
+    min-spaces-from-content: 2
+  comments-indentation: enable
+  document-start: disable
+  indentation:
+    spaces: 2
+    indent-sequences: consistent
+  key-duplicates: enable
+  # Keep default tool line widths without hard-failing long URLs or CI commands.
+  line-length: disable
+  new-lines:
+    type: unix
+  truthy:
+    # Set check-keys: true to require quoting "on": in GitHub Actions workflows.
+    check-keys: false

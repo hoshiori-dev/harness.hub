@@ -1,0 +1,124 @@
+# Target path: .github/workflows/config-quality.yml
+# Demonstrates Mode A (default local-parity CLI) plus commented Mode B and Mode C options.
+# Keep only steps for formats present in your repository.
+# Never add a paths: filter if branch protection requires the quality-gate job.
+
+name: Config Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: config-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Mode A (default): install pinned config tools and run exact local-parity checks.
+  config-lint-format:
+    name: Config syntax, format & lint (Mode A)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Install pinned config tools
+        env:
+          BIOME_VERSION: "2.0.0"
+          BIOME_SHA256: "<BIOME_ARCHIVE_SHA256>"
+          YAMLFMT_VERSION: "0.21.0"
+          YAMLFMT_SHA256: "<YAMLFMT_ARCHIVE_SHA256>"
+          TAPLO_VERSION: "0.9.3"
+          TAPLO_SHA256: "<TAPLO_ARCHIVE_SHA256>"
+          EC_VERSION: "3.2.0"
+          EC_SHA256: "<EC_ARCHIVE_SHA256>"
+        run: |
+          set -euo pipefail
+          case "${BIOME_SHA256}${YAMLFMT_SHA256}${TAPLO_SHA256}${EC_SHA256}" in
+            *"<"* | *"PLACEHOLDER"* | "")
+              echo "Configure pinned *_SHA256 checksums and install commands for active tools before running." >&2
+              exit 1
+              ;;
+          esac
+          # Replace this block with checksum-verified downloads for your active config tools, yamllint, and libxml2-utils.
+
+      - name: Check JSON/JSONC, YAML, TOML, XML, and EditorConfig
+        run: |
+          set -euo pipefail
+          biome check --reporter=summary .
+          yamlfmt -lint .
+          yamllint -f parsable .
+          taplo fmt --check
+          taplo lint
+          # Check enumeration separately so Git errors cannot look like an empty tree.
+          file_list="$(mktemp)"
+          trap 'rm -f -- "$file_list"' EXIT
+          git ls-files -z -- '*.xml' '*.svg' '*.csproj' '*.props' > "$file_list"
+          xml_files=()
+          while IFS= read -r -d '' f; do
+            if [ -L "$f" ] || [ ! -f "$f" ]; then
+              echo "Expected a regular XML file." >&2
+              exit 1
+            fi
+            xml_files+=("./$f")
+          done < "$file_list"
+          if [ "${#xml_files[@]}" -gt 0 ]; then
+            xmllint --noout "${xml_files[@]}"
+          fi
+          editorconfig-checker
+
+  # Mode B (alternative): run pre-commit / prek across the full repository.
+  # pre-commit-all:
+  #   name: Config pre-commit (Mode B)
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA>
+  #       with:
+  #         persist-credentials: false
+  #     - uses: actions/setup-python@<COMMIT_SHA>
+  #       with:
+  #         python-version: "3.13"
+  #     - uses: pre-commit/action@<COMMIT_SHA>
+  #       with:
+  #         extra_args: --all-files --show-diff-on-failure
+
+  # Mode C (optional GitHub-only alternative): SHA-pinned official setup action (`biomejs/setup-biome`) paired with Mode A CLI linters.
+  # biome-yamllint-actions:
+  #   name: Config actions (Mode C)
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA>
+  #       with:
+  #         persist-credentials: false
+  #     - uses: biomejs/setup-biome@<COMMIT_SHA>
+  #       with:
+  #         version: "2.0.0"
+  #     - run: biome check --reporter=summary .
+  #     - run: yamllint -f parsable .
+
+  quality-gate:
+    name: Config quality gate
+    runs-on: ubuntu-latest
+    needs:
+      - config-lint-format
+    if: always()
+    permissions:
+      contents: read
+    steps:
+      - name: Require all config checks to pass
+        run: |
+          if [ "${{ needs.config-lint-format.result }}" != "success" ]; then
+            echo "Config quality check failed: ${{ needs.config-lint-format.result }}"
+            exit 1
+          fi
