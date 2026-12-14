@@ -1,0 +1,22 @@
+[
+  {
+    "name": "spec:pending",
+    "color": "fbca04",
+    "description": "Unarchived OpenSpec change awaiting maintainer approval (managed by spec-labels)"
+  },
+  {
+    "name": "spec:approved",
+    "color": "5319e7",
+    "description": "Maintainer approved the OpenSpec contract at the recorded commit; kept while unchanged"
+  },
+  {
+    "name": "spec:archived",
+    "color": "006b75",
+    "description": "Archived delta matches the approved change. Review the final living specs separately."
+  },
+  {
+    "name": "spec:skipped",
+    "color": "e4e669",
+    "description": "Optional: pull request modifies no OpenSpec change directory"
+  }
+]
