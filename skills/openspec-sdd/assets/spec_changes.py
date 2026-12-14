@@ -115,6 +115,18 @@ def check_fs_tree(root: Path, rel_dir: str) -> None:
                 raise Failure(f"{sub}: symbolic links are forbidden in OpenSpec paths.")
 
 
+def check_working_tree(root: Path, changes_dir: str, specs_dir: str) -> None:
+    """Gitlinks look like ordinary directories, even with a clean working tree."""
+    roots = list(dict.fromkeys(Path(d).parts[0] for d in (changes_dir, specs_dir)))
+    entries = run_git(root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", *roots)
+    for entry in entries.split("\0"):
+        if entry.startswith("160000 "):
+            path = entry.partition("\t")[2]
+            raise Failure(f"{path!r}: submodules are forbidden in OpenSpec paths.")
+    for rel in roots:
+        check_fs_tree(root, rel)
+
+
 # --- sources -------------------------------------------------------------
 
 
@@ -1350,10 +1362,7 @@ def cmd_check(
     allowed_active: list[str] = []
 
     if source is None:
-        for rel in dict.fromkeys(
-            [Path(changes_dir).parts[0], Path(specs_dir).parts[0], changes_dir, specs_dir]
-        ):
-            check_fs_tree(root, rel)
+        check_working_tree(root, changes_dir, specs_dir)
         live = root / changes_dir
         if live.is_dir():
             for p in sorted(live.iterdir(), key=lambda x: x.name):
@@ -1372,10 +1381,7 @@ def cmd_check(
     else:
         source.check_head_tree()
         if not args.no_validate:
-            for rel in dict.fromkeys(
-                [Path(changes_dir).parts[0], Path(specs_dir).parts[0], changes_dir, specs_dir]
-            ):
-                check_fs_tree(root, rel)
+            check_working_tree(root, changes_dir, specs_dir)
         validated = args.no_validate or run_validator(root, args.openspec)
         changes = related_changes(source, changes_dir)
         paths = source.changed_paths()
@@ -1493,8 +1499,7 @@ def cmd_archive(
             f"commit or clean before archiving:\n{dirty}"
         )
 
-    for rel in dict.fromkeys([*protected_rels, changes_dir, specs_dir]):
-        check_fs_tree(root, rel)
+    check_working_tree(root, changes_dir, specs_dir)
 
     targets: list[dict] = []
     if args.change:

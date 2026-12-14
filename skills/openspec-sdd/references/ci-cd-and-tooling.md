@@ -171,7 +171,9 @@ The label alone cannot authorize a merge.
    Multiple live unwithdrawn records, or requests that remove their OpenSpec changes, withdraw live records and fail closed.
    Any human `unlabeled spec:approved` or `labeled spec:pending` event after the latest approval withdraws approval even after archiving.
 3. **Symlinks, gitlinks, and timeouts:** any symlink (`120000`) or submodule (`160000`) inside a related change
-   or referenced living spec—and any working-tree symlink inside `openspec/` before `check --all` or `archive` runs—fails closed.
+   or referenced living spec fails the check.
+   Before validation or local archiving, the helper checks the Git index for submodules
+   and the filesystem for symlinks under the configured OpenSpec roots.
    Cleanup is best effort when the host API fails or a job is cancelled. GitHub strips `spec:approved` first
    on `if: failure()` and withdraws any newly written record comment, GitLab withdraws newly written `"approved"` notes if `PUT` labels fails,
    both allowlist label names, GitHub keeps step `timeout-minutes` strictly shorter than the job's, and concurrency is serialized per PR/MR.
@@ -188,10 +190,12 @@ Copy [../assets/spec_changes.py](../assets/spec_changes.py) to `scripts/spec_cha
   Adapt the task reader before using a schema that tracks another file.
 - `check (--all | --base <ref> --head <ref>) [--shape combined|split] [--draft] [--no-validate]`:
   always checks the requested Git head for symlinks and submodules under the OpenSpec roots,
-  or scans the working tree for symlinks with `--all`. It runs strict validation unless `--no-validate`, applies `--shape` and `--draft`, and exits `0` (`pass`),
+  or checks indexed submodules and working-tree symlinks with `--all`.
+  It runs strict validation unless `--no-validate`, applies `--shape` and `--draft`, and exits `0` (`pass`),
   `1` (`awaiting-archive` / `draft-withheld`), or `2` (`invalid` / error).
 - `archive (--base <ref> [--head HEAD] | --change <name>...) [--message <msg>] [--no-commit]`:
-  verifies clean `openspec/` working tree, refuses any open task (`- [ ]`, `- []`, `- [~]`, `- [-]`),
+  requires a clean `openspec/` tree free of indexed submodules and filesystem symlinks,
+  refuses any open task (`- [ ]`, `- []`, `- [~]`, `- [-]`),
   backs up `openspec/` before calling `openspec archive <name> --yes` (adding `--skip-specs` when supported
   and declared), validates strictly, atomically restores `openspec/` on failure, commits only the OpenSpec paths when `--message` is given,
   and exits `0` idempotently when already archived. An explicit `--head` must resolve to the checked-out commit.
