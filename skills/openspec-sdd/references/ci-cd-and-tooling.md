@@ -110,10 +110,13 @@ Withhold the required merge check cleanly while keeping CI green:
   Projects that merge stacked MRs into non-default branches must enable **Merged Results Pipelines**
   (or re-run pipelines on target change) before relaxing that guard.
 - In `combined` mode on the upstream default branch, `spec:archive` blocks active changes via `when: manual`,
-  `allow_failure: false` across depth-4 metadata and nested `specs/` deltas (`openspec/changes/*/*`,
-  `openspec/changes/*/specs/**/*`, excluding `archive/`), putting unarchived
-  MRs into **blocked** (not failed) until the archive commit lands.
-- In `split` mode, drop `exists:` and `when: manual` on that second rule so `spec:archive` runs automatically
+  `allow_failure: false` when both the MR diff and the source tree match the active paths.
+  The patterns cover depth-4 metadata and nested `specs/` deltas (`openspec/changes/*/*`,
+  `openspec/changes/*/specs/**/*`, excluding `archive/`).
+  Unrelated MRs run the automatic fallback, so inherited changes alone need no manual action.
+  GitLab evaluates the two pattern lists independently. If different paths match them,
+  run the manual job to check the exact diff.
+- In `split` mode, remove the entire second (manual) rule so `spec:archive` runs automatically
   on every MR targeting the upstream default branch (`spec_changes.py check ... --shape split` passes `0` on pure-spec, unrelated,
   and archived MRs, and returns `1` for active implementation work).
   This opt-in GitLab variant reports a failed pipeline while waiting for archive.
@@ -184,7 +187,8 @@ Copy [../assets/spec_changes.py](../assets/spec_changes.py) to `scripts/spec_cha
   capability targets, and ordered and unordered checkbox counts in `tasks.md` (ignoring fenced code blocks).
   Adapt the task reader before using a schema that tracks another file.
 - `check (--all | --base <ref> --head <ref>) [--shape combined|split] [--draft] [--no-validate]`:
-  runs strict validation unless `--no-validate`, applies `--shape` and `--draft`, and exits `0` (`pass`),
+  always checks the requested Git head for symlinks and submodules under the OpenSpec roots,
+  or scans the working tree for symlinks with `--all`. It runs strict validation unless `--no-validate`, applies `--shape` and `--draft`, and exits `0` (`pass`),
   `1` (`awaiting-archive` / `draft-withheld`), or `2` (`invalid` / error).
 - `archive (--base <ref> [--head HEAD] | --change <name>...) [--message <msg>] [--no-commit]`:
   verifies clean `openspec/` working tree, refuses any open task (`- [ ]`, `- []`, `- [~]`, `- [-]`),

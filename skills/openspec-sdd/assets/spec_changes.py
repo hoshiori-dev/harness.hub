@@ -197,6 +197,14 @@ class GitSource:
             rows.append((mode, kind, obj, name))
         return rows
 
+    def check_head_tree(self) -> None:
+        """Inspect the requested commit even when the checkout holds the base."""
+        for top in dict.fromkeys(Path(d).parts[0] for d in (self.changes_dir, self.specs_dir)):
+            self._assert_safe_ancestors(self.head_sha, top)
+            for mode, kind, _, path in self._ls(self.head_sha, top, recursive=True):
+                if kind != "blob" or mode not in REGULAR_MODES:
+                    raise Failure(f"{path}: unsafe OpenSpec entry (mode={mode}, type={kind}).")
+
     def changed_paths(self) -> list[str]:
         result = subprocess.run(
             [
@@ -1362,6 +1370,7 @@ def cmd_check(
         validated = args.no_validate or run_validator(root, args.openspec)
         data = {"base": None, "head": "working tree"}
     else:
+        source.check_head_tree()
         if not args.no_validate:
             for rel in dict.fromkeys(
                 [Path(changes_dir).parts[0], Path(specs_dir).parts[0], changes_dir, specs_dir]

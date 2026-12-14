@@ -86,18 +86,23 @@ spec:archive:
   # Standard GitLab `merge_request_event` pipelines do not automatically re-run
   # when an MR is retargeted, so rule 1 withholds green pipelines on non-default
   # targets (enable Merged Results Pipelines before relaxing that guard for
-  # stacked MRs). In `combined` mode, rule 2 blocks active changes (`exists:`
+  # stacked MRs). In `combined` mode, rule 2 requires both a matching MR diff and
+  # a matching path still present in the source tree. The pattern list
   # covers depth-4 metadata and nested `specs/` deltas while excluding
-  # `archive/`); in `split` mode, drop `exists:` and `when: manual` on rule 2
+  # `archive/`; in `split` mode, remove rule 2 entirely
   # so `spec:archive` runs automatically on every `$CI_DEFAULT_BRANCH` MR.
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME != $SPEC_TARGET_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      exists:
+      changes: &active_spec_paths
         - "openspec/changes/*/*"
         - "openspec/changes/*/specs/**/*"
+      exists: *active_spec_paths
       when: manual
       allow_failure: false
+    # Check the exact diff automatically for all remaining MRs, including
+    # unconventional layouts that the path patterns above do not cover.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   script:
     - |
       set -euo pipefail
