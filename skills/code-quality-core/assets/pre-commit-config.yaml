@@ -1,0 +1,31 @@
+# Reference template: copy to `.pre-commit-config.yaml` at the repository root
+# (use either `pre-commit` or `prek` as the single runner; do not mix with lefthook/husky).
+# Pin `rev:` to a verified release tag or immutable commit SHA when scaffolding.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: <REV>
+    hooks:
+      - id: check-added-large-files
+      - id: check-case-conflict
+      - id: check-merge-conflict
+      - id: check-symlinks
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: trailing-whitespace
+        # Keep --markdown-linebreak-ext=md only when two-space hard breaks are allowed.
+        args: [--markdown-linebreak-ext=md]
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+
+  - repo: https://github.com/editorconfig-checker/editorconfig-checker
+    rev: <REV>
+    hooks:
+      - id: editorconfig-checker
+        alias: ec
+
+  # Add language-specific formatting and fast lint hooks from companion entries,
+  # or `repo: local` hooks targeting pinned workspace tools.
+  # Keep heavy cross-file typecheckers out of pre-commit (run them in pre-push / CI).

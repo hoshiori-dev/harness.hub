@@ -1,0 +1,30 @@
+# Reference pre-commit / prek configuration for C and C++ repositories.
+# Copy to repository root as `.pre-commit-config.yaml`.
+# Commits stay fast (<5s) by running only clang-format on staged C/C++ files;
+# compilation-backed clang-tidy runs on pre-push and in CI.
+# Replace <REV_OR_COMMIT_SHA> with a verified upstream tag or commit SHA before enabling.
+
+default_install_hook_types: [pre-commit, pre-push]
+
+repos:
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    # CONFIGURE: Pin to the exact LLVM major version matching CI and developer machines.
+    rev: <REV_OR_COMMIT_SHA>
+    hooks:
+      - id: clang-format
+        # Check-only prevents `stage_fixed` from rewriting partially staged (`git add -p`) files.
+        # CONFIGURE: Remove `--dry-run --Werror` only if the team prefers auto-formatting on commit.
+        args: [--dry-run, --Werror]
+        types_or: [c, c++]
+
+  # Optional: cppcheck works without compile_commands.json and fits fast local pre-push checks.
+  # Uncomment if cppcheck is installed in your project environment.
+  # - repo: local
+  #   hooks:
+  #     - id: clang-tidy-push
+  #       name: clang-tidy (pre-push)
+  #       entry: run-clang-tidy -p build -quiet
+  #       language: system
+  #       types_or: [c, c++]
+  #       stages: [pre-push]
+  #       pass_filenames: false

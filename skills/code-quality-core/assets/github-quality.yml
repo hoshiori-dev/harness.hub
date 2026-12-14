@@ -1,0 +1,70 @@
+# Reference template: copy to `.github/workflows/code-quality.yml`.
+# Never add `paths:` or `paths-ignore:` to a workflow whose `quality-gate` job
+# is required by branch protection (skipped workflows stay pending forever).
+# Pin every action to a full 40-char commit SHA (`<COMMIT_SHA>`) when scaffolding.
+name: code-quality
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Mode B example: lightweight formatting, whitespace, and EditorConfig hooks
+  # via pre-commit / prek. Omit if using Mode A commands for everything.
+  hooks-and-editorconfig:
+    name: quality / hooks-and-editorconfig
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+      # Install prek / pre-commit and run all lightweight hooks with diff output.
+      - name: Run lightweight quality hooks
+        run: prek run --all-files --show-diff-on-failure
+
+  # Mode A default: local-parity check-only commands for typechecks & compiler linters.
+  # Duplicate or specialize this job per active language entry.
+  static-analysis:
+    name: quality / static-analysis
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+      # Replace with pinned toolchain setup and exact local check commands:
+      # - run: <format-check-cmd>
+      # - run: <lint-cmd>
+      # - run: <typecheck-cmd>
+      - name: Verify placeholder configured
+        run: |
+          echo "Replace this placeholder with your stack's Mode A check-only commands."
+          exit 1
+
+  # Required branch-protection status check. Must run even when upstream jobs fail.
+  quality-gate:
+    name: quality / gate
+    if: always()
+    needs: [hooks-and-editorconfig, static-analysis]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all quality jobs succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          printf '%s\n' "$RESULTS"
+          if ! printf '%s' "$RESULTS" | jq -e 'length > 0 and all(.[]; .result == "success")' > /dev/null; then
+            echo "::error::One or more quality jobs failed or were skipped."
+            exit 1
+          fi

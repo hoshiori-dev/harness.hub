@@ -1,0 +1,12 @@
+# Target path: .editorconfig (merge into the repository root .editorconfig)
+# Align trim_trailing_whitespace with MD009 in rumdl.toml or .markdownlint-cli2.jsonc.
+
+[*.{md,markdown}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+# Keep true when MD009 bans two-space hard breaks (br_spaces = 0).
+# Switch to false ONLY if your project intentionally uses two trailing spaces for <br>.
+trim_trailing_whitespace = true

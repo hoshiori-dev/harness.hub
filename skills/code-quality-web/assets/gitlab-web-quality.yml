@@ -1,0 +1,58 @@
+# Target path: .gitlab/ci/web-quality.yml
+# Include from root .gitlab-ci.yml:
+#   include:
+#     - local: .gitlab/ci/web-quality.yml
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - quality
+  - gate
+
+.node-base:
+  # Pin immutable digest for supported Node LTS (>=20.19 / >=22.13 / >=24).
+  image: node@<IMAGE_DIGEST>
+  before_script:
+    - corepack enable
+    - pnpm install --frozen-lockfile --ignore-scripts
+  cache:
+    key:
+      files:
+        - pnpm-lock.yaml
+    paths:
+      - .pnpm-store
+
+# Mode A (local-parity default): Biome check & tsc --noEmit
+web-biome:
+  extends: .node-base
+  stage: quality
+  script:
+    - pnpm exec biome ci --reporter=concise .
+
+web-typecheck:
+  extends: .node-base
+  stage: quality
+  script:
+    - pnpm exec tsc --noEmit --pretty false
+
+# Mode B alternative: replace web-biome with pre-commit/prek + keep web-typecheck
+# web-hooks:
+#   image: python@<IMAGE_DIGEST>
+#   stage: quality
+#   script:
+#     - pip install pre-commit
+#     - pre-commit run --all-files --show-diff-on-failure
+
+web-quality-gate:
+  image: alpine@<IMAGE_DIGEST>
+  stage: gate
+  needs:
+    - job: web-biome
+      artifacts: false
+    - job: web-typecheck
+      artifacts: false
+  script:
+    - echo "Web quality checks passed."

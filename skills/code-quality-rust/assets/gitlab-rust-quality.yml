@@ -1,0 +1,65 @@
+# Target path: .gitlab-ci.yml (or include from modular CI config)
+# Replace <RUST_VERSION>, <ALPINE_VERSION>, and <IMAGE_DIGEST>.
+# Pin container images by immutable sha256 digest.
+# If your crate has mutually exclusive features, replace `--all-features` with explicit feature jobs.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - quality
+  - gate
+
+variables:
+  CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
+
+.rust-cache:
+  cache:
+    key:
+      files:
+        - Cargo.lock
+    paths:
+      - .cargo/bin/
+      - .cargo/registry/index/
+      - .cargo/registry/cache/
+      - .cargo/git/db/
+      - target/
+
+format-check:
+  stage: quality
+  image: rust:<RUST_VERSION>@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  before_script:
+    - rustup component add rustfmt
+  script:
+    - cargo fmt --all -- --check
+
+check-clippy-and-docs:
+  stage: quality
+  image: rust:<RUST_VERSION>@sha256:<IMAGE_DIGEST>
+  extends: .rust-cache
+  allow_failure: false
+  before_script:
+    - rustup component add clippy
+  script:
+    - cargo check --all-targets -q --message-format=short
+    - cargo clippy --all-targets --all-features -q --message-format=short -- -D warnings
+    - RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+
+quality-gate:
+  stage: gate
+  image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  needs:
+    - job: format-check
+    - job: check-clippy-and-docs
+  script:
+    - mkdir -p artifacts
+    - printf "rust-quality=passed\n" > artifacts/quality-gate.txt
+  artifacts:
+    when: on_success
+    expire_in: 7 days
+    paths:
+      - artifacts/quality-gate.txt

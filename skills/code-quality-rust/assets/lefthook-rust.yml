@@ -1,0 +1,20 @@
+# Target path: lefthook.yml
+# Install hooks locally with: lefthook install
+# If the crate has mutually exclusive features, replace `--all-features` with explicit feature flags.
+
+pre-commit:
+  parallel: true
+  commands:
+    rustfmt-check:
+      glob: "*.rs"
+      run: cargo fmt --all -- --check
+    editorconfig:
+      run: editorconfig-checker {staged_files}
+
+pre-push:
+  parallel: false
+  commands:
+    cargo-check:
+      run: cargo check --all-targets -q --message-format=short
+    cargo-clippy:
+      run: cargo clippy --all-targets --all-features -q --message-format=short -- -D warnings

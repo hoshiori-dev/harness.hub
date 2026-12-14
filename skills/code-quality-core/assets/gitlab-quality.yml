@@ -1,0 +1,65 @@
+# Reference template: copy to `.gitlab/ci/code-quality.yml` and include from `.gitlab-ci.yml`,
+# or use as `.gitlab-ci.yml`. Replace `<REGISTRY>`, `<IMAGE>`, and `<IMAGE_DIGEST>`
+# with your pinned container image digest.
+
+workflow:
+  rules:
+    # Avoid duplicate pipelines when a branch has an open merge request.
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - quality
+  - gate
+
+.quality-base:
+  image: <REGISTRY>/<IMAGE>@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
+
+# Mode B example: EditorConfig and lightweight hooks across the full repository.
+quality-editorconfig-and-hooks:
+  extends: .quality-base
+  stage: quality
+  script:
+    - editorconfig-checker
+    - prek run --all-files --show-diff-on-failure
+    - mkdir -p ci-markers
+    - touch ci-markers/quality-editorconfig-and-hooks.ok
+  artifacts:
+    paths:
+      - ci-markers/quality-editorconfig-and-hooks.ok
+    expire_in: 1 day
+
+# Mode A default: local-parity check-only commands for formatting, lint, and typecheck.
+quality-static-analysis:
+  extends: .quality-base
+  stage: quality
+  script:
+    # Replace with your stack's exact local-parity check-only commands:
+    # - <format-check-cmd>
+    # - <lint-cmd>
+    # - <typecheck-cmd>
+    - echo "Replace this placeholder with your stack's Mode A check-only commands." >&2
+    - exit 1
+    - mkdir -p ci-markers
+    - touch ci-markers/quality-static-analysis.ok
+  artifacts:
+    paths:
+      - ci-markers/quality-static-analysis.ok
+    expire_in: 1 day
+
+# Summary gate verifying all upstream quality jobs ran and emitted success markers.
+quality-gate:
+  extends: .quality-base
+  stage: gate
+  needs:
+    - job: quality-editorconfig-and-hooks
+      artifacts: true
+    - job: quality-static-analysis
+      artifacts: true
+  script:
+    - test -f ci-markers/quality-editorconfig-and-hooks.ok
+    - test -f ci-markers/quality-static-analysis.ok

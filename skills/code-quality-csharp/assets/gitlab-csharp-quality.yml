@@ -1,0 +1,60 @@
+# Reference GitLab CI configuration for C# code quality.
+# Include from root `.gitlab-ci.yml` as `.gitlab/ci/csharp-quality.yml` (modular include pattern).
+# Never use `allow_failure: true` on required quality jobs.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - format
+  - analyze
+  - gate
+
+variables:
+  # CONFIGURE: Pin a digest-immutable .NET SDK container image matching your target framework.
+  DOTNET_SDK_IMAGE: "mcr.microsoft.com/dotnet/sdk@<IMAGE_DIGEST>"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+format-csharp:
+  stage: format
+  image: $DOTNET_SDK_IMAGE
+  script:
+    - dotnet tool restore
+    - dotnet csharpier check .
+    - mkdir -p .ci-markers && touch .ci-markers/format-csharp.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - .ci-markers/format-csharp.ok
+
+build-and-analyze:
+  stage: analyze
+  image: $DOTNET_SDK_IMAGE
+  script:
+    # CONFIGURE: Add `--locked-mode` when `packages.lock.json` is committed.
+    - dotnet restore
+    - dotnet build --no-restore -warnaserror -v q -nologo
+    - mkdir -p .ci-markers && touch .ci-markers/build-and-analyze.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - .ci-markers/build-and-analyze.ok
+
+# Marker-artifact summary gate matching GitHub's single required branch-protection check.
+quality-gate:
+  stage: gate
+  image: $DOTNET_SDK_IMAGE
+  needs:
+    - job: format-csharp
+      artifacts: true
+    - job: build-and-analyze
+      artifacts: true
+  when: always
+  script:
+    - test -f .ci-markers/format-csharp.ok
+    - test -f .ci-markers/build-and-analyze.ok

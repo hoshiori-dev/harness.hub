@@ -1,0 +1,103 @@
+# Target path: .github/workflows/python-quality.yml
+# Mode A (local-parity default) is active below.
+# Mode B (pre-commit/prek) and Mode C (SHA-pinned ruff-action) alternatives are
+# included as commented job snippets below—pick one mode so jobs do not duplicate.
+name: Python Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: python-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # --- Mode A: Local-parity default (check-only commands matching local shells) ---
+  ruff:
+    name: Ruff format and lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@<COMMIT_SHA> # v5
+        with:
+          enable-cache: true
+      - name: Sync locked dev tools
+        run: uv sync --locked --no-install-project
+      - name: Check formatting
+        run: uv run --no-sync ruff format --check --quiet .
+      - name: Check lints
+        run: uv run --no-sync ruff check --output-format concise --quiet .
+
+  typecheck:
+    name: Static type check (ty)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@<COMMIT_SHA> # v5
+        with:
+          enable-cache: true
+      - name: Sync project environment
+        run: uv sync --locked
+      - name: Run ty check
+        run: uv run --no-sync ty check --output-format concise
+
+  # --- Mode B alternative: pre-commit / prek lightweight hooks (+ keep typecheck job above) ---
+  # hooks:
+  #   name: Pre-commit quality hooks
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA> # v4
+  #       with:
+  #         persist-credentials: false
+  #     - uses: actions/setup-python@<COMMIT_SHA> # v5
+  #       with:
+  #         python-version: "3.12"
+  #     - uses: pre-commit/action@<COMMIT_SHA> # or install prek and run `prek run --all-files`
+  #       with:
+  #         extra_args: --all-files --show-diff-on-failure
+
+  # --- Mode C alternative: SHA-pinned official Ruff Action (+ keep typecheck job above) ---
+  # ruff-action:
+  #   name: Ruff action
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA> # v4
+  #       with:
+  #         persist-credentials: false
+  #     - uses: astral-sh/ruff-action@<COMMIT_SHA> # pin version aligned with pyproject.toml (>=0.16)
+  #       with:
+  #         args: "format --check --quiet"
+  #     - uses: astral-sh/ruff-action@<COMMIT_SHA>
+  #       with:
+  #         args: "check --output-format concise --quiet"
+
+  quality-gate:
+    name: Python quality gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [ruff, typecheck]
+    permissions: {}
+    steps:
+      - name: Require all quality jobs green
+        run: |
+          if [ "${{ needs.ruff.result }}" != "success" ] || [ "${{ needs.typecheck.result }}" != "success" ]; then
+            echo "One or more Python quality jobs failed."
+            exit 1
+          fi

@@ -1,0 +1,56 @@
+# Target path: .gitlab-ci.yml (or included via modular include: local: ci/config-quality.yml)
+# Pin image by immutable digest (<IMAGE_DIGEST>); never set allow_failure: true on quality gates.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - quality
+  - gate
+
+# Mode A (default): local-parity CLI checks across active config formats.
+# Mode B alternative: install pre-commit/prek in the tooling image and run `pre-commit run --all-files --show-diff-on-failure`.
+config-quality:
+  stage: quality
+  image: debian:bookworm-slim@sha256:<IMAGE_DIGEST>
+  variables:
+    BIOME_VERSION: "2.0.0"
+    BIOME_SHA256: "<BIOME_ARCHIVE_SHA256>"
+    YAMLFMT_VERSION: "0.21.0"
+    YAMLFMT_SHA256: "<YAMLFMT_ARCHIVE_SHA256>"
+    TAPLO_VERSION: "0.9.3"
+    TAPLO_SHA256: "<TAPLO_ARCHIVE_SHA256>"
+    EC_VERSION: "3.2.0"
+    EC_SHA256: "<EC_ARCHIVE_SHA256>"
+  script:
+    - |
+      set -euo pipefail
+      # Use a prebuilt digest-pinned tooling image or verify downloaded binaries against *_SHA256 before running.
+      biome check --reporter=summary .
+      yamlfmt -lint .
+      yamllint -f parsable .
+      taplo fmt --check
+      taplo lint
+      mapfile -t xml_files < <(git ls-files '*.xml' '*.svg' '*.csproj' '*.props')
+      if [ "${#xml_files[@]}" -gt 0 ]; then
+        xmllint --noout "${xml_files[@]}"
+      fi
+      editorconfig-checker
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - config-quality.ok
+  after_script:
+    - 'if [ "$CI_JOB_STATUS" = "success" ]; then touch config-quality.ok; fi'
+
+quality-gate:
+  stage: gate
+  image: alpine:3.21@sha256:<IMAGE_DIGEST>
+  needs:
+    - job: config-quality
+      artifacts: true
+  script:
+    - test -f config-quality.ok

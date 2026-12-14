@@ -1,0 +1,62 @@
+# Target path: .gitlab-ci.yml (or include from modular CI config)
+# Replace <GO_VERSION>, <IMAGE_DIGEST>, and <GOLANGCI_LINT_VERSION>.
+# Pin container images by immutable sha256 digest.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - quality
+  - gate
+
+variables:
+  GOPATH: "$CI_PROJECT_DIR/.go"
+
+.go-cache:
+  cache:
+    key:
+      files:
+        - go.sum
+    paths:
+      - .go/pkg/mod/
+
+format-check:
+  stage: quality
+  image: golang:<GO_VERSION>@sha256:<IMAGE_DIGEST>
+  extends: .go-cache
+  allow_failure: false
+  before_script:
+    - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION>
+  script:
+    - golangci-lint fmt --diff
+
+vet-typecheck-lint:
+  stage: quality
+  image: golang:<GO_VERSION>@sha256:<IMAGE_DIGEST>
+  extends: .go-cache
+  allow_failure: false
+  before_script:
+    - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION>
+  script:
+    - go vet ./...
+    - go build ./...
+    - go test -run=^$ ./...
+    - golangci-lint run ./...
+
+quality-gate:
+  stage: gate
+  image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  needs:
+    - job: format-check
+    - job: vet-typecheck-lint
+  script:
+    - mkdir -p artifacts
+    - printf "go-quality=passed\n" > artifacts/quality-gate.txt
+  artifacts:
+    when: on_success
+    expire_in: 7 days
+    paths:
+      - artifacts/quality-gate.txt

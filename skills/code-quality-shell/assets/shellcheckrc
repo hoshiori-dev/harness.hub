@@ -1,0 +1,16 @@
+# Target path: .shellcheckrc
+# Repo-wide ShellCheck configuration (no leading dashes on keys).
+
+# Fallback dialect only when a script has no shebang; always prefer explicit shebangs.
+shell=bash
+
+# Baseline severity: catch errors and warnings without overwhelming legacy scripts.
+# Raise to `severity=style` for the strict tier.
+severity=warning
+
+# Follow `source` / `.` targets relative to each script directory.
+external-sources=true
+source-path=SCRIPTDIR
+
+# Optional strict-tier checks (uncomment for strict tier):
+# enable=deprecate-which,check-unassigned-uppercase

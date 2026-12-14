@@ -1,0 +1,10 @@
+# Target path: .yamlfmt
+# Aligned with .yamllint.yml so formatting never causes yamllint conflicts.
+
+formatter:
+  type: basic
+  indent: 2
+  # Must match yamllint comments.min-spaces-from-content: 2.
+  pad_line_comments: 2
+  line_ending: lf
+  retain_line_breaks: true

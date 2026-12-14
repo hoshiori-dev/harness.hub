@@ -1,0 +1,59 @@
+# Target path: .gitlab/ci/python-quality.yml
+# Include from root .gitlab-ci.yml:
+#   include:
+#     - local: .gitlab/ci/python-quality.yml
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - quality
+  - gate
+
+.python-uv-base:
+  # Pin immutable digest matching your project's Python + uv baseline.
+  image: ghcr.io/astral-sh/uv@<IMAGE_DIGEST>
+  variables:
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+  cache:
+    key:
+      files:
+        - uv.lock
+    paths:
+      - .uv-cache
+
+# Mode A (local-parity default): Ruff format & lint + ty check
+python-ruff:
+  extends: .python-uv-base
+  stage: quality
+  script:
+    - uv sync --locked --no-install-project
+    - uv run --no-sync ruff format --check --quiet .
+    - uv run --no-sync ruff check --output-format concise --quiet .
+
+python-typecheck:
+  extends: .python-uv-base
+  stage: quality
+  script:
+    - uv sync --locked
+    - uv run --no-sync ty check --output-format concise
+
+# Mode B alternative: replace python-ruff with pre-commit/prek + keep python-typecheck
+# python-hooks:
+#   extends: .python-uv-base
+#   stage: quality
+#   script:
+#     - uv tool run prek run --all-files --show-diff-on-failure
+
+python-quality-gate:
+  image: alpine@<IMAGE_DIGEST>
+  stage: gate
+  needs:
+    - job: python-ruff
+      artifacts: false
+    - job: python-typecheck
+      artifacts: false
+  script:
+    - echo "Python quality checks passed."

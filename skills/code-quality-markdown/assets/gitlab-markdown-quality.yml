@@ -1,0 +1,43 @@
+# Target path: .gitlab-ci.yml (or included via modular include: local: ci/markdown-quality.yml)
+# Pin image by immutable digest (<IMAGE_DIGEST>); never set allow_failure: true on quality gates.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - quality
+  - gate
+
+# Mode A (default): local-parity CLI check.
+# Mode B alternative: install pre-commit/prek in the image and run `pre-commit run --all-files --show-diff-on-failure`.
+markdown-quality:
+  stage: quality
+  image: debian:bookworm-slim@sha256:<IMAGE_DIGEST>
+  variables:
+    RUMDL_VERSION: "0.1.0" # align with local/hook version
+    RUMDL_SHA256: "<ARCHIVE_SHA256>"
+  script:
+    - |
+      set -eu
+      # Install curl/ca-certificates or use a prebuilt digest-pinned tooling image carrying rumdl.
+      # Verify rumdl archive against $RUMDL_SHA256 before executing.
+      rumdl check --output-format concise .
+      rumdl fmt --check .
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - markdown-quality.ok
+  after_script:
+    - 'if [ "$CI_JOB_STATUS" = "success" ]; then touch markdown-quality.ok; fi'
+
+quality-gate:
+  stage: gate
+  image: alpine:3.21@sha256:<IMAGE_DIGEST>
+  needs:
+    - job: markdown-quality
+      artifacts: true
+  script:
+    - test -f markdown-quality.ok

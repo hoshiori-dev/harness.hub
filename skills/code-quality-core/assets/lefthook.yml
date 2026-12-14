@@ -1,0 +1,30 @@
+# Reference template: copy to `lefthook.yml` at the repository root
+# (do not install alongside pre-commit, husky, or husky.net).
+# Keep pre-commit <= 5-10s on staged files; run full-tree typechecks in pre-push and CI.
+
+pre-commit:
+  parallel: true
+  commands:
+    editorconfig:
+      run: editorconfig-checker {staged_files}
+    # Replace or add fast staged-only formatters/linters from your language entries.
+    # Default to check-only here so `git add -p` partial staging never sweeps
+    # unstaged hunks into a commit. If your workflow only stages whole files and
+    # you want auto-fix, switch to a write command and add `stage_fixed: true`.
+    # format-check:
+    #   glob: "*.{ext}"
+    #   run: <formatter-check-cmd> {staged_files}
+    # lint-staged:
+    #   glob: "*.{ext}"
+    #   run: <fast-lint-cmd> {staged_files}
+
+pre-push:
+  parallel: true
+  commands:
+    editorconfig-all:
+      run: editorconfig-checker
+    # Add full-tree typecheck / compiler-backed checks matching CI Mode A.
+    # typecheck:
+    #   run: <typecheck-cmd>
+    # lint-full:
+    #   run: <full-lint-cmd>

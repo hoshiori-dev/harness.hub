@@ -1,0 +1,27 @@
+# Target path: rumdl.toml
+# Default Markdown linter + formatter configuration for rumdl (Rust, zero Node dependency).
+
+[global]
+flavor = "gfm"
+exclude = [
+  ".git",
+  "node_modules",
+  "dist",
+  "build",
+  "target",
+]
+
+# Disable hard line-length limits so Semantic Line Breaks (sembr),
+# long URLs, and Markdown tables stay clean without diff churn.
+[MD013]
+enabled = false
+
+# Ban invisible two-space hard line breaks so .editorconfig
+# trim_trailing_whitespace = true never conflicts with Markdown rules.
+[MD009]
+br_spaces = 0
+strict = true
+
+# Require an explicit language identifier on every fenced code block.
+[MD040]
+enabled = true

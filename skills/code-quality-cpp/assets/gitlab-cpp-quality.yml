@@ -1,0 +1,68 @@
+# Reference GitLab CI configuration for C and C++ code quality.
+# Include from root `.gitlab-ci.yml` as `.gitlab/ci/cpp-quality.yml` (modular include pattern).
+# Never use `allow_failure: true` on required quality jobs.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - format
+  - analyze
+  - gate
+
+variables:
+  # CONFIGURE: Pin a digest-immutable container image carrying clang-format, clang-tidy, and your build toolchain.
+  CPP_TOOLCHAIN_IMAGE: "registry.example.invalid/ci/cpp-toolchain@<IMAGE_DIGEST>"
+
+format-cpp:
+  stage: format
+  image: $CPP_TOOLCHAIN_IMAGE
+  script:
+    - |
+      git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx' \
+        | xargs -0 -r clang-format --dry-run --Werror
+    - mkdir -p .ci-markers && touch .ci-markers/format-cpp.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - .ci-markers/format-cpp.ok
+
+compile-and-tidy:
+  stage: analyze
+  image: $CPP_TOOLCHAIN_IMAGE
+  script:
+    # CONFIGURE: Adapt configure/build commands (CMake, Meson, or Bear + Make); strict adds -Wconversion -Wshadow.
+    - |
+      cmake -S . -B build -G Ninja \
+        -DCMAKE_CXX_COMPILER=clang++ \
+        -DCMAKE_C_COMPILER=clang \
+        -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+        -DCMAKE_C_FLAGS="-Wall -Wextra -Wpedantic -Werror" \
+        -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Werror"
+    - cmake --build build
+    - |
+      git ls-files -z -- 'src/*.c' 'src/*.cc' 'src/*.cpp' 'src/*.cxx' \
+        | xargs -0 -r run-clang-tidy -p build -quiet -j "$(nproc)"
+    - mkdir -p .ci-markers && touch .ci-markers/compile-and-tidy.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - .ci-markers/compile-and-tidy.ok
+
+# Marker-artifact summary gate matching GitHub's single required branch-protection check.
+quality-gate:
+  stage: gate
+  image: $CPP_TOOLCHAIN_IMAGE
+  needs:
+    - job: format-cpp
+      artifacts: true
+    - job: compile-and-tidy
+      artifacts: true
+  when: always
+  script:
+    - test -f .ci-markers/format-cpp.ok
+    - test -f .ci-markers/compile-and-tidy.ok

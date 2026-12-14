@@ -1,0 +1,137 @@
+# Target path: .github/workflows/shell-quality.yml
+# Demonstrates Mode A (default local-parity CLI) plus commented Mode B and Mode C options.
+# Never add a paths: filter if branch protection requires the quality-gate job.
+
+name: Shell Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: shell-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Mode A (default): install pinned shfmt + shellcheck and run syntax, format, and lint parity checks.
+  shell-lint-format:
+    name: Shell syntax, format & lint (Mode A)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Install pinned shfmt and shellcheck
+        env:
+          SHFMT_VERSION: "3.10.0"
+          SHFMT_SHA256: "<SHFMT_ARCHIVE_SHA256>"
+          SHELLCHECK_VERSION: "0.10.0"
+          SHELLCHECK_SHA256: "<SHELLCHECK_ARCHIVE_SHA256>"
+        run: |
+          set -euo pipefail
+          # Download release binaries, verify sha256sum against SHFMT_SHA256 / SHELLCHECK_SHA256, and place on PATH.
+          echo "Install and checksum-verify shfmt v${SHFMT_VERSION} and shellcheck v${SHELLCHECK_VERSION}"
+
+      - name: Discover and validate shell scripts
+        run: |
+          set -euo pipefail
+          bash_files=()
+          posix_files=()
+          all_shell=()
+          while IFS= read -r -d '' f; do
+            [ -f "$f" ] && [ ! -L "$f" ] || continue
+            shebang=""
+            if IFS= read -r shebang < "$f"; then :; fi
+            shebang="${shebang%$'\r'}"
+            case "$shebang" in
+              '#!/usr/bin/env bash'* | '#!/bin/bash'*)
+                bash_files+=("$f")
+                all_shell+=("$f")
+                ;;
+              '#!/bin/sh'* | '#!/usr/bin/env sh'*)
+                posix_files+=("$f")
+                all_shell+=("$f")
+                ;;
+              *)
+                case "$f" in
+                  *.bash | *.sh)
+                    bash_files+=("$f")
+                    all_shell+=("$f")
+                    ;;
+                esac
+                ;;
+            esac
+          done < <(git ls-files -z)
+
+          if [ "${#all_shell[@]}" -eq 0 ]; then
+            echo "No shell scripts found."
+            exit 0
+          fi
+
+          if [ "${#bash_files[@]}" -gt 0 ]; then
+            for f in "${bash_files[@]}"; do
+              bash -n "$f"
+            done
+          fi
+          if [ "${#posix_files[@]}" -gt 0 ]; then
+            for f in "${posix_files[@]}"; do
+              sh -n "$f"
+            done
+          fi
+
+          shfmt -i 2 -ci -bn -d "${all_shell[@]}"
+          shellcheck -f gcc -S warning "${all_shell[@]}"
+
+  # Mode B (alternative): run pre-commit / prek across all tracked files.
+  # pre-commit-all:
+  #   name: Shell pre-commit (Mode B)
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA>
+  #       with:
+  #         persist-credentials: false
+  #     - uses: actions/setup-python@<COMMIT_SHA>
+  #       with:
+  #         python-version: "3.13"
+  #     - uses: pre-commit/action@<COMMIT_SHA>
+  #       with:
+  #         extra_args: --all-files --show-diff-on-failure
+
+  # Mode C (optional GitHub-only alternative): SHA-pinned official/maintained actions reading .shellcheckrc.
+  # shellcheck-action:
+  #   name: ShellCheck action (Mode C)
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA>
+  #       with:
+  #         persist-credentials: false
+  #     - uses: ludeeus/action-shellcheck@<COMMIT_SHA>
+  #       with:
+  #         severity: warning
+
+  quality-gate:
+    name: Shell quality gate
+    runs-on: ubuntu-latest
+    needs:
+      - shell-lint-format
+    if: always()
+    permissions:
+      contents: read
+    steps:
+      - name: Require all shell checks to pass
+        run: |
+          if [ "${{ needs.shell-lint-format.result }}" != "success" ]; then
+            echo "Shell quality check failed: ${{ needs.shell-lint-format.result }}"
+            exit 1
+          fi

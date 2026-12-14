@@ -1,0 +1,12 @@
+# Target path: .pre-commit-config.yaml (merge into repository hook config)
+# Compatible with both pre-commit and prek.
+# Pin rev to the desired release tag or commit SHA for your repository.
+
+repos:
+  - repo: https://github.com/rvben/rumdl-pre-commit
+    rev: v0.1.0 # replace with current verified tag or commit SHA
+    hooks:
+      - id: rumdl-fmt
+        args: [--check]
+      - id: rumdl
+        args: [--output-format, concise]

@@ -1,0 +1,86 @@
+# Target path: .gitlab-ci.yml (or included via modular include: local: ci/shell-quality.yml)
+# Pin image by immutable digest (<IMAGE_DIGEST>); never set allow_failure: true on quality gates.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - quality
+  - gate
+
+# Mode A (default): local-parity CLI check.
+# Mode B alternative: install pre-commit/prek in the tooling image and run `pre-commit run --all-files --show-diff-on-failure`.
+shell-quality:
+  stage: quality
+  image: debian:bookworm-slim@sha256:<IMAGE_DIGEST>
+  variables:
+    SHFMT_VERSION: "3.10.0"
+    SHFMT_SHA256: "<SHFMT_ARCHIVE_SHA256>"
+    SHELLCHECK_VERSION: "0.10.0"
+    SHELLCHECK_SHA256: "<SHELLCHECK_ARCHIVE_SHA256>"
+  script:
+    - |
+      set -euo pipefail
+      # Use a prebuilt digest-pinned tooling image or checksum-verify shfmt & shellcheck binaries before use.
+      bash_files=()
+      posix_files=()
+      all_shell=()
+      while IFS= read -r -d '' f; do
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        shebang=""
+        if IFS= read -r shebang < "$f"; then :; fi
+        shebang="${shebang%$'\r'}"
+        case "$shebang" in
+          '#!/usr/bin/env bash'* | '#!/bin/bash'*)
+            bash_files+=("$f")
+            all_shell+=("$f")
+            ;;
+          '#!/bin/sh'* | '#!/usr/bin/env sh'*)
+            posix_files+=("$f")
+            all_shell+=("$f")
+            ;;
+          *)
+            case "$f" in
+              *.bash | *.sh)
+                bash_files+=("$f")
+                all_shell+=("$f")
+                ;;
+            esac
+            ;;
+        esac
+      done < <(git ls-files -z)
+
+      if [ "${#all_shell[@]}" -eq 0 ]; then
+        echo "No shell scripts found."
+        exit 0
+      fi
+      if [ "${#bash_files[@]}" -gt 0 ]; then
+        for f in "${bash_files[@]}"; do
+          bash -n "$f"
+        done
+      fi
+      if [ "${#posix_files[@]}" -gt 0 ]; then
+        for f in "${posix_files[@]}"; do
+          sh -n "$f"
+        done
+      fi
+      shfmt -i 2 -ci -bn -d "${all_shell[@]}"
+      shellcheck -f gcc -S warning "${all_shell[@]}"
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - shell-quality.ok
+  after_script:
+    - 'if [ "$CI_JOB_STATUS" = "success" ]; then touch shell-quality.ok; fi'
+
+quality-gate:
+  stage: gate
+  image: alpine:3.21@sha256:<IMAGE_DIGEST>
+  needs:
+    - job: shell-quality
+      artifacts: true
+  script:
+    - test -f shell-quality.ok

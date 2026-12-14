@@ -1,0 +1,90 @@
+# Target path: .github/workflows/markdown-quality.yml
+# Demonstrates Mode A (default local-parity CLI) plus commented Mode B and Mode C options.
+# Never add a paths: filter if branch protection requires the quality-gate job.
+
+name: Markdown Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: markdown-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Mode A (default): install pinned rumdl and run the exact local-parity commands.
+  markdown-lint-format:
+    name: Markdown lint & format (Mode A)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Install pinned rumdl
+        env:
+          RUMDL_VERSION: "0.1.0" # align with local/hook version
+          RUMDL_SHA256: "<ARCHIVE_SHA256>"
+        run: |
+          set -euo pipefail
+          # Download release archive for linux-x86_64, verify sha256sum against RUMDL_SHA256, and extract to ~/.local/bin.
+          echo "Install and checksum-verify rumdl v${RUMDL_VERSION}"
+
+      - name: Check Markdown lint and format
+        run: |
+          rumdl check --output-format concise .
+          rumdl fmt --check .
+
+  # Mode B (alternative): run pre-commit / prek across the full repository.
+  # pre-commit-all:
+  #   name: Markdown pre-commit (Mode B)
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA>
+  #       with:
+  #         persist-credentials: false
+  #     - uses: actions/setup-python@<COMMIT_SHA>
+  #       with:
+  #         python-version: "3.13"
+  #     - uses: pre-commit/action@<COMMIT_SHA>
+  #       with:
+  #         extra_args: --all-files --show-diff-on-failure
+
+  # Mode C (optional GitHub-only Node alternative): SHA-pinned official action reading .markdownlint-cli2.jsonc.
+  # markdownlint-action:
+  #   name: markdownlint-cli2 action (Mode C)
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@<COMMIT_SHA>
+  #       with:
+  #         persist-credentials: false
+  #     - uses: DavidAnson/markdownlint-cli2-action@<COMMIT_SHA>
+  #       with:
+  #         globs: "**/*.md"
+
+  quality-gate:
+    name: Markdown quality gate
+    runs-on: ubuntu-latest
+    needs:
+      - markdown-lint-format
+    if: always()
+    permissions:
+      contents: read
+    steps:
+      - name: Require all Markdown checks to pass
+        run: |
+          if [ "${{ needs.markdown-lint-format.result }}" != "success" ]; then
+            echo "Markdown quality check failed: ${{ needs.markdown-lint-format.result }}"
+            exit 1
+          fi

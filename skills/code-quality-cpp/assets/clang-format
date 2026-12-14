@@ -1,0 +1,22 @@
+# Root clang-format configuration for C++ (or pure C with PointerAlignment adjusted).
+# Copy to repository root as `.clang-format`.
+# NOTE: Standard LLVM clang-format uses `Language: Cpp` for both C and C++ files;
+# do NOT use multi-document `Language: C` vs `Language: Cpp` hacks.
+---
+Language: Cpp
+BasedOnStyle: Google
+IndentWidth: 2
+ColumnLimit: 120
+# Cancels Google's default 1-space indent on public:/protected:/private:
+# so access specifiers align flush at column 0 with the enclosing class/struct.
+AccessModifierOffset: -2
+DerivePointerAlignment: false
+# CONFIGURE: Use `Left` (`int* p;`) for C++ repos (default) and `Right` (`int *p;`) for pure C repos.
+# In mixed C/C++ repos, keep `Left` here and place `.clang-format` with `BasedOnStyle: InheritParentConfig`
+# and `PointerAlignment: Right` inside pure-C subdirectories.
+PointerAlignment: Left
+SortIncludes: CaseSensitive
+FixNamespaceComments: true
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false

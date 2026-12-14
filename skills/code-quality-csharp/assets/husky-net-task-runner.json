@@ -1,0 +1,38 @@
+{
+  "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
+  "tasks": [
+    {
+      "name": "csharpier-check",
+      "group": "pre-commit",
+      "command": "dotnet",
+      "args": [
+        "csharpier",
+        "check",
+        "${staged}"
+      ],
+      "include": [
+        "**/*.cs"
+      ]
+    },
+    {
+      "name": "dotnet-build-analyze",
+      "group": "pre-push",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "--no-restore",
+        "-warnaserror",
+        "-v",
+        "q",
+        "-nologo"
+      ],
+      "include": [
+        "**/*.cs",
+        "**/*.csproj",
+        "**/*.props",
+        "**/*.targets",
+        ".editorconfig"
+      ]
+    }
+  ]
+}
