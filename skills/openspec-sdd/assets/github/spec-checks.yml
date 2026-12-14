@@ -1,19 +1,24 @@
-# Starter GitHub Actions workflow for OpenSpec read-only validation and the
-# withheld archive gate (Tier A complete, and the read-only half of Tier B).
+# Starter GitHub Actions workflow for OpenSpec validation and the withheld
+# archive gate (Baseline default, and the read-only half of Tier 2).
 #
-# Copy to `.github/workflows/openspec-checks.yml` (or paste `spec`,
+# Copy to `.github/workflows/openspec-checks.yml` (or merge `spec`,
 # `archive-verdict`, and `spec-archived` into your existing `checks.yml`,
 # adding ONLY `spec` to any summary `gate` job's `needs:` — never
 # `archive-verdict` or `spec-archived`).
 #
-# Replace every template placeholder before committing and verify with:
+# Tamper-resistance note: GitHub Actions runs `pull_request` workflows from
+# the PR's merge commit, so protect `.github/workflows/` and `scripts/` with
+# CODEOWNERS / required maintainer review (plus GitHub's fork workflow approval
+# policy for outside contributors).
+#
+# Replace every `{{...}}` placeholder before committing and verify with:
 #   grep -rn '{{[A-Z]' .github/workflows/
 
 name: openspec-checks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
   push:
     branches: ["{{DEFAULT_BRANCH}}"]
 
@@ -56,7 +61,7 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git diff --name-only "$BASE...$HEAD" > "$RUNNER_TEMP/changed.txt"
+          git diff --name-only --no-renames "$BASE...$HEAD" > "$RUNNER_TEMP/changed.txt"
           rc=0
           grep -Eq "$SPEC_PATH_REGEX" "$RUNNER_TEMP/changed.txt" || rc=$?
           case "$rc" in
@@ -65,9 +70,9 @@ jobs:
             *) exit "$rc" ;;
           esac
 
-      # Optional: add a pinned runtime setup step here (e.g. actions/setup-node,
-      # setup-uv) conditioned on `steps.changed.outputs.run == 'true'` if your
-      # `spec_changes` helper needs a runtime not preinstalled on the runner.
+      # Optional: add a pinned runtime setup step conditioned on
+      # `steps.changed.outputs.run == 'true'` if your adapted script needs a
+      # runtime other than runner-installed Python 3.
 
       - if: steps.changed.outputs.run == 'true'
         name: Install pinned OpenSpec CLI
@@ -79,20 +84,23 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          SHAPE: "{{SPEC_SHAPE}}"
         run: |
           set -euo pipefail
           if [ "$EVENT" = "pull_request" ]; then
             rc=0
-            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" || rc=$?
+            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" --shape "$SHAPE" || rc=$?
             case "$rc" in
               0) ;;
-              1) echo "::warning::Unarchived OpenSpec change awaits freeze; merge is held by checks / spec-archived." ;;
+              1) echo "::warning::OpenSpec change awaits archive before merge; held by checks / spec-archived." ;;
               *) exit "$rc" ;;
             esac
           else
-            {{SPEC_CHANGES_COMMAND}} check --all
+            {{SPEC_CHANGES_COMMAND}} check --all --shape "$SHAPE"
           fi
 
+      # Optional: remove this step if your repo does not commit CLI-generated
+      # skills under `.agents/skills/openspec-*`.
       - if: steps.changed.outputs.run == 'true'
         name: Verify generated OpenSpec skills match pinned CLI
         env:
@@ -103,14 +111,14 @@ jobs:
           if [ -n "$(git status --porcelain -- "$GENERATED_SKILLS_PATH")" ]; then
             git status --short -- "$GENERATED_SKILLS_PATH"
             git --no-pager diff --stat -- "$GENERATED_SKILLS_PATH"
-            echo "::error::Generated OpenSpec skills drifted from the pinned CLI. Re-run skill sync and commit the result."
+            echo "::error::Generated OpenSpec skills drifted from the pinned CLI."
             exit 1
           fi
 
   archive-verdict:
     # Evaluates the BASE branch's copy of `spec_changes` over fetched git
     # objects without checking out PR code, preventing a PR from weakening its
-    # own archive gate. Do not add this job to any summary gate job's `needs:`.
+    # own archive gate. Never add this job to a summary gate job's `needs:`.
     name: checks / archive-verdict
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -158,9 +166,9 @@ jobs:
           git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${auth}" \
             fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
 
-      # Optional: add a pinned runtime setup step here if `spec_changes` needs
-      # a runtime not preinstalled on the runner. Never install dependencies from
-      # or execute files controlled by the PR head.
+      # Optional: if your adapted script needs a runtime other than runner
+      # Python 3, install that pinned runtime here (conditioned on
+      # `steps.scope.outputs.mode != 'pr-stacked'`).
 
       - id: verdict
         name: Compute archive verdict
@@ -169,13 +177,17 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           DRAFT: ${{ github.event.pull_request.draft }}
+          SHAPE: "{{SPEC_SHAPE}}"
         run: |
           set -euo pipefail
           rc=0
           if [ "$MODE" = "pr-stacked" ]; then
-            archived="true"
+            # Withhold `checks / spec-archived` on non-default-branch targets
+            # too, so retargeting a stacked PR onto the default branch cannot
+            # inherit an earlier passing `checks / spec-archived` on `head.sha`.
+            archived="false"
           elif [ "$MODE" = "push" ]; then
-            {{SPEC_CHANGES_COMMAND}} check --all --no-validate || rc=$?
+            {{SPEC_CHANGES_COMMAND}} check --all --no-validate --shape "$SHAPE" || rc=$?
             case "$rc" in
               0) archived="true" ;;
               1) archived="false" ;;
@@ -186,7 +198,7 @@ jobs:
             if [ "$DRAFT" = "true" ]; then
               draft_flag="--draft"
             fi
-            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" --no-validate $draft_flag || rc=$?
+            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" --no-validate --shape "$SHAPE" $draft_flag || rc=$?
             case "$rc" in
               0) archived="true" ;;
               1) archived="false" ;;
@@ -216,7 +228,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$ARCHIVED" = "true" ]; then
-            echo "No unarchived OpenSpec change blocks merge."
+            echo "Archive gate satisfied."
           else
             echo "Awaiting archive before merge; see checks / archive-verdict."
           fi

@@ -7,16 +7,16 @@
   {
     "name": "spec:approved",
     "color": "5319e7",
-    "description": "Maintainer approved the OpenSpec package at the recorded commit; kept while unchanged"
+    "description": "Maintainer approved the OpenSpec contract at the recorded commit; kept while unchanged"
   },
   {
     "name": "spec:archived",
     "color": "006b75",
-    "description": "OpenSpec change archived on the branch (managed by spec-labels)"
+    "description": "OpenSpec change archived on the branch with valid approval (managed by spec-labels)"
   },
   {
     "name": "spec:skipped",
     "color": "e4e669",
-    "description": "No OpenSpec change touched, or every active change sets skip_specs: true"
+    "description": "Optional: pull request modifies no OpenSpec change directory"
   }
 ]
