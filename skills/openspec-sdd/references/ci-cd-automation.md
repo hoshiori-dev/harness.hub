@@ -47,9 +47,9 @@ Run this read-only job on `pull_request` / `merge_request_event` and on pushes t
 2. **Pin CLI and disable telemetry:**
    install the exact pinned OpenSpec CLI with `OPENSPEC_NO_UPDATE_CHECK=1` and `DO_NOT_TRACK=1`.
 3. **Strict tree check:**
-   - On PR/MR: run `spec_changes check --base "$BASE" --head "$HEAD" [--draft] --json`,
-     which executes `openspec validate --all --strict --no-interactive` and detects unarchived related changes.
-     Exit `2` (validation or script failure) fails the job; exit `1` (`verdict: "awaiting-archive"`)
+   - On PR/MR: run `spec_changes check --base "$BASE" --head "$HEAD" --json`,
+     which executes `openspec validate --all --strict --no-interactive` and checks for unarchived related changes.
+     Exit `2` (validation or script failure) fails the job; exit `1` (active unarchived change remaining)
      emits a warning and succeeds so the withheld archive gate handles merge blocking.
    - On default-branch push: run `spec_changes check --all`, which validates strictly and **fails**
      (exit `1` or `2`) if *any* active directory exists under `openspec/changes/` outside `archive/`.
@@ -70,20 +70,28 @@ for days before archiving. Instead, withhold the required merge check cleanly wh
 - **Stacked-PR base-branch scoping:**
   hold only PRs targeting the default branch (`base.ref == default_branch`).
   A stacked PR targeting another feature branch may keep its change unarchived until merged toward default.
-- **Draft withholding:**
-  pass `--draft` on draft PRs so a draft keeps the required check withheld;
-  otherwise a green check recorded on a draft's head could carry over when marked ready without a new commit.
+- **Draft withholding and ready-transition triggers:**
+  any PR with an active unarchived change already yields `archived=false` (`checks / awaiting-archive`)
+  whether draft or ready; passing `--draft` additionally keeps `checks / spec-archived` withheld
+  even on spec-less draft PRs until the author marks them ready.
+  When withholding drafts, `on.pull_request.types` **must** include
+  `opened`, `synchronize`, `reopened`, `ready_for_review`, and `converted_to_draft`
+  so marking a PR ready re-evaluates the gate and grants `checks / spec-archived` without a new push.
 
 #### GitHub Actions mapping
 
-Split into two jobs in the checks workflow (neither added to any summary gate job's `needs:`):
+Split into two jobs in the checks workflow (neither added to any summary gate job's `needs:`,
+with `on.pull_request.types` covering `opened, synchronize, reopened, ready_for_review, converted_to_draft`):
 
 1. `archive-verdict` (runs on `pull_request` and `push` to the default branch):
-   - On `push` to the default branch (or on a PR whose base is not the default branch):
-     outputs `archived=true` (and on `push`, `checks / spec` already verifies zero active changes).
+   - On `push` to the default branch: runs `spec_changes check --all --no-validate`,
+     mapping exit `0` to `archived=true`, exit `1` to `archived=false`, and failing on exit `>= 2`,
+     so default-branch pushes register `checks / spec-archived` for rulesets without falsely passing
+     if an unarchived change ever lands on the default branch.
+   - On `pull_request` whose base is not the default branch (stacked PR): outputs `archived=true`.
    - On `pull_request` targeting the default branch: checks out the base SHA, fetches `refs/pull/<n>/head`
      without checking it out, and runs base's `spec_changes check --base "$BASE" --head "$HEAD" --no-validate [--draft] --json`.
-     Maps exit `0` to `archived=true`, exit `1` to `archived=false`, and exits non-zero on exit `2` (error),
+     Maps exit `0` to `archived=true`, exit `1` to `archived=false`, and exits non-zero on exit `>= 2` (error),
      keeping `true`/`false` literal outputs.
 2. Carrier job with dynamic `name:`
    `${{ needs.archive-verdict.outputs.archived == 'true' && 'checks / spec-archived' || 'checks / awaiting-archive' }}`.
@@ -97,32 +105,44 @@ Split into two jobs in the checks workflow (neither added to any summary gate jo
 
 GitLab lacks dynamic required check names, so map the withheld gate to **Pipelines must succeed**:
 
-- `spec:archive` runs in `stage: .post` only on `merge_request_event` when `openspec/changes/*/.openspec.yaml`
-  exists (`rules: ... exists: ... when: manual`, `allow_failure: false`).
+- `spec:archive` runs in `stage: .post` only on merge requests targeting the default branch
+  (`$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH`)
+  when `openspec/changes/*/.openspec.yaml` exists (`rules: ... exists: ... when: manual`, `allow_failure: false`).
+  Stacked MRs targeting feature branches are not blocked.
+- Because `exists: ["openspec/changes/*/.openspec.yaml"]` triggers on `.openspec.yaml`,
+  `spec:check` must reject any hand-created directory under `openspec/changes/` lacking `.openspec.yaml`.
 - While an active change exists, the pipeline enters the **blocked** state (not red) and cannot merge.
 - Running the manual job by hand executes `spec_changes check --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --head "$CI_COMMIT_SHA" --no-validate`,
   which exits `1` while any related active change exists—so clicking the manual button cannot bypass the gate.
 - Once the archive commit lands on the branch, `exists:` no longer matches, the job disappears,
   and the pipeline finishes green.
+- **GitLab MR trust boundary:** because standard GitLab MR pipelines execute the source branch's
+  `.gitlab-ci.yml` and scripts, achieving tamper-resistance comparable to GitHub's base-checkout
+  `archive-verdict` requires `CODEOWNERS`/maintainer approval rules protecting `.gitlab-ci.yml`
+  and `scripts/`, or enforcing `spec:check` and `spec:archive` via GitLab Pipeline Execution Policies.
 
 ## Hash-bound recorded approval (Tier B)
 
 ### State taxonomy and package hash
 
 Keep mutually exclusive state labels (either `spec:skipped` / `spec:pending` / `spec:approved` / `spec:archived`
-or slash-prefixed `spec/*`):
+or slash-prefixed `spec/*`; GitLab Premium projects may use scoped `spec::*` labels for built-in exclusivity):
 
-- **`spec:pending`:** PR holds at least one own unarchived change without a standing valid approval,
+- **`spec:pending`:** PR holds at least one own unarchived spec-bearing change without a standing valid approval,
   or a human explicitly withdrew approval (`unlabeled spec:approved` or `labeled spec:pending`) after the latest approval.
-- **`spec:approved`:** PR holds at least one own unarchived change, a write-permission user added `spec:approved`,
+- **`spec:approved`:** PR holds at least one own unarchived spec-bearing change, a write-permission user added `spec:approved`,
   exactly one live **author-authenticated** bot record comment (`<!-- spec-approval-record -->` authored by
   `github-actions[bot]` on GitHub or the token's own user on GitLab) records the approver, commit SHA,
   label event ID, and package hash, no human withdrew approval afterward,
   and the current package hash matches the recorded one.
-- **`spec:archived`:** PR holds zero own unarchived changes, archives at least one change,
-  its archived change copy still matches the approved package (excluding living specs rewritten by archiving),
-  and no human withdrew approval after the latest approval.
-- **`spec:skipped` (optional):** PR touches no OpenSpec change paths (or no state label when omitting a skipped label).
+- **`spec:archived`:** PR holds zero own unarchived changes and archives at least one change.
+  If a live approval record exists (or a human previously added `spec:approved`), verify that no human withdrew
+  approval afterward and that the archived change copy matches the approved package (excluding `tasks.md` and
+  living `openspec/specs/` files rewritten by archiving); otherwise revert to `spec:pending` and mark the record withdrawn.
+  Changes whose `.openspec.yaml` set `skip_specs: true` transition cleanly to `spec:archived` without needing
+  a Gate 1 approval record (unless a human explicitly withdrew an earlier approval).
+- **`spec:skipped` (optional):** PR touches no OpenSpec change paths, or every own unarchived change
+  sets `skip_specs: true` in `.openspec.yaml` (or omit a state label when not using `spec:skipped`).
 
 Compute and compare the approval package deterministically:
 
@@ -136,11 +156,16 @@ Compute and compare the approval package deterministically:
    compare the archived change blobs (excluding `tasks.md`, and excluding living `openspec/specs/` files
    that archiving itself updates) against the approved commit's unarchived change blobs so archiving transitions
    cleanly from `spec:approved` to `spec:archived` rather than reverting to `spec:pending`.
-3. **Fail-closed guards:**
-   reject any symbolic link or submodule inside the package;
-   ignore any `<!-- spec-approval-record -->` comment not posted by the authenticated automation account
-   (preventing outside contributors from forging an approval record);
-   and withdraw `spec:approved` if more than one unwithdrawn record exists.
+3. **Fail-closed guards and API boundary limits:**
+   - Reject any symbolic link or submodule inside the package.
+   - Ignore any `<!-- spec-approval-record -->` comment not posted by the authenticated automation account
+     (preventing outside contributors from forging an approval record),
+     and withdraw `spec:approved` if more than one unwithdrawn record exists.
+   - Fail closed (`spec:pending`, stripping `spec:approved`) if the git tree response is truncated (`truncated: true`).
+   - When the PR file list is truncated by the host pagination limit (e.g., 3,000 files on GitHub)
+     and no own unarchived change remains, leave `spec:archived` undecided rather than stripping it.
+   - Re-read PR state (`head.sha`) and label history immediately before writing the bot record and adding
+     `spec:approved` (TOCTOU guard) so a concurrent push or withdrawal never binds approval to the wrong commit.
 
 ### Fork-safe privileged execution
 
@@ -150,6 +175,8 @@ Compute and compare the approval package deterministically:
   `on: pull_request_target: types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]`
   with `concurrency: { group: spec-labels-${{ github.event.pull_request.number }}, cancel-in-progress: false }`
   (plus `queue: max` where supported) so a `labeled` approval event is never dropped by a concurrent push.
+  *(An optional `workflow_dispatch` input `number` restricted to the default-branch ref can reconcile
+  labels after missed webhooks, and must never record a new approval.)*
 - **Checkout and permissions:**
   top-level `permissions: {}`; job holds only `contents: read` and `pull-requests: write`;
   checkout explicitly targets `github.event.repository.default_branch` (`persist-credentials: false`).
@@ -172,31 +199,37 @@ Because GitLab merge request pipelines run the MR's own configuration and cannot
 
 - Run `spec:labels` **only** on default-branch `schedule` or `web` pipelines (`$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH`),
   never inside `merge_request_event` pipelines and **never** enabling "run fork pipelines in parent project".
-- Use a masked, **protected** `SPEC_LABELS_TOKEN` (Reporter role, `api` scope) so only protected default-branch
-  pipelines access it.
-- Fetch each open MR's head as git objects (`refs/merge-requests/<iid>/head`), read blobs solely via git plumbing
+- Use a masked, **protected** `SPEC_LABELS_TOKEN` (Reporter role, `api` scope, no `write_repository`)
+  so only protected default-branch pipelines access it.
+- Read open MRs via REST API or fetch MR heads solely as git objects (`refs/merge-requests/<iid>/head`)
   without checking out or running anything, filter record notes strictly by the token user's own username,
-  verify approver access level (`>= 40` Maintainer/Owner) via API, write the record note before updating labels,
-  and document the schedule cadence (for example 15 minutes) as the expected label-update delay.
+  verify approver access level via `resource_label_events` and project membership (`>= 40` Maintainer/Owner),
+  write the record note before updating labels, and document the schedule cadence (for example 15 minutes)
+  as the expected label-update delay.
 
 ## Guarded local `spec_changes` script contract
 
 Implement (or port to the project's management language) a single standalone script exposing these subcommands:
 
 - `status --base <ref> --head <ref> [--json]`:
-  lists related changes (`active` vs `archived`) and unticked tasks.
+  lists related changes (`active` vs `archived`), unticked tasks, and completed task counts.
 - `check [--all | --base <ref> --head <ref>] [--draft] [--no-validate] [--json]`:
-  runs `openspec validate --all --strict --no-interactive` (unless `--no-validate`).
-  With `--all`, exits `0` only if strict validation passes and zero active changes exist under `openspec/changes/`,
-  `1` if any active change remains, and `2` on validation or CLI error.
-  With `--base` / `--head`, exits `0` when all related changes are archived and `--draft` is absent,
-  `1` (`verdict: "awaiting-archive"`) when any related change is active or `--draft` is set,
-  and `2` on validation, CLI, or git error.
-- `archive --base <ref> --head <ref> --message <msg>`:
-  refuses to run if any related change has unticked tasks in `tasks.md` or uncommitted paths under `openspec/`;
+  runs `openspec validate --all --strict --no-interactive` (unless `--no-validate`)
+  and verifies every directory under `openspec/changes/` outside `archive/` holds `.openspec.yaml`.
+  Exit codes stay unambiguous across all callers:
+  - `0`: validation passes and zero blocking unarchived changes (and `--draft` absent).
+  - `1`: OpenSpec tree is valid, but an active unarchived change remains (or `--draft` is set)—
+    `checks / spec` on a PR/MR treats `1` as a warning so the pipeline stays green,
+    `checks / spec` on default-branch `push` (`--all`) fails,
+    `archive-verdict` maps `1` → `archived=false`, and GitLab `spec:archive` stays failed if triggered manually.
+  - `2`: usage error, validation failure, missing CLI, or git error—fails every job loudly.
+- `archive --base <ref> --head <ref> [--dry-run] [--json]`:
+  requires `--head` to match checked-out `HEAD` and refuses to run if `openspec/` has any uncommitted or untracked paths,
+  or if any related active change has unticked tasks (`open > 0`) **or zero ticked tasks** (`done == 0`, closing the empty-`tasks.md` bypass);
   runs `openspec archive <name> --yes` (adding `--skip-specs` when `.openspec.yaml` has `skip_specs: true`);
-  runs strict validation; restores `openspec/` to `HEAD` on partial failure so the tree never sits half-archived;
-  creates the archive commit; and exits `0` idempotently on a second run.
+  runs strict validation; on partial failure restores tracked files under `openspec/` to `HEAD` **and**
+  deletes newly created untracked paths under `openspec/` (never touching paths outside `openspec/`);
+  leaves git commit creation to the project's normal commit workflow; and exits `0` idempotently when nothing remains active.
 - `snapshot` / `labels` / `approval <pr>` (Tier B recorded mode only):
   `snapshot` collects PR/MR data via REST API; `labels` emits the deterministic label and approval-record plan;
   and `approval <pr>` prints the current read-only approval state locally without mutating remote state.

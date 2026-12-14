@@ -121,8 +121,9 @@ Execute every specification change inside a single pull or merge request:
    In automated setups, the withheld archive gate holds merge until freeze.
 7. **Gate 2 and Freeze (Archive on branch):**
    once the maintainer closes implementation review, reconcile review threads,
-   run the guarded local `spec_changes archive` command (which refuses open tasks, handles `--skip-specs`,
-   and validates strictly), commit the archive on the branch, and verify the archive gate reports green.
+   run the guarded local `spec_changes archive` command (which refuses open tasks, empty `tasks.md`,
+   or dirty `openspec/` paths, handles `--skip-specs`, validates strictly, and rolls back `openspec/` on failure),
+   commit the archive on the branch, and verify the archive gate reports green.
    Never edit files under `openspec/changes/archive/`; any commit after the archive commit
    reopens review.
 

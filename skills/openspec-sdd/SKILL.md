@@ -217,9 +217,11 @@ or running the two-gate specify-to-freeze workflow.
   without mutating remote labels or comments.
 - **Guarded local archive script.**
   Because bare `openspec archive <name> --yes` merely warns when `tasks.md` has unticked boxes,
-  wrap archiving in `spec_changes archive` so it refuses open tasks or dirty `openspec/` trees,
+  wrap archiving in `spec_changes archive` so it refuses open tasks, empty `tasks.md` (zero ticked tasks),
+  or uncommitted/untracked paths under `openspec/`,
   automatically adds `--skip-specs` when `.openspec.yaml` sets `skip_specs: true`,
-  runs strict validation, and restores `openspec/` to `HEAD` if any step fails.
+  runs strict validation, and restores tracked `openspec/` files to `HEAD` while deleting newly created
+  untracked paths under `openspec/` if any step fails—leaving commit creation to the project's normal commit workflow.
 - **Verify behaviour by execution, never by diff inspection.**
   Execute every scenario and Acceptance check against running outputs
   (tests, CLI invocations, or clean-context subagent prompts when evaluating skill deliverables),
@@ -238,9 +240,11 @@ Run these deterministic SDD checks locally and in CI (adapt job names to the pro
 - **Withheld required archive gate (`checks / spec-archived` or `spec:archive`):**
   evaluates whether a pull or merge request targeting the default branch leaves
   any related OpenSpec change unarchived, running the **base commit's** copy of `spec_changes`
-  over fetched git objects without checking out the PR head (preventing a PR from weakening its own gate).
-  When unarchived changes remain—or while the PR is still a draft—the gate withholds the required
-  status without turning red, blocking merge until the final archive commit lands.
+  over fetched git objects without checking out the PR head (preventing a PR from weakening its own gate),
+  and running `--all --no-validate` on default-branch pushes so an unarchived active change never passes silently.
+  When unarchived changes remain—or while a draft PR awaits readiness, with `ready_for_review` and
+  `converted_to_draft` triggers enabled—the gate withholds the required status without turning red,
+  blocking merge until the final archive commit lands.
 - **Optional 1-to-1 domain pairing gate:**
   when the project enforces 1-to-1 correspondence between shipped components and living specs
   (such as `skills/<name>/` ↔ `openspec/specs/skills/<name>/spec.md`),
@@ -248,10 +252,11 @@ Run these deterministic SDD checks locally and in CI (adapt job names to the pro
   never slip past spec-path filtering.
 - **Hash-bound approval state gate (recorded mode only):**
   maintains mutually exclusive state labels (`spec:pending`, `spec:approved`, `spec:archived`,
-  plus optional `spec:skipped`), verifies write-permission approvers, binds approval
-  in one **author-authenticated** bot comment to a hash of each own unarchived change's blobs
+  plus optional `spec:skipped` including `skip_specs: true` records), verifies write-permission approvers,
+  binds approval in one **author-authenticated** bot comment to a hash of each own unarchived change's blobs
   (excluding `tasks.md`) plus referenced living specs, refuses symlinks and submodules,
-  and fails closed on mismatch, forged comments, withdrawal, or error.
+  re-reads head and label history before recording (TOCTOU guard),
+  and fails closed on mismatch, forged comments, truncated API listings, withdrawal, or error.
 - **Deliberately not gated mechanically:**
   whether requirements are well-scoped, whether scenarios genuinely test failure paths,
   and live interactive UX or agent behavioural quality;
@@ -292,7 +297,8 @@ or implementing the `spec_changes` helper script.
      implement task by task keeping strict validation green; stop and re-approve if code must deviate from the spec.
   4. **Verify and Ready (Unarchived):** run every scenario and Acceptance check, mark request ready while changes remain unarchived.
   5. **Gate 2 and Freeze:** after human review closes, reconcile threads, run the guarded archive command,
-     commit the archive on the branch, and confirm strict validation passes and the archive gate reports green.
+     commit the archive on the branch using the project's commit workflow,
+     and confirm strict validation passes and the archive gate reports green.
 - **Post-archive immutability and drift resolution:**
   never edit `openspec/changes/archive/`; any commit after the archive commit reopens review.
   Treat any disagreement between living `openspec/specs/` and shipped code as an active falsehood:
