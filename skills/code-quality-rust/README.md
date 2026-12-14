@@ -39,7 +39,7 @@ and your repository's general engineering harness:
 - **Included:** Official Rust Style Guide and Rust API Guidelines alignment,
   `rustfmt` (`edition = "2024"`, `style_edition = "2024"`, `max_width = 100`),
   `Cargo.toml` `[lints.rust]` and `[lints.clippy]` (`baseline` vs. `strict`),
-  `cargo check`, `cargo clippy`, and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`,
+  `cargo check --workspace`, `cargo clippy --workspace`, and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`,
   rustdoc sections and `#[expect(..., reason = "...")]` discipline,
   EditorConfig, `lefthook` hooks, and GitHub Actions or GitLab CI gates.
 - **Left open:** running `cargo test`, security advisories (`cargo-audit`/`cargo-deny`),

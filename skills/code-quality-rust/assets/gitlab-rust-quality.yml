@@ -52,9 +52,9 @@ rust-clippy-and-docs:
   before_script:
     - rustup component add clippy
   script:
-    - cargo check --all-targets -q --message-format=short
-    - cargo clippy --all-targets --all-features -q --message-format=short -- -D warnings
-    - RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+    - cargo check --workspace --all-targets -q --message-format=short
+    - cargo clippy --workspace --all-targets --all-features -q --message-format=short -- -D warnings
+    - RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
     - mkdir -p ci-markers && touch ci-markers/rust-clippy-and-docs.ok
   artifacts:
     when: on_success
@@ -65,6 +65,9 @@ rust-clippy-and-docs:
 # Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
 # quality-gate:
 #   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
 #   image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
 #   when: always
 #   needs:

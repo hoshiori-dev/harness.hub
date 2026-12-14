@@ -8,8 +8,8 @@ shell=bash
 # Raise to `severity=style` for the strict tier.
 severity=warning
 
-# Follow `source` / `.` targets relative to each script directory.
-external-sources=true
+# Baseline reads only files supplied to ShellCheck.
+# Opt into -x only in an isolated strict job.
 source-path=SCRIPTDIR
 
 # Optional strict-tier checks (uncomment for strict tier):

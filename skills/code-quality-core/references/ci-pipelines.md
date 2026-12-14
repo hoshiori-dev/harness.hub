@@ -88,4 +88,6 @@ or modular `.gitlab/ci/code-quality.yml`.
   have each quality job emit a small marker file (`artifacts: when: on_success`, `paths: [ci-markers/<job>.ok]`, short `expire_in`) upon exit 0,
   and terminate the root pipeline with a `quality-gate` job (`when: always`, `needs:` across all quality jobs with `artifacts: true`)
   that verifies every expected marker file is present before passing.
-  This protects against accidentally bypassed or misconfigured optional jobs while giving merge rules one stable gate job.
+  Set `GIT_STRATEGY: empty` and `cache: []` on the gate so checkout and cache files cannot supply markers.
+  Download only the declared jobs’ marker artifacts and keep each producer’s path unique.
+  Keep the producers mandatory since marker files alone cannot prove job success.

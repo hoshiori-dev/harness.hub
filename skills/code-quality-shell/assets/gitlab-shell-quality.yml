@@ -15,28 +15,26 @@
 # Mode B alternative: install pre-commit/prek in the image and run `pre-commit run --all-files --show-diff-on-failure`.
 shell-quality:
   stage: quality
-  image: debian:bookworm-slim@sha256:<IMAGE_DIGEST>
+  # Use a pinned image containing Bash, Git and the shell tools below.
+  image: <REGISTRY>/shell-tools@sha256:<IMAGE_DIGEST>
   allow_failure: false
   interruptible: true
-  variables:
-    SHFMT_VERSION: "3.10.0"
-    SHFMT_SHA256: "<SHFMT_ARCHIVE_SHA256>"
-    SHELLCHECK_VERSION: "0.10.0"
-    SHELLCHECK_SHA256: "<SHELLCHECK_ARCHIVE_SHA256>"
   script:
     - |
       set -euo pipefail
-      case "${SHFMT_SHA256}${SHELLCHECK_SHA256}" in
-        *"<"* | *"PLACEHOLDER"* | "")
-          echo "Use a prebuilt digest-pinned tooling image or configure pinned SHFMT_SHA256 and SHELLCHECK_SHA256 before running." >&2
-          exit 1
-          ;;
-      esac
-      # Verify downloaded shfmt & shellcheck archives against *_SHA256 before running checks below.
+      # Verify downloads when building the image. Keep this list in sync with enabled checks.
+      for tool in git mktemp shfmt shellcheck; do
+        command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
+      done
+      # Check enumeration separately so Git errors cannot look like an empty tree.
+      file_list="$(mktemp)"
+      trap 'rm -f -- "$file_list"' EXIT
+      git ls-files -z -- > "$file_list"
       bash_files=()
       posix_files=()
       all_shell=()
       while IFS= read -r -d '' f; do
+        f="./$f"
         [ -f "$f" ] && [ ! -L "$f" ] || continue
         shebang=""
         if IFS= read -r shebang < "$f"; then :; fi
@@ -59,7 +57,7 @@ shell-quality:
             esac
             ;;
         esac
-      done < <(git ls-files -z)
+      done < "$file_list"
 
       if [ "${#all_shell[@]}" -eq 0 ]; then
         echo "No shell scripts found."
@@ -87,6 +85,9 @@ shell-quality:
 # Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
 # quality-gate:
 #   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
 #   image: alpine:3.21@sha256:<IMAGE_DIGEST>
 #   when: always
 #   needs:

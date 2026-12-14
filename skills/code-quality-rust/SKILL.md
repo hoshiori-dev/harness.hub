@@ -28,7 +28,7 @@ and leaves orthogonal repository layers to the project's main harness:
 - **Governed here:** Official Rust Style Guide and Rust API Guidelines alignment,
   `rustfmt.toml` (`edition = "2024"`, `style_edition = "2024"`, `max_width = 100`),
   `Cargo.toml` `[lints.rust]` and `[lints.clippy]` (`baseline` vs. `strict`),
-  `cargo check --all-targets`, `cargo clippy --all-targets`, and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`,
+  `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets`, and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`,
   rustdoc sections and `#[expect(..., reason = "...")]` enforcement,
   EditorConfig (`indent_style = space`, `indent_size = 4`),
   `lefthook` Git hooks, and GitHub Actions / GitLab CI Rust quality gates.
@@ -79,6 +79,7 @@ These premises shape every decision in this design:
    forces every exception to name a lint, state a reason,
    and fail automatically via `unfulfilled_lint_expectations` when no longer needed.
 3. **All targets compile cleanly with `-D warnings` in CI and `pre-push`.**
+   Use `--workspace` from the workspace root to include crates outside Cargo’s default members.
    Check `--all-targets` (libraries, binaries, examples, benches, and test targets)
    so dead or un-linted test/example modules cannot break builds later.
 4. **Compact diagnostics preserve agent context.**
@@ -174,14 +175,14 @@ Run checks from fastest to heaviest during inner-loop work:
 1. **Format & EditorConfig check (sub-second):**
    `cargo fmt --all -- --check` (or `cargo fmt --all` to fix) and `editorconfig-checker` on modified files.
 2. **Compiler typecheck across all targets (fast compact output):**
-   `cargo check --all-targets -q --message-format=short`
+   `cargo check --workspace --all-targets -q --message-format=short`
 3. **Clippy static analysis across targets & features:**
-   `cargo clippy --all-targets --all-features -q --message-format=short -- -D warnings`
+   `cargo clippy --workspace --all-targets --all-features -q --message-format=short -- -D warnings`
    (if the crate defines mutually exclusive Cargo features, replace `--all-features`
    with the explicit valid feature matrix documented in [references/styles-and-tools.md](references/styles-and-tools.md)).
 4. **Rustdoc verification (for library/public crates):**
-   `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features`
-   (or `--workspace --no-deps` with explicit features) to catch broken intra-doc links and invalid doc syntax.
+   `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features`
+   (or select compatible features explicitly) to catch broken intra-doc links and invalid doc syntax.
 
 ## Gates
 
@@ -190,13 +191,13 @@ Enforce deterministic checks across hooks and CI:
 - **Git hooks (`lefthook.yml`):**
   `pre-commit` runs `cargo fmt --all -- --check` and `editorconfig-checker` on `{staged_files}`
   so commits stay under seconds.
-  `pre-push` runs `cargo check --all-targets -q --message-format=short`
-  and `cargo clippy --all-targets --all-features -q --message-format=short -- -D warnings`.
+  `pre-push` runs `cargo check --workspace --all-targets -q --message-format=short`
+  and `cargo clippy --workspace --all-targets --all-features -q --message-format=short -- -D warnings`.
 - **Three CI execution modes:**
   - *Mode A (default, local-parity):* CI runs `cargo fmt --all -- --check`,
-    `cargo check --all-targets -q --message-format=short`,
-    `cargo clippy --all-targets --all-features -q --message-format=short -- -D warnings`,
-    and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`.
+    `cargo check --workspace --all-targets -q --message-format=short`,
+    `cargo clippy --workspace --all-targets --all-features -q --message-format=short -- -D warnings`,
+    and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`.
   - *Mode B (`pre-commit` / `prek` hybrid):* lightweight `pre-commit run --all-files --show-diff-on-failure`
     (formatting and EditorConfig) plus a dedicated Rust `typecheck-clippy-and-doc` job.
   - *Mode C (GitHub Actions toolchain + matcher integration):* legacy `actions-rs/clippy-check` and
@@ -223,7 +224,7 @@ Enforce deterministic checks across hooks and CI:
 ## Entropy
 
 - **Toolchain edition & Clippy drift:** upgrading Rust in `rust-toolchain.toml` introduces new Clippy lints;
-  run full `cargo clippy --all-targets ... -- -D warnings` in the upgrade PR and fix or explicitly `#[expect]` new findings.
+  run full `cargo clippy --workspace --all-targets ... -- -D warnings` in the upgrade PR and fix or explicitly `#[expect]` new findings.
 - **Unfulfilled expectation pruning:** `unfulfilled_lint_expectations` fails automatically
   whenever a refactor removes the condition an `#[expect(..., reason = "...")]` guarded, keeping suppressions clean.
 - **Workspace member parity:** check that every new crate added to a workspace declares `[lints] workspace = true`
@@ -237,7 +238,7 @@ Settle these with the maintainer before depositing templates:
 2. Which lint tier applies now: `baseline` (`all` + `allow_attributes` + `allow_attributes_without_reason`)
    or `strict` (adding `pedantic`, `unwrap_used`, `expect_used`, `panic`, `missing_docs`)?
 3. Does the crate expose mutually exclusive Cargo features that forbid `--all-features` and need a feature matrix?
-4. Is the crate a public library requiring `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` and `missing_docs`,
+4. Is the crate a public library requiring `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` and `missing_docs`,
    or an internal binary where public doc enforcement is lighter?
 5. Which hook runner (`lefthook`, `pre-commit`/`prek`, or `cargo-husky`) and CI mode (Mode A, Mode B, or Mode C) fits the repository?
 

@@ -65,6 +65,9 @@ quality-static-analysis:
 quality-gate:
   extends: .quality-base
   stage: gate
+  variables:
+    GIT_STRATEGY: empty
+  cache: []
   when: always
   needs:
     - job: quality-editorconfig-and-hooks

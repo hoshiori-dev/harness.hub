@@ -116,7 +116,9 @@ See [references/styles-and-tools.md](references/styles-and-tools.md) for side-by
   - Team indentation options: swap `-i 2` for `-i 4` (4 spaces) or `-i 0` (tabs) if the repository standardizes on them, matching `.editorconfig`.
 - **Linting (`shellcheck`) and syntax check (`bash -n` / `sh -n`):**
   - `baseline` tier: `shellcheck -f gcc -S warning` (compact `file:line:col: severity: message` format) plus `bash -n` (or `sh -n`).
-  - `strict` tier: `shellcheck -f gcc -S style -x` (follows sourced files via `.shellcheckrc` `external-sources=true` and `source-path=SCRIPTDIR`, catching style and quoting improvements) plus `checkbashisms` for every `#!/bin/sh` script.
+  - `strict` tier: use `shellcheck -f gcc -S style` plus `checkbashisms` for every `#!/bin/sh` script.
+    Only add `-x` to follow external sources in an isolated job with access limited to the checkout and tools.
+    `source-path=SCRIPTDIR` helps resolve relative paths but does not restrict access.
   - Config template: [assets/shellcheckrc](assets/shellcheckrc) -> target `.shellcheckrc`.
 - **Doc and comment style:**
   - Script header at top of executable scripts: purpose, usage synopsis, and required/optional environment variables.

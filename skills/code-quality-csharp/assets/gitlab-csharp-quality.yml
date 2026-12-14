@@ -49,6 +49,9 @@ csharp-build-and-analyze:
 # Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
 # quality-gate:
 #   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
 #   image: mcr.microsoft.com/dotnet/sdk@sha256:<IMAGE_DIGEST>
 #   when: always
 #   needs:

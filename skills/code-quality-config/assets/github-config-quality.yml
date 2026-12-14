@@ -57,7 +57,18 @@ jobs:
           yamllint -f parsable .
           taplo fmt --check
           taplo lint
-          mapfile -t xml_files < <(git ls-files '*.xml' '*.svg' '*.csproj' '*.props')
+          # Check enumeration separately so Git errors cannot look like an empty tree.
+          file_list="$(mktemp)"
+          trap 'rm -f -- "$file_list"' EXIT
+          git ls-files -z -- '*.xml' '*.svg' '*.csproj' '*.props' > "$file_list"
+          xml_files=()
+          while IFS= read -r -d '' f; do
+            if [ -L "$f" ] || [ ! -f "$f" ]; then
+              echo "Expected a regular XML file." >&2
+              exit 1
+            fi
+            xml_files+=("./$f")
+          done < "$file_list"
           if [ "${#xml_files[@]}" -gt 0 ]; then
             xmllint --noout "${xml_files[@]}"
           fi

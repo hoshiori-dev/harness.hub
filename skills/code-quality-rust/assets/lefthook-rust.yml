@@ -15,6 +15,6 @@ pre-push:
   parallel: false
   commands:
     cargo-check:
-      run: cargo check --all-targets -q --message-format=short
+      run: cargo check --workspace --all-targets -q --message-format=short
     cargo-clippy:
-      run: cargo clippy --all-targets --all-features -q --message-format=short -- -D warnings
+      run: cargo clippy --workspace --all-targets --all-features -q --message-format=short -- -D warnings

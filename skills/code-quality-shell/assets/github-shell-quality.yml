@@ -42,23 +42,31 @@ jobs:
               exit 1
               ;;
           esac
+          tools="$(mktemp -d "$RUNNER_TEMP/quality.XXXXXXXX")"
+          trap 'rm -rf -- "$tools"' EXIT
+          cd "$tools"
           mkdir -p "${HOME}/.local/bin"
-          curl -fsSL "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" -o "${HOME}/.local/bin/shfmt"
-          printf '%s  %s/.local/bin/shfmt\n' "${SHFMT_SHA256}" "${HOME}" | sha256sum -c -
-          chmod +x "${HOME}/.local/bin/shfmt"
+          curl -fsSL "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" -o shfmt
+          printf '%s  shfmt\n' "${SHFMT_SHA256}" | sha256sum -c -
+          install -m 0755 shfmt "$HOME/.local/bin/shfmt"
           curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" -o shellcheck.tar.xz
           printf '%s  shellcheck.tar.xz\n' "${SHELLCHECK_SHA256}" | sha256sum -c -
-          tar -xJf shellcheck.tar.xz -C "${HOME}/.local/bin" --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
-          rm -f shellcheck.tar.xz
+          tar -xJf shellcheck.tar.xz --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
+          install -m 0755 shellcheck "$HOME/.local/bin/shellcheck"
           echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
 
       - name: Discover and validate shell scripts
         run: |
           set -euo pipefail
+          # Check enumeration separately so Git errors cannot look like an empty tree.
+          file_list="$(mktemp)"
+          trap 'rm -f -- "$file_list"' EXIT
+          git ls-files -z -- > "$file_list"
           bash_files=()
           posix_files=()
           all_shell=()
           while IFS= read -r -d '' f; do
+            f="./$f"
             [ -f "$f" ] && [ ! -L "$f" ] || continue
             shebang=""
             if IFS= read -r shebang < "$f"; then :; fi
@@ -81,7 +89,7 @@ jobs:
                 esac
                 ;;
             esac
-          done < <(git ls-files -z)
+          done < "$file_list"
 
           if [ "${#all_shell[@]}" -eq 0 ]; then
             echo "No shell scripts found."

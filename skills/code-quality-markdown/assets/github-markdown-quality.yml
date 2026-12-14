@@ -40,11 +40,14 @@ jobs:
               exit 1
               ;;
           esac
+          tools="$(mktemp -d "$RUNNER_TEMP/quality.XXXXXXXX")"
+          trap 'rm -rf -- "$tools"' EXIT
+          cd "$tools"
           mkdir -p "${HOME}/.local/bin"
           curl -fsSL "https://github.com/rvben/rumdl/releases/download/v${RUMDL_VERSION}/rumdl-v${RUMDL_VERSION}-x86_64-unknown-linux-gnu.tar.gz" -o rumdl.tar.gz
           printf '%s  rumdl.tar.gz\n' "${RUMDL_SHA256}" | sha256sum -c -
-          tar -xzf rumdl.tar.gz -C "${HOME}/.local/bin" rumdl
-          rm -f rumdl.tar.gz
+          tar -xzf rumdl.tar.gz rumdl
+          install -m 0755 rumdl "$HOME/.local/bin/rumdl"
           echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
 
       - name: Check Markdown lint and format

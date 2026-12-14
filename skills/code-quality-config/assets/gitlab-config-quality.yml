@@ -15,33 +15,34 @@
 # Mode B alternative: install pre-commit/prek in the tooling image and run `pre-commit run --all-files --show-diff-on-failure`.
 config-quality:
   stage: quality
-  image: debian:bookworm-slim@sha256:<IMAGE_DIGEST>
+  # Use a pinned image containing Bash, Git and the config tools below.
+  image: <REGISTRY>/config-tools@sha256:<IMAGE_DIGEST>
   allow_failure: false
   interruptible: true
-  variables:
-    BIOME_VERSION: "2.0.0"
-    BIOME_SHA256: "<BIOME_ARCHIVE_SHA256>"
-    YAMLFMT_VERSION: "0.21.0"
-    YAMLFMT_SHA256: "<YAMLFMT_ARCHIVE_SHA256>"
-    TAPLO_VERSION: "0.9.3"
-    TAPLO_SHA256: "<TAPLO_ARCHIVE_SHA256>"
-    EC_VERSION: "3.2.0"
-    EC_SHA256: "<EC_ARCHIVE_SHA256>"
   script:
     - |
       set -euo pipefail
-      case "${BIOME_SHA256}${YAMLFMT_SHA256}${TAPLO_SHA256}${EC_SHA256}" in
-        *"<"* | *"PLACEHOLDER"* | "")
-          echo "Use a prebuilt digest-pinned tooling image or configure pinned *_SHA256 downloads before running." >&2
-          exit 1
-          ;;
-      esac
+      # Verify downloads when building the image. Keep this list in sync with enabled checks.
+      for tool in git mktemp biome yamlfmt yamllint taplo xmllint editorconfig-checker; do
+        command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
+      done
       biome check --reporter=summary .
       yamlfmt -lint .
       yamllint -f parsable .
       taplo fmt --check
       taplo lint
-      mapfile -t xml_files < <(git ls-files '*.xml' '*.svg' '*.csproj' '*.props')
+      # Check enumeration separately so Git errors cannot look like an empty tree.
+      file_list="$(mktemp)"
+      trap 'rm -f -- "$file_list"' EXIT
+      git ls-files -z -- '*.xml' '*.svg' '*.csproj' '*.props' > "$file_list"
+      xml_files=()
+      while IFS= read -r -d '' f; do
+        if [ -L "$f" ] || [ ! -f "$f" ]; then
+          echo "Expected a regular XML file." >&2
+          exit 1
+        fi
+        xml_files+=("./$f")
+      done < "$file_list"
       if [ "${#xml_files[@]}" -gt 0 ]; then
         xmllint --noout "${xml_files[@]}"
       fi
@@ -56,6 +57,9 @@ config-quality:
 # Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
 # quality-gate:
 #   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
 #   image: alpine:3.21@sha256:<IMAGE_DIGEST>
 #   when: always
 #   needs:

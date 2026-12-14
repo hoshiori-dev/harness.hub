@@ -26,7 +26,7 @@ take precedence cleanly without Cargo priority conflicts.
 | **Clippy groups** | `all = { level = "warn", priority = -1 }` (`correctness`, `suspicious`, `style`, `complexity`, `perf`) | Adds `pedantic = { level = "warn", priority = -1 }` (override noisy lints explicitly if needed) |
 | **Panic/placeholder guards** | Compiler defaults | Adds restriction lints: `unwrap_used = "warn"`, `expect_used = "warn"`, `panic = "warn"`, `todo = "warn"` |
 | **Anti-suppression** | `allow_attributes = "warn"`, `allow_attributes_without_reason = "warn"` | Same, enforced with `-D warnings` |
-| **Doc verification** | `cargo check` + `cargo clippy` | Adds `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` |
+| **Doc verification** | `cargo check` + `cargo clippy` | Adds `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` |
 
 ### Why `#[expect(..., reason = "...")]` beats `#[allow(...)]`
 
@@ -39,7 +39,7 @@ turns every suppression into a self-expiring, documented contract.
 
 ## 3. Mutually exclusive Cargo features
 
-`cargo clippy --all-targets --all-features` fails to compile when a crate exposes
+`cargo clippy --workspace --all-targets --all-features` fails to compile when a crate exposes
 mutually exclusive features (for example, `rustls-tls` vs. `native-tls`,
 or `tokio-runtime` vs. `async-std-runtime`) with `compile_error!` guards.
 When a crate has mutually exclusive features:
@@ -48,8 +48,8 @@ When a crate has mutually exclusive features:
 2. Run `--no-default-features` plus an explicit matrix of valid feature combinations:
 
 ```sh
-cargo clippy --all-targets --no-default-features --features runtime-tokio -q --message-format=short -- -D warnings
-cargo clippy --all-targets --no-default-features --features runtime-async-std -q --message-format=short -- -D warnings
+cargo clippy --workspace --all-targets --no-default-features --features runtime-tokio -q --message-format=short -- -D warnings
+cargo clippy --workspace --all-targets --no-default-features --features runtime-async-std -q --message-format=short -- -D warnings
 ```
 
 3. Use `cargo hack` (`--feature-powerset` with `--mutually-exclusive-features`) only if the feature space grows too large to list manually.
@@ -64,7 +64,7 @@ using standard headings when applicable:
 - `# Safety` — every `unsafe fn` states the caller invariants required for soundness;
 - `# Examples` — short compilable usage examples for primary entrypoints.
 
-Run `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` to catch broken `[Type]` intra-doc links,
+Run `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` to catch broken `[Type]` intra-doc links,
 private-item links from public docs, and malformed HTML tags.
 
 ## 5. Hook runner alternatives

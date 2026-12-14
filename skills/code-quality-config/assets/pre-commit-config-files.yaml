@@ -6,9 +6,8 @@ repos:
   - repo: https://github.com/biomejs/pre-commit
     rev: v2.0.0 # align with repo Biome version
     hooks:
-      - id: biome-check
-        types_or: [json, jsonc]
-        args: [--no-errors-on-unmatched]
+      - id: biome-ci
+        files: '\.jsonc?$'
 
   - repo: https://github.com/google/yamlfmt
     rev: v0.21.0
@@ -30,7 +29,7 @@ repos:
       - id: taplo-lint
 
   - repo: https://github.com/editorconfig-checker/editorconfig-checker.python
-    rev: v3.2.0
+    rev: 3.2.0
     hooks:
       - id: editorconfig-checker
         name: editorconfig-checker

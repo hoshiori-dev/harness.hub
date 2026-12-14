@@ -68,6 +68,9 @@ web-typecheck:
 # Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
 # quality-gate:
 #   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
 #   image: alpine@<IMAGE_DIGEST>
 #   when: always
 #   needs:

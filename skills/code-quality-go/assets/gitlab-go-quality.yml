@@ -61,6 +61,9 @@ go-vet-typecheck-lint:
 # Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
 # quality-gate:
 #   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
 #   image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
 #   when: always
 #   needs:
