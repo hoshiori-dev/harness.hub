@@ -130,8 +130,8 @@ These premises shape every decision in this design:
 - **EditorConfig and quiet agent output:**
   Mandate `indent_style = tab` and `indent_size = 4` for `*.go` in `.editorconfig`
   because Go syntax mandates tabs.
-  Configure `output.formats.text` with `print-issued-line: false` and `print-linter-name: true`
-  (or pass `--output.text.print-issued-line=false`) so agents receive compact
+  Configure `output.formats.text` with `print-issued-lines: false` and `print-linter-name: true`
+  (or pass `--output.text.print-issued-lines=false`) so agents receive compact
   `file:line:col: message (linter)` diagnostics instead of multi-line source blocks.
 
 ## File Structure
@@ -214,7 +214,7 @@ Enforce deterministic checks across hooks and CI:
     running `go vet`, `go test -run=^$`, and `golangci-lint run`.
   - *Mode C (GitHub Actions config-reading option):* replace the raw `golangci-lint` step
     with `golangci/golangci-lint-action@<COMMIT_SHA>` (v7+ for `golangci-lint` v2; v9+ for Node 24 runners),
-    with `version` pinned to match local `.golangci.yml` and `args: --output.text.print-issued-line=false`.
+    with `version` pinned to match local `.golangci.yml` and `args: --output.text.print-issued-lines=false`.
 - **CI security & summary rules:**
   On GitHub Actions, set top-level `permissions: {}`, job-level `contents: read`,
   `persist-credentials: false` on checkout, trigger on `pull_request` and default-branch `push`

@@ -2,14 +2,14 @@
 # Copy to repository root as `.pre-commit-config.yaml`.
 # Commits stay fast (<5s) by running only clang-format on staged C/C++ files;
 # compilation-backed clang-tidy runs on pre-push and in CI.
-# Replace <REV_OR_COMMIT_SHA> with a verified upstream tag or commit SHA before enabling.
+# Update rev to a verified LLVM tag or full commit SHA matching CI before enabling.
 
 default_install_hook_types: [pre-commit, pre-push]
 
 repos:
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    # CONFIGURE: Pin to the exact LLVM major version matching CI and developer machines.
-    rev: <REV_OR_COMMIT_SHA>
+    # CONFIGURE: Pin to the exact LLVM major version (or commit SHA) matching CI and developer machines.
+    rev: v23.1.5
     hooks:
       - id: clang-format
         # Check-only prevents `stage_fixed` from rewriting partially staged (`git add -p`) files.

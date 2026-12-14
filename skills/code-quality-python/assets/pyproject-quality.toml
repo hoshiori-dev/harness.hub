@@ -48,5 +48,5 @@ python-version = "3.12"
 
 [tool.ty.rules]
 # Escalate or tune specific diagnostics as needed ("error", "warn", "ignore").
-invalid-return-type = "error"
+invalid-explicit-return = "error"
 possibly-unresolved-reference = "error"

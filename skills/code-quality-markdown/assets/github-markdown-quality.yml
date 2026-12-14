@@ -30,7 +30,7 @@ jobs:
 
       - name: Install pinned rumdl
         env:
-          RUMDL_VERSION: "0.1.0" # align with local/hook version
+          RUMDL_VERSION: "0.4.2" # align with local/hook version
           RUMDL_SHA256: "<ARCHIVE_SHA256>"
         run: |
           set -euo pipefail

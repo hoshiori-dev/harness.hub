@@ -21,7 +21,7 @@ shell-quality:
   interruptible: true
   script:
     - |
-      set -euo pipefail
+      bash -euo pipefail <<'SCRIPT'
       # Verify downloads when building the image. Keep this list in sync with enabled checks.
       for tool in git mktemp shfmt shellcheck; do
         command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
@@ -76,6 +76,7 @@ shell-quality:
         shellcheck -f gcc -S warning "${all_shell[@]}"
       fi
       mkdir -p ci-markers && touch ci-markers/shell-quality.ok
+      SCRIPT
   artifacts:
     when: on_success
     expire_in: 1 day

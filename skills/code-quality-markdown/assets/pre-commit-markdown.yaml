@@ -1,14 +1,12 @@
 # Target path: .pre-commit-config.yaml (merge into repository hook config)
 # Compatible with both pre-commit and prek.
-# Pin rev to the desired release tag or commit SHA for your repository.
+# Pin rev to the verified release tag or commit SHA matching CI.
 
 repos:
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: v0.1.0 # replace with current verified tag or commit SHA
+    rev: v0.4.2
     hooks:
       - id: rumdl-fmt
-        # Upstream v0.1.0 uses check --fix. Override the entry for read-only formatting.
-        name: Check Markdown formatting
-        entry: rumdl fmt --check
-      - id: rumdl
+        args: [--check]
+      - id: rumdl-check
         args: [--output-format, concise]

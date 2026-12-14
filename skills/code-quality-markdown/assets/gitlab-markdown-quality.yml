@@ -20,7 +20,7 @@ markdown-quality:
   allow_failure: false
   interruptible: true
   variables:
-    RUMDL_VERSION: "0.1.0" # align with local/hook version
+    RUMDL_VERSION: "0.4.2" # align with local/hook version
   script:
     - |
       set -eu

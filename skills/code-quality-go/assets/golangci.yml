@@ -13,7 +13,7 @@ output:
     text:
       path: stdout
       print-linter-name: true
-      print-issued-line: false
+      print-issued-lines: false
 
 formatters:
   enable:

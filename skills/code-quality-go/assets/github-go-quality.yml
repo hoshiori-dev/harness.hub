@@ -43,7 +43,7 @@ jobs:
         run: golangci-lint fmt --diff
 
       - name: Install pinned editorconfig-checker
-        run: go install github.com/editorconfig-checker/editorconfig-checker/v3/cmd/editorconfig-checker@<EC_VERSION>
+        run: go install github.com/editorconfig-checker/editorconfig-checker/v4/cmd/editorconfig-checker@<EC_VERSION>
 
       - name: Check EditorConfig
         run: editorconfig-checker
@@ -86,7 +86,7 @@ jobs:
       #   uses: golangci/golangci-lint-action@<COMMIT_SHA>
       #   with:
       #     version: <GOLANGCI_LINT_VERSION>
-      #     args: --output.text.print-issued-line=false
+      #     args: --output.text.print-issued-lines=false
 
   quality-gate:
     name: Quality Gate

@@ -55,11 +55,11 @@ jobs:
           tools="$(mktemp -d "$RUNNER_TEMP/quality.XXXXXXXX")"
           trap 'rm -rf -- "$tools"' EXIT
           cd "$tools"
-          curl -fsSL "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/${EC_VERSION}/ec-linux-amd64.tar.gz" -o ec.tar.gz
+          curl -fsSL "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/${EC_VERSION}/editorconfig-checker-linux-amd64.tar.gz" -o ec.tar.gz
           printf '%s  ec.tar.gz\n' "${EC_ARCHIVE_SHA256}" | sha256sum -c -
-          tar -xzf ec.tar.gz
+          tar -xzf ec.tar.gz editorconfig-checker
           mkdir -p "$HOME/.local/bin"
-          install -m 0755 bin/ec-linux-amd64 "$HOME/.local/bin/editorconfig-checker"
+          install -m 0755 editorconfig-checker "$HOME/.local/bin/editorconfig-checker"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Check EditorConfig

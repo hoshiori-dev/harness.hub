@@ -8,3 +8,4 @@ formatter:
   pad_line_comments: 2
   line_ending: lf
   retain_line_breaks: true
+  # Set include_document_start: true only if your repo enforces leading `---` markers.

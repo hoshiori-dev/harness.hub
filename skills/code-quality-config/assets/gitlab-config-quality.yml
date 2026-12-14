@@ -21,7 +21,7 @@ config-quality:
   interruptible: true
   script:
     - |
-      set -euo pipefail
+      bash -euo pipefail <<'SCRIPT'
       # Verify downloads when building the image. Keep this list in sync with enabled checks.
       for tool in git mktemp biome yamlfmt yamllint taplo xmllint editorconfig-checker; do
         command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
@@ -48,6 +48,7 @@ config-quality:
       fi
       editorconfig-checker
       mkdir -p ci-markers && touch ci-markers/config-quality.ok
+      SCRIPT
   artifacts:
     when: on_success
     expire_in: 1 day
