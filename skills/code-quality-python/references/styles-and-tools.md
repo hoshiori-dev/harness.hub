@@ -53,7 +53,7 @@ with a dated removal plan rather than leaving Ruff unpinned.
 |---|---|---|---|
 | **`ty` (default)** | `[tool.ty]` in `pyproject.toml` or `ty.toml` | Rust speed, native `uv`/Ruff parity, built-in `baseline` file for legacy adoption | Default for greenfield and modern Astral-stack repositories |
 | **`basedpyright`** | `[tool.basedpyright]` | Very strict type inference and rich diagnostic modes (`recommended`/`all`) | Libraries wanting maximal strictness beyond standard Pyright |
-| **`pyright`** | `[tool.pyright]` / `pyrightconfig.json` | Mature editor parity (Pylance) and fast Node/CLI checking | Teams standardized on VS Code Pylance semantics |
+| **`pyright`** | `[tool.pyright]` / `pyrightconfig.json` | Mature editor parity (Pylance) and fast Node/CLI checking (install via official npm `pyright`; PyPI `pyright` is an unofficial wrapper) | Teams standardized on VS Code Pylance semantics |
 | **`mypy`** | `[tool.mypy]` | Mature plugin ecosystem (`pydantic`, `django-stubs`, `sqlalchemy`) | Codebases relying on third-party `mypy` compiler plugins |
 | **`pyrefly`** | `[tool.pyrefly]` | Fast Rust type checker from Meta | Large codebases evaluating Meta's Rust checker |
 

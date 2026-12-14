@@ -301,7 +301,7 @@ Settle these choices with the project owner before scaffolding files:
 - `lefthook` fast polyglot Git hooks manager: <https://github.com/evilmartians/lefthook>
 - `pre-commit` framework and standard hooks: <https://pre-commit.com/>
 - `prek` Rust drop-in runner for `.pre-commit-config.yaml`: <https://github.com/j178/prek>
-- GitHub Actions security hardening (`GITHUB_TOKEN` least privilege, pinning, fork safety): <https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions>
+- GitHub Actions security hardening (`GITHUB_TOKEN` least privilege, pinning, fork safety): <https://docs.github.com/en/actions/reference/security/secure-use>
 - GitLab CI `workflow: rules:` and modular `include:` documentation: <https://docs.gitlab.com/ci/yaml/workflow/>
 - Companion `harness.hub` entries (combine as needed by stack):
   - `code-quality-python`: <https://github.com/hoshiori-dev/harness.hub/tree/main/skills/code-quality-python>

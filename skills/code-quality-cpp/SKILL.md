@@ -175,7 +175,7 @@ Enforce deterministic checks locally and in CI with zero bypass escapes:
 - **CI modes (pick one; see [references/styles-and-tools.md](references/styles-and-tools.md)):**
   - *Mode A (default):* local-parity CLI jobs running `clang-format --dry-run --Werror`, compiler build with `-Werror`, and `run-clang-tidy -p build -quiet`.
   - *Mode B:* `prek run --all-files --show-diff-on-failure` (or `pre-commit`) for lightweight format/EditorConfig hooks plus a separate `compile-and-tidy` job generating `compile_commands.json`.
-  - *Mode C (GitHub-only optional):* SHA-pinned `cpp-linter/cpp-linter-action@<COMMIT_SHA>` reading root `.clang-format` and `.clang-tidy` (`style: file`, `tidy-checks: ''`) pinned to the project's LLVM version.
+  - *Mode C (GitHub-only optional):* SHA-pinned community third-party `cpp-linter/cpp-linter-action@<COMMIT_SHA>` reading root `.clang-format` and `.clang-tidy` (`style: file`, `tidy-checks: ''`) pinned to the project's LLVM version.
 - **Least-privilege CI & required summary gate:**
   on GitHub Actions, set top-level `permissions: {}`, `contents: read` per job, `persist-credentials: false`, trigger on `pull_request` + default-branch `push` (never `pull_request_target`), never put `paths:` on a required gate workflow, and aggregate jobs behind `quality-gate` (`if: always()`).
   On GitLab CI, use `workflow: rules:`, pin images by `<IMAGE_DIGEST>`, avoid `allow_failure: true`, and verify upstream marker artifacts in `quality-gate`.
@@ -229,5 +229,5 @@ Settle these choices before generating files from this entry:
   <https://editorconfig.org/>
 - `pre-commit` framework:
   <https://pre-commit.com/>
-- `cpp-linter/cpp-linter-action` (optional Mode C GitHub Action reading `.clang-format` and `.clang-tidy`):
+- `cpp-linter/cpp-linter-action` (optional Mode C community third-party GitHub Action reading `.clang-format` and `.clang-tidy`):
   <https://github.com/cpp-linter/cpp-linter-action>

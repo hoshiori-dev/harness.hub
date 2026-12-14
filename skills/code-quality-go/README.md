@@ -53,7 +53,7 @@ Read [SKILL.md](SKILL.md) with your coding agent and settle five choices first:
 2. **Lint tier:** `baseline` (`standard` defaults plus `revive` and `nolintlint`)
    or `strict` (adding `gosec`, `gocritic`, `godot`, `exhaustive`, and `wrapcheck`)?
 3. **Formatter stack:** `golangci-lint fmt` with `gofumpt` + `goimports` (default),
-   or minimal `gofmt`, `gci`, or `golines`?
+   or minimal `gofmt`, `gci`, or `golines` (embedded `golangci/golines` fork in `golangci-lint` v2)?
 4. **Adoption path:** greenfield full-repo enforcement, a single reformat commit
    in `.git-blame-ignore-revs`, or a `--new-from-rev` ratchet on legacy code?
 5. **CI mode:** local-parity commands (default), `pre-commit`/`prek` plus a Go check job,

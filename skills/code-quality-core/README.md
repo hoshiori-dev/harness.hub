@@ -13,7 +13,7 @@ based-on:
   - https://github.com/evilmartians/lefthook
   - https://pre-commit.com/
   - https://github.com/j178/prek
-  - https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions
+  - https://docs.github.com/en/actions/reference/security/secure-use
   - https://docs.gitlab.com/ci/yaml/workflow/
 ---
 

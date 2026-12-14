@@ -12,7 +12,7 @@
 
 .python-uv-base:
   # Pin immutable digest matching your project's Python + uv baseline.
-  image: ghcr.io/astral-sh/uv@<IMAGE_DIGEST>
+  image: ghcr.io/astral-sh/uv@sha256:<IMAGE_DIGEST>
   allow_failure: false
   interruptible: true
   variables:
@@ -71,7 +71,7 @@ python-typecheck:
 #   variables:
 #     GIT_STRATEGY: empty
 #   cache: []
-#   image: alpine@<IMAGE_DIGEST>
+#   image: alpine@sha256:<IMAGE_DIGEST>
 #   when: always
 #   needs:
 #     - job: python-ruff

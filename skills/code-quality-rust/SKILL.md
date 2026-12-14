@@ -150,8 +150,7 @@ Template and reference files carried in this entry:
   (`components = ["rustfmt", "clippy"]`) in `rust-toolchain.toml`
   so local shells, hooks, and CI runners run identical compiler and Clippy versions.
 - **Hook runner:** install `lefthook` (fast single binary) and `editorconfig-checker` (`ec`);
-  alternatives include `pre-commit` / `prek` (when paired with polyglot repos)
-  or `cargo-husky` (`rhysd/cargo-husky`) for pure-Cargo automatic hook setup.
+  alternatives include `pre-commit` / `prek` (when paired with polyglot repos).
 - **Build cache:** cache Cargo registry, git dependencies, and `target/` incremental artifacts
   in CI (for example `Swatinem/rust-cache` on GitHub Actions or `$CARGO_HOME` + `target/` on GitLab CI)
   without sharing mutable caches across untrusted forks.
@@ -240,7 +239,7 @@ Settle these with the maintainer before depositing templates:
 3. Does the crate expose mutually exclusive Cargo features that forbid `--all-features` and need a feature matrix?
 4. Is the crate a public library requiring `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` and `missing_docs`,
    or an internal binary where public doc enforcement is lighter?
-5. Which hook runner (`lefthook`, `pre-commit`/`prek`, or `cargo-husky`) and CI mode (Mode A, Mode B, or Mode C) fits the repository?
+5. Which hook runner (`lefthook` or `pre-commit`/`prek`) and CI mode (Mode A, Mode B, or Mode C) fits the repository?
 
 ## References
 
@@ -251,7 +250,7 @@ Settle these with the maintainer before depositing templates:
 - Clippy Documentation — lint groups (`correctness`, `suspicious`, `style`, `complexity`, `perf`, `pedantic`, `restriction`):
   <https://doc.rust-lang.org/clippy/>
 - `rustfmt` Documentation — `edition`, `style_edition`, and `max_width` configuration:
-  <https://doc.rust-lang.org/rustfmt/>
+  <https://rust-lang.github.io/rustfmt/>
 - Cargo Reference (`[lints]` section) — workspace and package lint configuration and `priority`:
   <https://doc.rust-lang.org/cargo/reference/manifest.html#the-lints-section>
 - The Rustdoc Book — `///`, `//!`, intra-doc links, and lint flags:
@@ -260,7 +259,5 @@ Settle these with the maintainer before depositing templates:
   <https://github.com/actions-rust-lang/setup-rust-toolchain>
 - Lefthook — fast single-binary Git hooks manager:
   <https://github.com/evilmartians/lefthook>
-- `cargo-husky` — Cargo-native Git hook integration alternative:
-  <https://github.com/rhysd/cargo-husky>
 - Companion `code-quality-core` design — shared clean-code, EditorConfig, hook, and CI architecture:
   <https://github.com/hoshiori-dev/harness.hub/tree/main/skills/code-quality-core>

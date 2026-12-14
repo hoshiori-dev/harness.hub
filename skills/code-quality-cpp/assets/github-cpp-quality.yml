@@ -83,7 +83,7 @@ jobs:
             | xargs -0 -r run-clang-tidy -p build -quiet -j "$(nproc)"
 
   # Mode C (optional GitHub-only config-reading action):
-  # If the team prefers PR annotations from an official config-reading action instead of CLI scripts:
+  # If the team prefers PR annotations from a community third-party config-reading action instead of CLI scripts:
   # - uses: cpp-linter/cpp-linter-action@<COMMIT_SHA>
   #   with:
   #     style: file

@@ -21,6 +21,7 @@ repos:
       - id: yamllint
         args: [-f, parsable]
 
+  # Community third-party wrapper for tamasfe/taplo (alternative: repo: local or lefthook calling official taplo-cli).
   - repo: https://github.com/ComPWA/taplo-pre-commit
     rev: v0.9.3
     hooks:
@@ -29,7 +30,7 @@ repos:
       - id: taplo-lint
 
   - repo: https://github.com/editorconfig-checker/editorconfig-checker.python
-    rev: 3.2.0
+    rev: 3.11.1
     hooks:
       - id: editorconfig-checker
         name: editorconfig-checker

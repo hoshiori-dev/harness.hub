@@ -36,7 +36,7 @@ framework decision tree when you need Oxlint, ESLint v10, Stylelint, or Markupli
 - **Included:** style guide options (Biome/Prettier 80-column default,
   100/120-column alternatives, Google TS Style, Airbnb, StandardJS),
   Biome v2 formatting and linting, `tsc` type checking (including `strict` flags,
-  `checkJs` for pure JS, and `tsgo` notes), Oxlint/Oxfmt and ESLint v10 Flat Config
+  `checkJs` for pure JS, and TypeScript 7 native `tsc`), Oxlint/Oxfmt and ESLint v10 Flat Config
   alternatives, TSDoc/JSDoc rules, `@ts-expect-error` and `biome-ignore` discipline,
   `.editorconfig`, `husky` + `lint-staged` or `lefthook`, and three CI execution modes.
 - **Left open:** test frameworks, bundle size or Lighthouse budgets,
@@ -60,7 +60,7 @@ framework decision tree when you need Oxlint, ESLint v10, Stylelint, or Markupli
 
 - [SKILL.md](SKILL.md): complete composable design and decision rationale.
 - [Style Guides, Framework Decision Tree, and Tooling Reference](references/styles-and-tools.md):
-  style guides, Biome v2 vs. Oxlint vs. ESLint v10, `tsgo`, pure JS typing,
+  style guides, Biome v2 vs. Oxlint vs. ESLint v10, TypeScript 7, pure JS typing,
   and legacy migration options.
 - Templates ready to adapt: [editorconfig-web](assets/editorconfig-web),
   [biome.json](assets/biome.json),

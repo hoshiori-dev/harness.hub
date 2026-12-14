@@ -73,8 +73,6 @@ private-item links from public docs, and malformed HTML tags.
   runs fast `cargo fmt --all -- --check` on `pre-commit` and `cargo check` + `cargo clippy` on `pre-push`.
 - **`pre-commit` / `prek`:** declarative `.pre-commit-config.yaml` choice for polyglot repositories
   already sharing a single `pre-commit` hook runner across languages.
-- **`cargo-husky` (`rhysd/cargo-husky`):** pure-Rust `[dev-dependencies]` option
-  that installs Git hooks automatically on the first `cargo test` run when no external hook manager is wanted.
 
 ## 6. Legacy codebase adoption
 

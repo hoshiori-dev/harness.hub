@@ -13,7 +13,7 @@ based-on:
   - https://doc.rust-lang.org/style-guide/
   - https://rust-lang.github.io/api-guidelines/
   - https://doc.rust-lang.org/clippy/
-  - https://doc.rust-lang.org/rustfmt/
+  - https://rust-lang.github.io/rustfmt/
   - https://doc.rust-lang.org/rustdoc/
 ---
 
@@ -55,8 +55,8 @@ Read [SKILL.md](SKILL.md) with your coding agent and settle five choices first:
    or `strict` (adding `pedantic`, `unwrap_used`, `expect_used`, and `missing_docs`)?
 3. **Feature matrix:** can `cargo clippy` run with `--all-features`,
    or do mutually exclusive Cargo features require an explicit feature matrix?
-4. **Hook runner:** `lefthook` (default, sub-second `pre-commit` format check and `pre-push` Clippy),
-   `pre-commit`/`prek`, or `cargo-husky`?
+4. **Hook runner:** `lefthook` (default, sub-second `pre-commit` format check and `pre-push` Clippy)
+   or `pre-commit`/`prek`?
 5. **CI mode:** local-parity commands (default), `pre-commit`/`prek` plus a Rust check job,
    or `actions-rust-lang/setup-rust-toolchain` with problem matchers on GitHub?
 

@@ -91,7 +91,7 @@ jobs:
   #       with:
   #         extra_args: --all-files --show-diff-on-failure
 
-  # Mode C (optional GitHub-only alternative): SHA-pinned official actions reading repo config files.
+  # Mode C (optional GitHub-only alternative): SHA-pinned official setup action (`biomejs/setup-biome`) paired with Mode A CLI linters.
   # biome-yamllint-actions:
   #   name: Config actions (Mode C)
   #   runs-on: ubuntu-latest
@@ -105,9 +105,7 @@ jobs:
   #       with:
   #         version: "2.0.0"
   #     - run: biome check --reporter=summary .
-  #     - uses: ibiqlik/action-yamllint@<COMMIT_SHA>
-  #       with:
-  #         config_file: .yamllint.yml
+  #     - run: yamllint -f parsable .
 
   quality-gate:
     name: Config quality gate

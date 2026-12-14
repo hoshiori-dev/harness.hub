@@ -28,8 +28,8 @@ never run Prettier and Biome formatting on the same files without disabling one.
 | Project profile | Format | JS / TS lint | CSS / SCSS / HTML lint | Type check |
 |---|---|---|---|---|
 | **TS, JS, JSX/TSX, CSS, JSON (default)** | Biome v2 (`biome format`) | Biome v2 (`biome lint`) | Biome v2 (CSS) + optional Markuplint (HTML) | `tsc --noEmit --pretty false` |
-| **Large TS/JS monorepo wanting ESLint plugins at Rust speed** | `oxfmt` or Prettier | `oxlint --type-aware` (`oxlint-tsgolint`) | Stylelint (SCSS) / Markuplint (HTML) | `tsc` or `tsgo` |
-| **Vue, Svelte, Astro, or custom ESLint plugins** | Prettier | ESLint v10 (`eslint.config.*` Flat Config ONLY) | Stylelint (SCSS) + Markuplint / `@html-eslint` (HTML/a11y) | `tsc` / `vue-tsc` / `svelte-check` / `astro check` |
+| **Large TS/JS monorepo wanting ESLint plugins at Rust speed** | `oxfmt` or Prettier | `oxlint --type-aware` (`oxlint-tsgolint`) | Stylelint (SCSS) / Markuplint (HTML) | `tsc --noEmit --pretty false` |
+| **Vue, Svelte, Astro, or custom ESLint plugins** | Prettier | ESLint v10 (`eslint.config.*` Flat Config ONLY) | Stylelint (SCSS) + Markuplint / `@html-eslint/eslint-plugin` (HTML/a11y) | `tsc` / `vue-tsc` / `svelte-check` / `astro check` |
 | **Pure JavaScript (no `.ts` build step)** | Biome v2 | Biome v2 | Biome v2 (CSS) | `tsc --noEmit` with `allowJs: true` + `checkJs: true` + JSDoc |
 
 ### Critical version notes
@@ -50,7 +50,7 @@ never run Prettier and Biome formatting on the same files without disabling one.
   (such as `no-floating-promises`) through `oxlint-tsgolint` at native speed,
   pairing cleanly with `oxfmt` (Prettier-compatible Rust formatter) or Prettier.
 
-## TypeScript tiers and `tsgo`
+## TypeScript tiers and native compiler
 
 - **`baseline`:** `strict: true` (enables `strictNullChecks`, `noImplicitAny`,
   `strictFunctionTypes`, `strictBindCallApply`, `strictPropertyInitialization`),
@@ -58,9 +58,9 @@ never run Prettier and Biome formatting on the same files without disabling one.
 - **`strict`:** adds `noUncheckedIndexedAccess: true` (array/record lookups include `undefined`),
   `exactOptionalPropertyTypes: true` (distinguishes omitted properties from explicit `undefined`),
   `noFallthroughCasesInSwitch: true`, and `useUnknownInCatchVariables: true`.
-- **`tsgo` / TypeScript 7 native compiler:**
-  `@typescript/native-preview` (`tsgo --noEmit --pretty false`) and the TypeScript 7
-  native Go compiler run whole-project type checks 5–10x faster than legacy Node `tsc`,
+- **TypeScript 7 native `tsc`:**
+  TypeScript 7 (`typescript` 7.x GA; the preview `@typescript/native-preview` / `tsgo` repo is archived)
+  runs whole-project `tsc --noEmit --pretty false` at native speed,
   making full-repo type checks feasible in `pre-push` hooks or large CI pipelines.
 - **Pure JavaScript projects:** set `"allowJs": true`, `"checkJs": true`, and `"noEmit": true`
   in `tsconfig.json`, and annotate function parameters and exports with JSDoc `{Type}` tags.
@@ -80,8 +80,8 @@ never run Prettier and Biome formatting on the same files without disabling one.
 
 | Runner | Best fit | Trade-off |
 |---|---|---|
-| **`husky` + `lint-staged` (default)** | Standard Node.js / Web repos | Configured in `package.json` / `.lintstagedrc.json`; familiar to JS contributors |
-| **`lefthook`** | Monorepos and polyglot repos | Single native binary with parallel execution and no Node hook wrapper overhead |
+| **`husky` + `lint-staged` (default)** | Standard Node.js / Web repos | Configured in `package.json` / `.lintstagedrc.json`; single-maintainer with infrequent npm releases |
+| **`lefthook`** | Monorepos and polyglot repos | Single org-backed native binary with parallel execution and no Node hook wrapper overhead |
 
 Note on `lint-staged` and partial staging (`git add -p`):
 `lint-staged` stashes unstaged changes automatically before running formatters on staged files,

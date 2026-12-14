@@ -1,5 +1,5 @@
 # Target path: .github/workflows/code-quality.yml
-# Replace <COMMIT_SHA> with pinned full commit SHAs and <EC_VERSION>/<EC_ARCHIVE_SHA256> with your pinned editorconfig-checker release.
+# Replace <COMMIT_SHA> with pinned full commit SHAs and <EC_VERSION>/<EC_ARCHIVE_SHA256> with your pinned editorconfig-checker release (EC_VERSION includes leading 'v', e.g. v4.0.2).
 # If your crate has mutually exclusive features, replace `--all-features` with a feature matrix.
 # Never attach `paths:` to a workflow whose `quality-gate` job is a required branch protection check.
 
@@ -42,7 +42,7 @@ jobs:
 
       - name: Install pinned editorconfig-checker
         env:
-          EC_VERSION: "<EC_VERSION>"
+          EC_VERSION: "<EC_VERSION>" # Include leading 'v' (e.g., "v4.0.2") to match release tag path.
           EC_ARCHIVE_SHA256: "<EC_ARCHIVE_SHA256>"
         run: |
           set -euo pipefail

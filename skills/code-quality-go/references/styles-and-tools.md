@@ -71,6 +71,7 @@ staticcheck ./...
 - **`gofmt` alone:** zero-dependency standard formatting when `gofumpt` is unwanted.
 - **`gci`:** deterministic import-section ordering when teams need custom comment-free section rules beyond `goimports`.
 - **`golines`:** wraps long lines automatically when a team explicitly adopts a column width (pair with `lll` if enforced in lint).
+  Use it inside `golangci-lint` v2 `formatters:` (backed by the maintained `golangci/golines` fork); the standalone `segmentio/golines` repository is archived.
 
 ## 5. Suppression and comment discipline (`nolintlint`)
 

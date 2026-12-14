@@ -45,7 +45,7 @@ markdown-quality:
 #   variables:
 #     GIT_STRATEGY: empty
 #   cache: []
-#   image: alpine:3.21@sha256:<IMAGE_DIGEST>
+#   image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
 #   when: always
 #   needs:
 #     - job: markdown-quality

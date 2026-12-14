@@ -30,9 +30,9 @@ jobs:
 
       - name: Install pinned shfmt and shellcheck
         env:
-          SHFMT_VERSION: "3.10.0"
+          SHFMT_VERSION: "3.15.0"
           SHFMT_SHA256: "<SHFMT_ARCHIVE_SHA256>"
-          SHELLCHECK_VERSION: "0.10.0"
+          SHELLCHECK_VERSION: "0.12.0"
           SHELLCHECK_SHA256: "<SHELLCHECK_ARCHIVE_SHA256>"
         run: |
           set -euo pipefail
@@ -127,19 +127,8 @@ jobs:
   #       with:
   #         extra_args: --all-files --show-diff-on-failure
 
-  # Mode C (optional GitHub-only alternative): SHA-pinned official/maintained actions reading .shellcheckrc.
-  # shellcheck-action:
-  #   name: ShellCheck action (Mode C)
-  #   runs-on: ubuntu-latest
-  #   permissions:
-  #     contents: read
-  #   steps:
-  #     - uses: actions/checkout@<COMMIT_SHA>
-  #       with:
-  #         persist-credentials: false
-  #     - uses: ludeeus/action-shellcheck@<COMMIT_SHA>
-  #       with:
-  #         severity: warning
+  # Mode C note: no first-party ShellCheck or shfmt GitHub Action is published upstream,
+  # so prefer Mode A (SHA-256 verified official releases above) or Mode B (`pre-commit`/`prek`).
 
   quality-gate:
     name: Shell quality gate

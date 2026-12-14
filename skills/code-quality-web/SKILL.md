@@ -33,9 +33,9 @@ and the project's general harness:
 
 - **Governed here:** style guide choice, Biome v2 (`biome check`, `biome format`,
   `biome lint` using the v2 schema), `tsc` type checking (`baseline` vs. `strict`,
-  pure JS `checkJs` mode, and `tsgo` option), framework decision tree
+  pure JS `checkJs` mode, and TypeScript 7 native `tsc`), framework decision tree
   (`Oxlint` + `Oxfmt`/`Prettier`, or ESLint v10 Flat Config + Prettier + Stylelint
-  + Markuplint/`@html-eslint`), TSDoc/JSDoc without redundant TS types,
+  + Markuplint/`@html-eslint/eslint-plugin`), TSDoc/JSDoc without redundant TS types,
   `@ts-expect-error` and `biome-ignore` discipline, `.editorconfig`,
   `husky` + `lint-staged` or `lefthook`, legacy adoption, and GitHub Actions
   plus GitLab CI pipelines.
@@ -132,14 +132,13 @@ revisit a rule whenever a project departs from them:
   and linting (including v2's type-aware rules via its project scanner) in a single
   dependency-light binary.
   Pair it with **`tsc --noEmit --pretty false`** as the authoritative compiler type check
-  (or `tsgo --noEmit --pretty false` from `@typescript/native-preview` / TypeScript 7's
-  native compiler when faster whole-repo checking is needed).
+  (upgrading to **TypeScript 7 (`typescript` 7.x)** for native-speed checking when available).
 - **Framework and file-type decision tree.**
   When a project moves beyond standard TS/JS/JSX/CSS/JSON, switch deliberately
   rather than stacking conflicting formatters:
   - **Large TS/JS monorepos needing ESLint plugin parity at Rust speed:**
     use **`oxlint --type-aware`** (backed by `oxlint-tsgolint`) paired with
-    **`oxfmt`** (or **`prettier`**) plus `tsc`/`tsgo`.
+    **`oxfmt`** (or **`prettier`**) plus `tsc`.
   - **Vue, Svelte, Astro, or custom ESLint plugin ecosystems:**
     use **ESLint v10** with **Flat Config (`eslint.config.*`) ONLY**
     (`.eslintrc.*` was removed in ESLint v10, which also requires Node
@@ -147,7 +146,7 @@ revisit a rule whenever a project departs from them:
   - **SCSS or advanced CSS architectures:** add **Stylelint** (since Biome supports
     standard CSS/CSS Modules/Tailwind directives but does not parse SCSS).
   - **Standalone HTML templates and accessibility (`a11y`) checks:**
-    add **Markuplint** or **`@html-eslint`** for semantic HTML and WCAG attribute linting.
+    add **Markuplint** or **`@html-eslint/eslint-plugin`** for semantic HTML and WCAG attribute linting.
   See [references/styles-and-tools.md](references/styles-and-tools.md) for exact wiring.
 - **Rule and compiler tiers (`baseline` vs. `strict`).**
   - **`baseline`:** Biome `recommended` preset (`rules.preset: "recommended"`),
@@ -211,8 +210,8 @@ Link templates directly:
   or `package-lock.json` so local hooks and CI install identical binaries (`--frozen-lockfile` / `npm ci`).
 - **Hook runner:** default to **`husky` + `lint-staged`** in Node/Web repositories
   because `package.json` already manages JavaScript devDependencies cleanly.
-  Use **`lefthook`** instead when working inside a polyglot repository or large monorepo
-  that wants a single fast binary without Node hook startup overhead.
+  (`husky` is single-maintainer with infrequent releases; prefer **`lefthook`** in polyglot repositories,
+  large monorepos, or teams requiring organization-backed maintenance and zero Node hook startup overhead).
   Never install both hook runners in the same repository.
 
 ## Knowledge
@@ -223,7 +222,7 @@ provide only a neutral integration slot listing the check commands
 and pointing to `biome.json` and `tsconfig.json`.
 Read [references/styles-and-tools.md](references/styles-and-tools.md)
 for style guide comparisons, the framework/SCSS/HTML decision tree,
-Biome v2 vs. Oxlint vs. ESLint v10 migration details, and `tsgo` notes.
+Biome v2 vs. Oxlint vs. ESLint v10 migration details, and TypeScript 7 notes.
 
 ## Feedback
 
@@ -234,8 +233,7 @@ Run checks in increasing cost while developing, keeping output compact:
    (or `pnpm exec biome check --write .` while editing;
    add `--unsafe` only after inspecting each change).
 2. **Compiler type check (seconds):**
-   `pnpm exec tsc --noEmit --pretty false`
-   (or `pnpm exec tsgo --noEmit --pretty false` when using native TypeScript preview/7).
+   `pnpm exec tsc --noEmit --pretty false`.
 3. **Optional framework/CSS/HTML linters (when chosen by the decision tree):**
    `oxlint --type-aware`, `eslint --format compact .`, `stylelint`, or `markuplint`.
 
@@ -311,7 +309,7 @@ Settle these project choices before copying configuration templates:
   or Vue/Svelte/Astro/SCSS/HTML (`ESLint v10` Flat Config + `Prettier` + `Stylelint` + `Markuplint`)?
 - **TypeScript strictness and runtime:** `baseline` (`strict: true`) or `strict`
   (adding `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`),
-  `tsc` vs. `tsgo` (`@typescript/native-preview` / TS 7), or pure JS (`allowJs` + `checkJs`)?
+  TypeScript version (`typescript` 5.x vs. native `typescript` 7.x `tsc`), or pure JS (`allowJs` + `checkJs`)?
 - **Hook runner:** `husky` + `lint-staged` (default) or `lefthook`?
 - **CI execution mode:** Mode A (local parity, default),
   Mode B (`pre-commit`/`prek` + `tsc`),
@@ -329,8 +327,6 @@ Settle these project choices before copying configuration templates:
 - TypeScript TSConfig Reference (<https://www.typescriptlang.org/docs/handbook/tsconfig-json.html>):
   `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `allowJs`, `checkJs`,
   and `@ts-expect-error`.
-- TypeScript Native Preview / TypeScript 7 (`tsgo`) (<https://devblogs.microsoft.com/typescript/typescript-native-port/>):
-  native Go compiler path for faster `tsc --noEmit` checking.
 - Google TypeScript Style Guide (<https://google.github.io/styleguide/tsguide.html>),
   StandardJS (<https://standardjs.com/>), and TSDoc (<https://tsdoc.org/>):
   alternative style conventions and TypeScript doc-comment norms.

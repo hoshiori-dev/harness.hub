@@ -149,8 +149,8 @@ keep application files and general repository scaffolding under the project's ha
 Install the pinned shell quality tools in the development container and CI image;
 omit `checkbashisms` unless strict POSIX `sh` portability is targeted:
 
-- **`shfmt`** (single static Go binary from `mvdan/sh`), pinned by version/SHA-256 checksum or container package.
-- **`shellcheck`** (single static binary or `shellcheck-py`), pinned by version/SHA-256 checksum or container package.
+- **`shfmt`** (official distribution via Go module or `mvdan/sh` GitHub releases — not npm), pinned by version/SHA-256 checksum or container package.
+- **`shellcheck`** (official static binary from `koalaman/shellcheck`, or community PyPI wrapper `shellcheck-py`), pinned by version/SHA-256 checksum or container package.
 - **Target shell interpreter (`bash` or POSIX `sh` / `dash`):** needed for `bash -n` / `sh -n` syntax checks;
   add Debian `devscripts` (`checkbashisms`) when enforcing POSIX `sh`.
 
@@ -191,7 +191,8 @@ Enforce shell checks at commit time and in CI, discovering both `*.sh` files and
 - **Three CI execution modes (select one, Mode A default):**
   - **Mode A (default — local-parity CLI):** CI installs pinned `shfmt` and `shellcheck`, discovers all `*.sh`, `*.bash`, and shell-shebang files, and runs `bash -n`/`sh -n`, `shfmt -i 2 -ci -bn -d`, and `shellcheck -f gcc`.
   - **Mode B (`pre-commit` / `prek` all-files):** CI runs `pre-commit run --all-files --show-diff-on-failure` (paired with a fast syntax-check step if hooks do not run `bash -n`).
-  - **Mode C (optional GitHub-only SHA-pinned official/maintained actions):** run `ludeeus/action-shellcheck@<COMMIT_SHA>` (reading `.shellcheckrc`) and `shfmt -d` via SHA-pinned setup action.
+  - **Mode C (GitHub Actions note):** no first-party `ShellCheck` or `shfmt` GitHub Action is published upstream;
+    prefer **Mode A** (downloading SHA-256 verified official `mvdan/sh` and `koalaman/shellcheck` binaries) or **Mode B** (`pre-commit`/`prek`).
 - **GitHub Actions and GitLab CI hygiene:**
   Use [assets/github-shell-quality.yml](assets/github-shell-quality.yml) for GitHub Actions
   (`permissions: {}` at top level, job `contents: read`, `persist-credentials: false`, `pull_request` + default-branch `push`,
@@ -236,9 +237,10 @@ Settle these before writing files into a repository:
   <https://github.com/mvdan/sh>
 - `koalaman/shellcheck`: static analysis tool for shell scripts and `.shellcheckrc` options:
   <https://github.com/koalaman/shellcheck>
-- `shellcheck-py`: pre-commit wrapper providing native ShellCheck binaries:
+- `shellcheck-py`: community third-party PyPI pre-commit wrapper providing ShellCheck binaries
+  (first-party Docker hook alternative: <https://github.com/koalaman/shellcheck-precommit>):
   <https://github.com/shellcheck-py/shellcheck-py>
-- `pre-commit-shfmt`: pre-commit hooks for `shfmt`:
+- `pre-commit-shfmt`: community third-party pre-commit wrapper for `mvdan/sh` `shfmt`:
   <https://github.com/scop/pre-commit-shfmt>
 - Debian `checkbashisms`: POSIX `sh` portability checker (`devscripts`):
   <https://manpages.debian.org/unstable/devscripts/checkbashisms.1.en.html>

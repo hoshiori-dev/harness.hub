@@ -12,7 +12,7 @@
 
 .node-base:
   # Pin immutable digest for supported Node LTS (>=20.19 / >=22.13 / >=24).
-  image: node@<IMAGE_DIGEST>
+  image: node@sha256:<IMAGE_DIGEST>
   allow_failure: false
   interruptible: true
   before_script:
@@ -52,7 +52,7 @@ web-typecheck:
 
 # Mode B alternative: replace web-biome with pre-commit/prek + keep web-typecheck
 # web-hooks:
-#   image: python@<IMAGE_DIGEST>
+#   image: python@sha256:<IMAGE_DIGEST>
 #   allow_failure: false
 #   stage: quality
 #   script:
@@ -71,7 +71,7 @@ web-typecheck:
 #   variables:
 #     GIT_STRATEGY: empty
 #   cache: []
-#   image: alpine@<IMAGE_DIGEST>
+#   image: alpine@sha256:<IMAGE_DIGEST>
 #   when: always
 #   needs:
 #     - job: web-biome

@@ -131,6 +131,7 @@ If adopting a clean-break reformat of legacy code, add `.git-blame-ignore-revs` 
 
 - **Pinned .NET SDK and local tool manifest:** pin the SDK major/minor band via `global.json` (recommended) and pin `csharpier` 1.x plus `husky` in `.config/dotnet-tools.json`;
   run `dotnet tool restore` in fresh environments and CI before invoking `dotnet csharpier` or `dotnet husky`.
+  Note that `Husky.Net` (`alirezanet/Husky.Net`, NuGet package ID `Husky` with an unverified/non-reserved package prefix) is a single-maintainer community tool; prefer org-backed `lefthook` when stricter supply-chain governance is needed.
 - **Polyglot hook option:** if the repository spans multiple languages and standardizes on `lefthook` or `prek`/`pre-commit`, install that runner instead of `husky.net` while still invoking `dotnet csharpier check`.
 - **Locked NuGet restore (recommended for CI repeatability):** when `packages.lock.json` is maintained, pass `--locked-mode` to `dotnet restore` before `dotnet build --no-restore`.
 
@@ -212,5 +213,5 @@ Settle these choices before generating files from this entry:
 - CSharpier documentation & repository (1.x `check`/`format` CLI, `.csharpierrc.json` schema, and CI guidance):
   <https://csharpier.com/>
   <https://github.com/belav/csharpier>
-- Husky.Net repository (`.husky/task-runner.json` schema and `.config/dotnet-tools.json` integration):
+- Husky.Net repository (single-maintainer community `.NET` hook runner, NuGet ID `Husky`; `.husky/task-runner.json` schema and `.config/dotnet-tools.json` integration):
   <https://github.com/alirezanet/Husky.Net>

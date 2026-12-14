@@ -70,7 +70,7 @@ These premises shape every decision in this design:
 - **No artificial line-length cap by default.**
   Effective Go and Go Code Review Comments deliberately avoid a hard column limit
   because long string literals, URLs, and error messages read worse when wrapped mechanically;
-  only teams adopting explicit `golines` or `lll` add a column cap.
+  only teams adopting explicit `golines` (`golangci/golines` inside `golangci-lint` v2) or `lll` add a column cap.
 
 ## Invariants
 
@@ -106,7 +106,7 @@ These premises shape every decision in this design:
   and `goimports` (deterministic stdlib, third-party, and local `<MODULE_PATH>` import grouping)
   under top-level `formatters:` in `.golangci.yml`.
   Alternatives: plain `gofmt` (stdlib only), `gci` (strict custom import sections),
-  or `golines` (when enforcing a team line-wrap width).
+  or `golines` via `golangci-lint` v2 (which embeds the maintained `golangci/golines` fork; standalone `segmentio/golines` is archived).
 - **Linting (`golangci-lint run`, v2 schema):**
   Use `version: "2"`, `run.relative-path-mode: cfg`
   (resolving paths relative to `.golangci.yml` rather than working directory),
@@ -245,7 +245,7 @@ Settle these with the maintainer before depositing templates:
 
 1. Which Go style guide governs idiomatic choices: Effective Go + Code Review Comments (default), Uber, or Google?
 2. Which lint tier applies now: `baseline` (`standard` + `revive` + `nolintlint`) or `strict` (adding `gosec`, `gocritic`, `godot`, `exhaustive`, `wrapcheck`)?
-3. Should `gofumpt` + `goimports` run on `golangci-lint fmt`, or does the project prefer `gofmt` alone, `gci`, or `golines`?
+3. Should `gofumpt` + `goimports` run on `golangci-lint fmt`, or does the project prefer `gofmt` alone, `gci`, or `golangci-lint` v2 `golines`?
 4. Is the repository greenfield, doing a one-shot `.git-blame-ignore-revs` reformat, or ratcheting legacy files with `--new-from-rev`?
 5. Which CI mode fits the team: Mode A (local-parity commands), Mode B (`pre-commit`/`prek` + Go check job), or Mode C (`golangci/golangci-lint-action`)?
 

@@ -3,16 +3,18 @@
 # Pin rev to the current verified release tag or commit SHA.
 
 repos:
+  # Community third-party pre-commit wrapper for mvdan/sh (prebuilt binary / Go build).
   - repo: https://github.com/scop/pre-commit-shfmt
-    rev: v3.10.0-1
+    rev: v3.15.0-1
     hooks:
       - id: shfmt
         # Use `-d` to check only, or `-w` so pre-commit stops and lets the author re-stage.
         # Add `-ln posix` when targeting strict POSIX sh; swap `-i 2` for `-i 4` or `-i 0` if chosen.
         args: [-i, "2", -ci, -bn, -d]
 
+  # Community third-party PyPI wrapper (first-party Docker hook: https://github.com/koalaman/shellcheck-precommit, id: shellcheck).
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.10.0.1
+    rev: v0.11.0.1
     hooks:
       - id: shellcheck
         args: [-f, gcc]

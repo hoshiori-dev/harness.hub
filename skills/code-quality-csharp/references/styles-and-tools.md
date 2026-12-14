@@ -101,3 +101,8 @@ Choose one CI mode while avoiding `|| true`, `continue-on-error: true`, `allow_f
 - **Mode C — Official config-reading GitHub Actions:** `CSharpier` does not publish a separate official GitHub Action;
   its official CI integration uses SHA-pinned `actions/setup-dotnet@<COMMIT_SHA>` plus `.config/dotnet-tools.json` (`dotnet tool restore && dotnet csharpier check .`).
   Teams wanting GitHub PR security and code-quality annotations can pair that with SHA-pinned `github/codeql-action@<COMMIT_SHA>`.
+
+## Hook runner governance
+
+- **`Husky.Net` (`alirezanet/Husky.Net`):** publishes under the NuGet package ID `Husky` (an unverified/non-reserved package prefix) and is maintained by a single author.
+  Pin exact versions in `.config/dotnet-tools.json`, or use org-backed `lefthook` when stricter supply-chain governance or polyglot hooks are required.

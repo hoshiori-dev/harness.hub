@@ -82,8 +82,8 @@ Pick **one** side:
 - **`strict` tier:**
   enables bare-URL bans (`MD034`), disallowed raw HTML (`MD033`, except explicit allowlisted tags like `<details>`),
   and optional non-default extensions run separately:
-  - `typos` or `cspell` for spelling checks;
-  - `lychee --offline` for local anchor/file links (keep live network link checks scheduled or non-blocking so external outages do not block unrelated PRs).
+  - `typos` (`typos-cli` on crates.io, `typos` on PyPI, or GitHub releases) or `cspell` for spelling checks;
+  - `lychee --offline` (`lycheeverse/lychee` via crates.io or GitHub releases, not PyPI) for local anchor/file links (keep live network link checks scheduled or non-blocking so external outages do not block unrelated PRs).
 - **Legacy adoption:**
   - *Option 1 (clean break):* run `rumdl fmt .` in one dedicated commit, then record its full SHA in `.git-blame-ignore-revs` so `git blame` ignores formatting noise.
   - *Option 2 (ratchet):* run `rumdl check` / `rumdl fmt --check` only on files changed in the PR (`git diff --name-only origin/main...HEAD -- '*.md' '*.markdown'`) until legacy docs are cleaned incrementally.

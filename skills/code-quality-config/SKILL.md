@@ -117,14 +117,14 @@ see [references/styles-and-tools.md](references/styles-and-tools.md) for alterna
   - Lint: `yamllint -f parsable .` (compact `file:line:col: [severity] message (rule)` output),
     config [assets/yamllint.yml](assets/yamllint.yml) -> target `.yamllint.yml`
     (`comments.min-spaces-from-content: 2`, `key-duplicates: enable`, `truthy` enabled).
-  - Alternatives: `Biome v2` (YAML support), `Prettier`, or `dprint` (`pretty_yaml`) when already in repo; pair with `yamllint` for `truthy` and duplicate-key rules.
+  - Alternatives: `Biome v2` (YAML support), `Prettier`, or `dprint` (`g-plane/pretty_yaml`, single-maintainer community plugin) when already in repo; pair with `yamllint` for `truthy` and duplicate-key rules.
 - **TOML (`taplo` default):**
-  Run `taplo fmt --check` and `taplo lint` (single Rust binary with built-in SchemaStore validation; auto-fix with `taplo fmt`).
+  Run `taplo fmt --check` and `taplo lint` (single Rust binary with built-in SchemaStore validation from `taplo-cli` on crates.io or GitHub releases; auto-fix with `taplo fmt`, and avoid the stale `@taplo/cli` npm package).
   Config [assets/taplo.toml](assets/taplo.toml) -> target `taplo.toml` (keep default `column_width = 100`, `indent_string = "  "`).
-  Alternatives: `tombi` or `dprint` (`dprint-plugin-toml`).
+  Alternatives: `tombi` (official on PyPI, npm, and GitHub releases — not `cargo install tombi`) or `dprint` (`dprint-plugin-toml`).
 - **XML / SVG / project XML (`xmllint` + `dprint`/`Prettier`):**
   Validate well-formedness with `xmllint --noout <files>`,
-  and format generic XML/SVG with `dprint` (`markup_fmt`) or `Prettier` (`@prettier/plugin-xml`).
+  and format generic XML/SVG with `dprint` (`g-plane/markup_fmt`, single-maintainer community plugin) or `Prettier` (`@prettier/plugin-xml`).
   Note: `.csproj`, `.props`, and `.targets` files in .NET repositories may delegate XML formatting to `CSharpier` instead of running two formatters.
 - **INI / `.editorconfig` / `.properties` / `.env.example`:**
   Run `editorconfig-checker` (`ec`) for consistent UTF-8, LF, trailing whitespace, and final-newline hygiene
@@ -160,9 +160,9 @@ taplo.toml                          from assets/taplo.toml (taplo TOML format + 
 Install only the tools matching config formats present in the repository, pinned by lockfile, tool manifest, or digest-pinned container layer:
 
 - **`biome`:** standalone binary or pinned `package.json` dependency for JSON/JSONC.
-- **`yamlfmt` + `yamllint`:** static Go binary (`google/yamlfmt`) + Python package (`adrienverge/yamllint`) for YAML.
-- **`taplo`:** static Rust binary (`tamasfe/taplo`) for TOML.
-- **`xmllint` + `editorconfig-checker` (`ec`):** `libxml2-utils` (or OS equivalent) and Go binary (`editorconfig-checker`) for XML and `.editorconfig` hygiene; add `dotenv-linter` or `check-jsonschema` only when opted into.
+- **`yamlfmt` + `yamllint`:** static Go binary (`google/yamlfmt` via GitHub releases or `go install` — not PyPI) + Python package (`adrienverge/yamllint`) for YAML.
+- **`taplo`:** static Rust binary (`tamasfe/taplo`, published on GitHub releases and crates.io as `taplo-cli`; avoid stale npm `@taplo/cli`) for TOML.
+- **`xmllint` + `editorconfig-checker` (`ec`):** `libxml2-utils` (or OS equivalent) and Go binary (`editorconfig-checker`) for XML and `.editorconfig` hygiene; add `dotenv-linter` (official on crates.io and GitHub releases — not PyPI or npm) or `check-jsonschema` only when opted into.
 
 ## Knowledge
 
@@ -202,7 +202,7 @@ Enforce config quality on commit and in CI so malformed or conflicting config ed
 - **Three CI execution modes (select one, Mode A default):**
   - **Mode A (default — local-parity CLI):** CI runs check-only commands directly (`biome check`, `yamlfmt -lint`, `yamllint -f parsable`, `taplo fmt --check` + `taplo lint`, `xmllint --noout`, `ec`) for the formats present.
   - **Mode B (`pre-commit` / `prek` all-files):** CI runs `pre-commit run --all-files --show-diff-on-failure` so hook config is the single gate definition.
-  - **Mode C (optional GitHub-only SHA-pinned official actions):** e.g., `biomejs/setup-biome@<COMMIT_SHA>` or `ibiqlik/action-yamllint@<COMMIT_SHA>` reading `.yamllint.yml`.
+  - **Mode C (optional GitHub-only SHA-pinned official actions):** e.g., `biomejs/setup-biome@<COMMIT_SHA>` paired with CLI `yamllint` reading `.yamllint.yml`.
 - **GitHub Actions and GitLab CI hygiene:**
   Use [assets/github-config-quality.yml](assets/github-config-quality.yml) for GitHub Actions
   (`permissions: {}` at top level, job `contents: read`, `persist-credentials: false`, `pull_request` + default-branch `push`,

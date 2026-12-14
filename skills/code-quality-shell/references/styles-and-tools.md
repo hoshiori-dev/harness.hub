@@ -84,3 +84,9 @@ run_shellcheck() {
     record the commit SHA in `.git-blame-ignore-revs`, and turn on `shfmt -d` in CI.
   - *Option 2 (ratchet):* enforce `shfmt -d` and `shellcheck` on changed files (`git diff --name-only origin/main...HEAD`)
     while gradually removing legacy `exclude=` codes from `.shellcheckrc`.
+
+## Tool Provenance and Packaging Boundaries
+
+- **`shfmt` (`mvdan/sh`):** official distributions are the Go module (`mvdan.cc/sh/v3/cmd/shfmt`) and GitHub release binaries — do not install `shfmt` from npm.
+- **`shellcheck` (`koalaman/shellcheck`):** official distributions are GitHub release tarballs, distro packages, and the first-party Docker hook (`koalaman/shellcheck-precommit`);
+  `shellcheck-py/shellcheck-py` and `scop/pre-commit-shfmt` are community third-party wrappers for `.pre-commit-config.yaml`.

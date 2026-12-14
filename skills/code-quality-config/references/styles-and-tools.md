@@ -62,3 +62,11 @@ In GitHub Actions workflows, `on:` is a common key that triggers `yamllint`'s `t
 - **Legacy adoption:**
   either format existing JSON/YAML/TOML files in one dedicated commit recorded in `.git-blame-ignore-revs`,
   or gate modified files in PRs (`git diff --name-only origin/main...HEAD`) until older directories are cleaned up.
+
+## Package Registry and Provenance Boundaries
+
+- **`yamlfmt` (`google/yamlfmt`):** install from GitHub releases or `go install` — there is no official PyPI package.
+- **`taplo` (`tamasfe/taplo`):** install from GitHub releases or `cargo install taplo-cli` — avoid the stale `@taplo/cli` npm package (`0.7.0`), and note `ComPWA/taplo-pre-commit` is a community wrapper.
+- **`tombi` (`tombi-toml/tombi`):** official packages live on PyPI, npm, and GitHub releases — do not use unrelated crates under `cargo install tombi`.
+- **`dotenv-linter` (`dotenv-linter/dotenv-linter`):** official packages live on crates.io and GitHub releases — avoid unofficial PyPI or npm packages.
+- **`g-plane/markup_fmt` & `g-plane/pretty_yaml`:** community single-maintainer `dprint` plugins (pin plugin versions and checksums explicitly in `dprint.json`).
