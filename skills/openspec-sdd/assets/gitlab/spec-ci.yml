@@ -1,0 +1,103 @@
+# Starter GitLab CI fragment for OpenSpec validation, blocked manual archive
+# gate, and optional Tier B default-branch label sync.
+#
+# Include from `.gitlab-ci.yml` (`include: - local: ci/spec-ci.yml`) and declare
+# stage `spec` in `stages:`. Delete the `spec:labels` job when using Tier A
+# conversational approval (or add a schedule filter variable if the project runs
+# other default-branch schedules).
+#
+# Tamper-resistance note: standard GitLab MR pipelines execute the MR branch's
+# `.gitlab-ci.yml` and scripts. Protect `.gitlab-ci.yml`, this include file, and
+# `scripts/` with CODEOWNERS/maintainer approval rules or enforce `spec:check`
+# and `spec:archive` via GitLab Pipeline Execution Policies.
+#
+# Replace every template placeholder before committing and verify with:
+#   grep -rn '{{[A-Z]' .gitlab-ci.yml ci/
+
+variables:
+  GIT_DEPTH: "0"
+  OPENSPEC_NO_UPDATE_CHECK: "1"
+  OPENSPEC_TELEMETRY: "0"
+  DO_NOT_TRACK: "1"
+  PAGER: "cat"
+  NO_COLOR: "1"
+
+.spec-base:
+  image: "{{CI_IMAGE}}"
+  stage: spec
+  # Optional: add `before_script:` here if `CI_IMAGE` needs extra base runtime
+  # tools for `spec_changes` (never install dependencies from untrusted MR code
+  # if running a shared runner without isolation).
+
+spec:check:
+  extends: .spec-base
+  variables:
+    SPEC_PATH_REGEX: "{{SPEC_PATH_REGEX}}"
+    GENERATED_SKILLS_PATH: "{{GENERATED_SKILLS_PATH}}"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - |
+      set -euo pipefail
+      if [ -n "${CI_MERGE_REQUEST_IID:-}" ]; then
+        git diff --name-only "$CI_MERGE_REQUEST_DIFF_BASE_SHA" "$CI_COMMIT_SHA" > changed.txt
+        rc=0
+        grep -Eq "$SPEC_PATH_REGEX" changed.txt || rc=$?
+        case "$rc" in
+          0) ;;
+          1)
+            echo "No OpenSpec-related paths changed; skipping."
+            exit 0
+            ;;
+          *) exit "$rc" ;;
+        esac
+        {{INSTALL_OPENSPEC_COMMAND}}
+        rc=0
+        {{SPEC_CHANGES_COMMAND}} check --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --head "$CI_COMMIT_SHA" || rc=$?
+        case "$rc" in
+          0) ;;
+          1) echo "Warning: unarchived OpenSpec change awaits freeze; spec:archive holds merge." ;;
+          *) exit "$rc" ;;
+        esac
+      else
+        {{INSTALL_OPENSPEC_COMMAND}}
+        {{SPEC_CHANGES_COMMAND}} check --all
+      fi
+      {{SPEC_SYNC_COMMAND}}
+      if [ -n "$(git status --porcelain -- "$GENERATED_SKILLS_PATH")" ]; then
+        git status --short -- "$GENERATED_SKILLS_PATH"
+        git --no-pager diff --stat -- "$GENERATED_SKILLS_PATH"
+        echo "Error: generated OpenSpec skills drifted from the pinned CLI. Re-run skill sync and commit the result." >&2
+        exit 1
+      fi
+
+spec:archive:
+  extends: .spec-base
+  stage: .post
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH'
+      exists:
+        - "openspec/changes/*/.openspec.yaml"
+      when: manual
+      allow_failure: false
+  script:
+    - |
+      set -euo pipefail
+      {{SPEC_CHANGES_COMMAND}} check --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --head "$CI_COMMIT_SHA" --no-validate
+
+# Tier B only: runs exclusively on protected default-branch schedules or manual
+# web runs using a masked, protected SPEC_LABELS_TOKEN (Reporter, `api` scope,
+# no `write_repository`). Never trigger on `merge_request_event`.
+spec:labels:
+  extends: .spec-base
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && ($CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web")'
+  script:
+    - |
+      set -euo pipefail
+      if [ -z "${SPEC_LABELS_TOKEN:-}" ]; then
+        echo "SPEC_LABELS_TOKEN must be set as a masked, protected CI/CD variable (Reporter, api scope)." >&2
+        exit 2
+      fi
+      {{SPEC_APPROVAL_GITLAB_COMMAND}}

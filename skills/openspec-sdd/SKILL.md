@@ -8,8 +8,9 @@ description: >-
   generated skill hygiene, a two-gate specify-to-freeze pull or merge request
   lifecycle, strict validation and withheld archive checks without standing CI
   failures, conversational versus hash-bound recorded approval, fork-safe
-  privileged automation, and guarded local archiving, leaving general repository
-  layers to the project or companion designs.
+  privileged automation, guarded local archiving, and starter GitHub Actions
+  and GitLab CI templates, leaving general repository layers to the project
+  or companion designs.
 license: Apache-2.0
 metadata:
   type: harness-design
@@ -71,8 +72,10 @@ Read **Context** and settle the **Open Questions** with the project owner first
 and spec-less threshold) before scaffolding files.
 Pair this partial design with the project's general harness for formatting,
 secret scanning, branching, commits, and code review.
-Paths, recipe names, labels, and workflow snippets below illustrate the decisions;
-adapt them to the project's own conventions and language.
+Paths, recipe names, labels, and starter workflow templates under `assets/`
+(linked from [references/ci-cd-automation.md](references/ci-cd-automation.md))
+are reference copies: adapt them to the project's own conventions and language,
+and replace every `{{PLACEHOLDER}}` before committing.
 Nothing in this file authorises an outward action:
 what an agent may push, label, or comment is settled in the project's Authority layer.
 
@@ -263,7 +266,8 @@ Run these deterministic SDD checks locally and in CI (adapt job names to the pro
   leave those to Gate 1 human review, runtime verification, and Gate 2 closing.
 
 Read [references/ci-cd-automation.md](references/ci-cd-automation.md)
-when wiring GitHub Actions or GitLab CI workflows, selecting conversational versus recorded approval,
+when wiring GitHub Actions or GitLab CI workflows from the starter templates,
+selecting conversational versus recorded approval,
 or implementing the `spec_changes` helper script.
 
 ## Authority

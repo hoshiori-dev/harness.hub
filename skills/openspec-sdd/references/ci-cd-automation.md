@@ -234,6 +234,40 @@ Implement (or port to the project's management language) a single standalone scr
   `snapshot` collects PR/MR data via REST API; `labels` emits the deterministic label and approval-record plan;
   and `approval <pr>` prints the current read-only approval state locally without mutating remote state.
 
+## Starter CI/CD templates
+
+All files under `assets/` are **reference copies** to adapt into your repository:
+never execute them in place from the entry directory, and replace every `{{PLACEHOLDER}}`
+before committing.
+
+| File | Target path | Tier | Purpose |
+|---|---|---|---|
+| [GitHub checks workflow](../assets/github/spec-checks.yml) | `.github/workflows/openspec-checks.yml` (or paste into existing `checks.yml`) | Tier A & B | Read-only `checks / spec`, base-checkout `archive-verdict`, and dynamic `checks / spec-archived` / `checks / awaiting-archive` carrier |
+| [GitHub labels workflow](../assets/github/spec-labels.yml) | `.github/workflows/spec-labels.yml` | Tier B only | Fork-safe `pull_request_target` + default-branch `workflow_dispatch` reconciliation with fail-closed `spec:approved` removal |
+| [GitHub label definitions](../assets/github/labels-spec.json) | `.github/labels-spec.json` (or merge into `.github/labels.json`) | Tier B only | `spec:pending`, `spec:approved`, `spec:archived`, and `spec:skipped` declarations (`6`-char hex colors) |
+| [GitLab CI fragment](../assets/gitlab/spec-ci.yml) | `ci/spec-ci.yml` (included from `.gitlab-ci.yml`) | Tier A & B | `spec:check`, blocked manual `.post` `spec:archive` gate, and optional default-branch `spec:labels` job |
+| [GitLab label definitions](../assets/gitlab/labels-spec.json) | project label manifest (e.g., `ci/labels-spec.json`) | Tier B only | `spec:pending`, `spec:approved`, `spec:archived`, and `spec:skipped` declarations (`#`-prefixed hex colors) |
+
+Replace these placeholders when adapting a template:
+
+| Placeholder | Template(s) | Replace with |
+|---|---|---|
+| `{{DEFAULT_BRANCH}}` | `spec-checks.yml` | Default branch name (e.g., `main`) |
+| `{{CHECKOUT_SHA}}` | `spec-checks.yml`, `spec-labels.yml` | Pinned 40-character commit SHA of `actions/checkout` (add `# vX.Y.Z` comment) |
+| `{{CI_IMAGE}}` | `spec-ci.yml` | Base container image carrying `git`, `bash`, `grep`, and your `spec_changes` runtime (e.g., `node:22-bookworm`) |
+| `{{INSTALL_OPENSPEC_COMMAND}}` | `spec-checks.yml`, `spec-ci.yml` | Command installing the pinned OpenSpec CLI (e.g., `npm install -g @fission-ai/openspec@<version>` or project task recipe) |
+| `{{SPEC_PATH_REGEX}}` | `spec-checks.yml`, `spec-ci.yml` | Extended regex (`grep -Eq`) matching paths that require `checks / spec` (e.g., `^(openspec/|\.agents/skills/openspec-|scripts/spec_changes\..*|justfile$)`; add shipped component directories if 1-to-1 pairing runs here) |
+| `{{SPEC_CHANGES_COMMAND}}` | `spec-checks.yml`, `spec-ci.yml` | Invocation of the local `spec_changes` helper (e.g., `node scripts/spec_changes.ts` or `python3 scripts/spec_changes.py`) |
+| `{{SPEC_SYNC_COMMAND}}` | `spec-checks.yml`, `spec-ci.yml` | Command regenerating `.agents/skills/openspec-*` from the pinned CLI (e.g., `openspec init --tools agents --force`, plus any internal-skill marker step) |
+| `{{GENERATED_SKILLS_PATH}}` | `spec-checks.yml`, `spec-ci.yml` | Committed directory holding CLI-generated skills (e.g., `.agents/skills`) |
+| `{{SPEC_APPROVAL_APPLY_COMMAND}}` | `spec-labels.yml` | Command running the GitHub approval planner/writer in apply mode (e.g., `node scripts/sync_pr_labels.ts --apply`) |
+| `{{APPROVED_LABEL_NAME}}` | `spec-labels.yml` | Exact approval label name for fail-closed cleanup (e.g., `spec:approved` or `spec/approved`) |
+| `{{SPEC_APPROVAL_GITLAB_COMMAND}}` | `spec-ci.yml` | Command reconciling open GitLab MR labels and approval notes using `SPEC_LABELS_TOKEN` |
+
+After copying and adapting the chosen files into your repository,
+verify that every template parses cleanly as YAML or JSON and that `grep -rn '{{[A-Z]'`
+over your workflow and CI directories returns no leftover placeholders.
+
 ## Rollout order
 
 1. Merge the read-only `checks / spec`, `archive-verdict`, and carrier job onto the default branch

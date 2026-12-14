@@ -1,0 +1,92 @@
+# Starter fork-safe GitHub Actions workflow for Tier B hash-bound recorded
+# approval (`spec:pending`, `spec:approved`, `spec:archived`, `spec:skipped`).
+# Omit this workflow completely when using Tier A conversational approval.
+#
+# Copy to `.github/workflows/spec-labels.yml`. Security invariants:
+#   - Never checks out, fetches, installs dependencies from, or runs PR code.
+#   - Always checks out `github.event.repository.default_branch`.
+#   - Passes all PR event inputs through `env:`, never inside `run:` expressions.
+#   - Deciding step timeout is strictly shorter than job timeout so the
+#     `if: failure()` cleanup step strips the approved label on crash or hang.
+#   - `workflow_dispatch` reconciles missed webhook events and never approves.
+#
+# Replace every template placeholder before committing and verify with:
+#   grep -rn '{{[A-Z]' .github/workflows/
+
+name: spec-labels
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: "Pull request number to reconcile (cannot record approval)"
+        required: true
+        type: string
+
+permissions: {}
+
+# Serialize per PR and retain queued events so a concurrent push never drops
+# a maintainer's `labeled` approval event. Remove `queue: max` if targeting a
+# GitHub Enterprise Server release that does not support queued concurrency.
+concurrency:
+  group: "spec-labels-${{ github.event.pull_request.number || inputs.number }}"
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  labels:
+    name: spec / labels
+    if: >-
+      (github.event_name == 'pull_request_target' && github.actor != 'dependabot[bot]') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: "actions/checkout@{{CHECKOUT_SHA}}"
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # Optional: add a pinned runtime setup step here from the default branch
+      # only (zero remote packages or `--frozen-lockfile --ignore-scripts`).
+      # Never check out, fetch, or install anything from the pull request.
+
+      - name: Decide and apply spec labels and approval record
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DISPATCH_NUMBER: ${{ inputs.number }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_LABEL: ${{ github.event.label.name }}
+          EVENT_SENDER: ${{ github.event.sender.login }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: "{{SPEC_APPROVAL_APPLY_COMMAND}}"
+
+      - name: Fail closed by removing approved label
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DISPATCH_NUMBER: ${{ inputs.number }}
+          REPO: ${{ github.repository }}
+          APPROVED_LABEL: "{{APPROVED_LABEL_NAME}}"
+        run: |
+          set -euo pipefail
+          number="${PR_NUMBER:-${DISPATCH_NUMBER}}"
+          if ! [[ "${number}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "No valid pull request number to fail-close: '${number}'" >&2
+            exit 1
+          fi
+          encoded="$(jq -rn --arg label "${APPROVED_LABEL}" '$label | @uri')"
+          if ! output="$(gh api -X DELETE "repos/${REPO}/issues/${number}/labels/${encoded}" 2>&1 >/dev/null)"; then
+            case "${output}" in
+              *"HTTP 404"*) echo "${APPROVED_LABEL} was not present on #${number}." ;;
+              *) printf '%s\n' "${output}" >&2; exit 1 ;;
+            esac
+          fi
