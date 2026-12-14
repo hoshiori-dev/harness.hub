@@ -7,7 +7,7 @@ repos:
     rev: v2.0.0 # align with repo Biome version
     hooks:
       - id: biome-check
-        types_or: [json]
+        types_or: [json, jsonc]
         args: [--no-errors-on-unmatched]
 
   - repo: https://github.com/google/yamlfmt

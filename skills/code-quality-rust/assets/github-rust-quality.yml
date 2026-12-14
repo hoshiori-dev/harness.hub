@@ -1,5 +1,5 @@
 # Target path: .github/workflows/code-quality.yml
-# Replace <COMMIT_SHA> with pinned full commit SHAs.
+# Replace <COMMIT_SHA> with pinned full commit SHAs and <EC_VERSION>/<EC_ARCHIVE_SHA256> with your pinned editorconfig-checker release.
 # If your crate has mutually exclusive features, replace `--all-features` with a feature matrix.
 # Never attach `paths:` to a workflow whose `quality-gate` job is a required branch protection check.
 
@@ -40,8 +40,26 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Install pinned editorconfig-checker
+        env:
+          EC_VERSION: "<EC_VERSION>"
+          EC_ARCHIVE_SHA256: "<EC_ARCHIVE_SHA256>"
+        run: |
+          set -euo pipefail
+          case "${EC_VERSION}${EC_ARCHIVE_SHA256}" in
+            *"<"* | *"PLACEHOLDER"* | "")
+              echo "Configure pinned EC_VERSION and EC_ARCHIVE_SHA256 before running." >&2
+              exit 1
+              ;;
+          esac
+          curl -fsSL "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/${EC_VERSION}/ec-linux-amd64.tar.gz" -o ec.tar.gz
+          printf '%s  ec.tar.gz\n' "${EC_ARCHIVE_SHA256}" | sha256sum -c -
+          tar -xzf ec.tar.gz
+          install -m 0755 bin/ec-linux-amd64 /usr/local/bin/editorconfig-checker
+          rm -rf ec.tar.gz bin
+
       - name: Check EditorConfig
-        run: npx --yes editorconfig-checker
+        run: editorconfig-checker
 
   check-clippy-and-docs:
     name: Check, Clippy & Rustdoc

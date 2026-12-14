@@ -76,14 +76,16 @@ or modular `.gitlab/ci/code-quality.yml`.
   without `workflow: rules:`, pushing to a branch with an open merge request triggers both a branch pipeline and a merge-request pipeline.
   Run pipelines on `merge_request_event` and on default-branch commits (`$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH`),
   suppressing redundant branch pipelines when an MR is open (`$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS` -> `when: never`).
-- **Modular `include:` layout:**
-  keep shared quality jobs in `.gitlab/ci/code-quality.yml` and compose them from root `.gitlab-ci.yml` via `include: - local: .gitlab/ci/code-quality.yml`
-  so test, security, and release pipelines stay independent.
+- **Modular `include:` layout without top-level collisions:**
+  keep `workflow:`, `stages: [quality, gate]`, and the single `quality-gate` aggregator in root `.gitlab-ci.yml`,
+  and keep each language module in `.gitlab/ci/<lang>-quality.yml` defining only `stage: quality` jobs (omitting `workflow:`, `stages:`, and `quality-gate:`).
+  Because GitLab merges top-level keys across `include:` entries using last-include-wins semantics,
+  omitting them from language modules prevents multi-language compositions from clobbering `stages:` or earlier `quality-gate` dependencies.
 - **Digest-pinned images and strict failures:**
   pin runner images by immutable digest (`image: <REGISTRY>/<IMAGE>@sha256:<IMAGE_DIGEST>`)
   and leave `allow_failure: false` (never `allow_failure: true` on quality gates).
 - **Marker-artifact summary gate:**
-  have each quality job emit a small marker file (`artifacts: paths: [ci-markers/<job>.ok]`, short `expire_in`) upon exit 0,
-  and terminate the pipeline with a `quality-gate` job using `needs:` across all quality jobs
+  have each quality job emit a small marker file (`artifacts: when: on_success`, `paths: [ci-markers/<job>.ok]`, short `expire_in`) upon exit 0,
+  and terminate the root pipeline with a `quality-gate` job (`when: always`, `needs:` across all quality jobs with `artifacts: true`)
   that verifies every expected marker file is present before passing.
   This protects against accidentally bypassed or misconfigured optional jobs while giving merge rules one stable gate job.

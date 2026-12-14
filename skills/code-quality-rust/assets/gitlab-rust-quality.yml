@@ -1,21 +1,26 @@
-# Target path: .gitlab-ci.yml (or include from modular CI config)
-# Replace <RUST_VERSION>, <ALPINE_VERSION>, and <IMAGE_DIGEST>.
-# Pin container images by immutable sha256 digest.
+# Target path: .gitlab/ci/rust-quality.yml
+# Modular module: include from root `.gitlab-ci.yml` alongside `workflow:` (with MR duplicate suppression),
+# `stages: [quality, gate]`, and a single root `quality-gate` job checking `ci-markers/*.ok` (`when: always`).
+# Replace <RUST_VERSION> and <IMAGE_DIGEST>.
 # If your crate has mutually exclusive features, replace `--all-features` with explicit feature jobs.
+# Standalone root `.gitlab-ci.yml` snippet (uncomment only if not included from a shared root):
+# workflow:
+#   rules:
+#     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#       when: never
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# stages: [quality, gate]
 
-workflow:
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-stages:
-  - quality
-  - gate
-
-variables:
-  CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
+.rust-base:
+  image: rust:<RUST_VERSION>@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
+  variables:
+    CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
 
 .rust-cache:
+  extends: .rust-base
   cache:
     key:
       files:
@@ -27,39 +32,46 @@ variables:
       - .cargo/git/db/
       - target/
 
-format-check:
+rust-format-check:
+  extends: .rust-base
   stage: quality
-  image: rust:<RUST_VERSION>@sha256:<IMAGE_DIGEST>
-  allow_failure: false
   before_script:
     - rustup component add rustfmt
   script:
     - cargo fmt --all -- --check
+    - mkdir -p ci-markers && touch ci-markers/rust-format-check.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/rust-format-check.ok
 
-check-clippy-and-docs:
-  stage: quality
-  image: rust:<RUST_VERSION>@sha256:<IMAGE_DIGEST>
+rust-clippy-and-docs:
   extends: .rust-cache
-  allow_failure: false
+  stage: quality
   before_script:
     - rustup component add clippy
   script:
     - cargo check --all-targets -q --message-format=short
     - cargo clippy --all-targets --all-features -q --message-format=short -- -D warnings
     - RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
-
-quality-gate:
-  stage: gate
-  image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
-  allow_failure: false
-  needs:
-    - job: format-check
-    - job: check-clippy-and-docs
-  script:
-    - mkdir -p artifacts
-    - printf "rust-quality=passed\n" > artifacts/quality-gate.txt
+    - mkdir -p ci-markers && touch ci-markers/rust-clippy-and-docs.ok
   artifacts:
     when: on_success
-    expire_in: 7 days
+    expire_in: 1 day
     paths:
-      - artifacts/quality-gate.txt
+      - ci-markers/rust-clippy-and-docs.ok
+
+# Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
+# quality-gate:
+#   stage: gate
+#   image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
+#   when: always
+#   needs:
+#     - job: rust-format-check
+#       artifacts: true
+#     - job: rust-clippy-and-docs
+#       artifacts: true
+#   script:
+#     - test -f ci-markers/rust-format-check.ok
+#     - test -f ci-markers/rust-clippy-and-docs.ok

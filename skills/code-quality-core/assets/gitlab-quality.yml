@@ -1,6 +1,8 @@
-# Reference template: copy to `.gitlab/ci/code-quality.yml` and include from `.gitlab-ci.yml`,
-# or use as `.gitlab-ci.yml`. Replace `<REGISTRY>`, `<IMAGE>`, and `<IMAGE_DIGEST>`
-# with your pinned container image digest.
+# Reference template: copy to `.gitlab-ci.yml` (or merge `workflow:`, `stages:`, `include:`, and `quality-gate:`
+# into your existing `.gitlab-ci.yml`). Language modules live in `.gitlab/ci/<lang>-quality.yml`, define only
+# `stage: quality` jobs that emit `ci-markers/<job>.ok`, and omit `workflow:`/`stages:`/`quality-gate:` so
+# multiple languages compose without colliding.
+# Replace `<REGISTRY>`, `<IMAGE>`, and `<IMAGE_DIGEST>` with your pinned container image digest.
 
 workflow:
   rules:
@@ -13,6 +15,11 @@ workflow:
 stages:
   - quality
   - gate
+
+# Include modular language files (each defines stage: quality jobs only):
+# include:
+#   - local: .gitlab/ci/python-quality.yml
+#   - local: .gitlab/ci/web-quality.yml
 
 .quality-base:
   image: <REGISTRY>/<IMAGE>@sha256:<IMAGE_DIGEST>
@@ -29,11 +36,13 @@ quality-editorconfig-and-hooks:
     - mkdir -p ci-markers
     - touch ci-markers/quality-editorconfig-and-hooks.ok
   artifacts:
+    when: on_success
     paths:
       - ci-markers/quality-editorconfig-and-hooks.ok
     expire_in: 1 day
 
-# Mode A default: local-parity check-only commands for formatting, lint, and typecheck.
+# Mode A default: local-parity check-only commands for typechecks & compiler linters.
+# Remove this placeholder job when composing included `.gitlab/ci/<lang>-quality.yml` modules.
 quality-static-analysis:
   extends: .quality-base
   stage: quality
@@ -47,6 +56,7 @@ quality-static-analysis:
     - mkdir -p ci-markers
     - touch ci-markers/quality-static-analysis.ok
   artifacts:
+    when: on_success
     paths:
       - ci-markers/quality-static-analysis.ok
     expire_in: 1 day
@@ -55,11 +65,13 @@ quality-static-analysis:
 quality-gate:
   extends: .quality-base
   stage: gate
+  when: always
   needs:
     - job: quality-editorconfig-and-hooks
       artifacts: true
     - job: quality-static-analysis
       artifacts: true
+    # Add each included language job here with `artifacts: true` and check its marker below.
   script:
     - test -f ci-markers/quality-editorconfig-and-hooks.ok
     - test -f ci-markers/quality-static-analysis.ok

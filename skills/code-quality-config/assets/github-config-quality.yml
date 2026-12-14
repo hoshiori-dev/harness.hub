@@ -41,8 +41,13 @@ jobs:
           EC_SHA256: "<EC_ARCHIVE_SHA256>"
         run: |
           set -euo pipefail
-          # Download release archives, verify sha256sum against *_SHA256 variables, and install yamllint / libxml2-utils.
-          echo "Install and verify pinned Biome, yamlfmt, yamllint, taplo, xmllint, and editorconfig-checker"
+          case "${BIOME_SHA256}${YAMLFMT_SHA256}${TAPLO_SHA256}${EC_SHA256}" in
+            *"<"* | *"PLACEHOLDER"* | "")
+              echo "Configure pinned *_SHA256 checksums and install commands for active tools before running." >&2
+              exit 1
+              ;;
+          esac
+          # Replace this block with checksum-verified downloads for your active config tools, yamllint, and libxml2-utils.
 
       - name: Check JSON/JSONC, YAML, TOML, XML, and EditorConfig
         run: |

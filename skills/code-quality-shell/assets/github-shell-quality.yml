@@ -36,8 +36,21 @@ jobs:
           SHELLCHECK_SHA256: "<SHELLCHECK_ARCHIVE_SHA256>"
         run: |
           set -euo pipefail
-          # Download release binaries, verify sha256sum against SHFMT_SHA256 / SHELLCHECK_SHA256, and place on PATH.
-          echo "Install and checksum-verify shfmt v${SHFMT_VERSION} and shellcheck v${SHELLCHECK_VERSION}"
+          case "${SHFMT_SHA256}${SHELLCHECK_SHA256}" in
+            *"<"* | *"PLACEHOLDER"* | "")
+              echo "Configure pinned SHFMT_SHA256 and SHELLCHECK_SHA256 before running." >&2
+              exit 1
+              ;;
+          esac
+          mkdir -p "${HOME}/.local/bin"
+          curl -fsSL "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" -o "${HOME}/.local/bin/shfmt"
+          printf '%s  %s/.local/bin/shfmt\n' "${SHFMT_SHA256}" "${HOME}" | sha256sum -c -
+          chmod +x "${HOME}/.local/bin/shfmt"
+          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" -o shellcheck.tar.xz
+          printf '%s  shellcheck.tar.xz\n' "${SHELLCHECK_SHA256}" | sha256sum -c -
+          tar -xJf shellcheck.tar.xz -C "${HOME}/.local/bin" --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
+          rm -f shellcheck.tar.xz
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
 
       - name: Discover and validate shell scripts
         run: |

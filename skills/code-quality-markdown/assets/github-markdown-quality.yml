@@ -34,8 +34,18 @@ jobs:
           RUMDL_SHA256: "<ARCHIVE_SHA256>"
         run: |
           set -euo pipefail
-          # Download release archive for linux-x86_64, verify sha256sum against RUMDL_SHA256, and extract to ~/.local/bin.
-          echo "Install and checksum-verify rumdl v${RUMDL_VERSION}"
+          case "${RUMDL_SHA256}" in
+            *"<"* | *"PLACEHOLDER"* | "")
+              echo "Configure pinned RUMDL_SHA256 (and download URL) before running." >&2
+              exit 1
+              ;;
+          esac
+          mkdir -p "${HOME}/.local/bin"
+          curl -fsSL "https://github.com/rvben/rumdl/releases/download/v${RUMDL_VERSION}/rumdl-v${RUMDL_VERSION}-x86_64-unknown-linux-gnu.tar.gz" -o rumdl.tar.gz
+          printf '%s  rumdl.tar.gz\n' "${RUMDL_SHA256}" | sha256sum -c -
+          tar -xzf rumdl.tar.gz -C "${HOME}/.local/bin" rumdl
+          rm -f rumdl.tar.gz
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
 
       - name: Check Markdown lint and format
         run: |

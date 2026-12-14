@@ -1,20 +1,19 @@
-# Target path: .gitlab-ci.yml (or include from modular CI config)
+# Target path: .gitlab/ci/go-quality.yml
+# Modular module: include from root `.gitlab-ci.yml` alongside `workflow:` (with MR duplicate suppression),
+# `stages: [quality, gate]`, and a single root `quality-gate` job checking `ci-markers/*.ok` (`when: always`).
 # Replace <GO_VERSION>, <IMAGE_DIGEST>, and <GOLANGCI_LINT_VERSION>.
-# Pin container images by immutable sha256 digest.
-
-workflow:
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-stages:
-  - quality
-  - gate
-
-variables:
-  GOPATH: "$CI_PROJECT_DIR/.go"
+# Standalone root `.gitlab-ci.yml` snippet (uncomment only if not included from a shared root):
+# workflow:
+#   rules:
+#     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#       when: never
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# stages: [quality, gate]
 
 .go-cache:
+  variables:
+    GOPATH: "$CI_PROJECT_DIR/.go"
   cache:
     key:
       files:
@@ -22,21 +21,29 @@ variables:
     paths:
       - .go/pkg/mod/
 
-format-check:
+go-format-check:
   stage: quality
   image: golang:<GO_VERSION>@sha256:<IMAGE_DIGEST>
   extends: .go-cache
   allow_failure: false
+  interruptible: true
   before_script:
     - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION>
   script:
     - golangci-lint fmt --diff
+    - mkdir -p ci-markers && touch ci-markers/go-format-check.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/go-format-check.ok
 
-vet-typecheck-lint:
+go-vet-typecheck-lint:
   stage: quality
   image: golang:<GO_VERSION>@sha256:<IMAGE_DIGEST>
   extends: .go-cache
   allow_failure: false
+  interruptible: true
   before_script:
     - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION>
   script:
@@ -44,19 +51,23 @@ vet-typecheck-lint:
     - go build ./...
     - go test -run=^$ ./...
     - golangci-lint run ./...
-
-quality-gate:
-  stage: gate
-  image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
-  allow_failure: false
-  needs:
-    - job: format-check
-    - job: vet-typecheck-lint
-  script:
-    - mkdir -p artifacts
-    - printf "go-quality=passed\n" > artifacts/quality-gate.txt
+    - mkdir -p ci-markers && touch ci-markers/go-vet-typecheck-lint.ok
   artifacts:
     when: on_success
-    expire_in: 7 days
+    expire_in: 1 day
     paths:
-      - artifacts/quality-gate.txt
+      - ci-markers/go-vet-typecheck-lint.ok
+
+# Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
+# quality-gate:
+#   stage: gate
+#   image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
+#   when: always
+#   needs:
+#     - job: go-format-check
+#       artifacts: true
+#     - job: go-vet-typecheck-lint
+#       artifacts: true
+#   script:
+#     - test -f ci-markers/go-format-check.ok
+#     - test -f ci-markers/go-vet-typecheck-lint.ok

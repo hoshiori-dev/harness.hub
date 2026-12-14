@@ -1,20 +1,23 @@
-# Target path: .gitlab-ci.yml (or included via modular include: local: ci/shell-quality.yml)
+# Target path: .gitlab/ci/shell-quality.yml
+# Modular module: include from root `.gitlab-ci.yml` alongside `workflow:` (with MR duplicate suppression),
+# `stages: [quality, gate]`, and a single root `quality-gate` job checking `ci-markers/*.ok` (`when: always`).
 # Pin image by immutable digest (<IMAGE_DIGEST>); never set allow_failure: true on quality gates.
-
-workflow:
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-stages:
-  - quality
-  - gate
+# Standalone root `.gitlab-ci.yml` snippet (uncomment only if not included from a shared root):
+# workflow:
+#   rules:
+#     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#       when: never
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# stages: [quality, gate]
 
 # Mode A (default): local-parity CLI check.
-# Mode B alternative: install pre-commit/prek in the tooling image and run `pre-commit run --all-files --show-diff-on-failure`.
+# Mode B alternative: install pre-commit/prek in the image and run `pre-commit run --all-files --show-diff-on-failure`.
 shell-quality:
   stage: quality
   image: debian:bookworm-slim@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
   variables:
     SHFMT_VERSION: "3.10.0"
     SHFMT_SHA256: "<SHFMT_ARCHIVE_SHA256>"
@@ -23,7 +26,13 @@ shell-quality:
   script:
     - |
       set -euo pipefail
-      # Use a prebuilt digest-pinned tooling image or checksum-verify shfmt & shellcheck binaries before use.
+      case "${SHFMT_SHA256}${SHELLCHECK_SHA256}" in
+        *"<"* | *"PLACEHOLDER"* | "")
+          echo "Use a prebuilt digest-pinned tooling image or configure pinned SHFMT_SHA256 and SHELLCHECK_SHA256 before running." >&2
+          exit 1
+          ;;
+      esac
+      # Verify downloaded shfmt & shellcheck archives against *_SHA256 before running checks below.
       bash_files=()
       posix_files=()
       all_shell=()
@@ -54,33 +63,34 @@ shell-quality:
 
       if [ "${#all_shell[@]}" -eq 0 ]; then
         echo "No shell scripts found."
-        exit 0
+      else
+        if [ "${#bash_files[@]}" -gt 0 ]; then
+          for f in "${bash_files[@]}"; do
+            bash -n "$f"
+          done
+        fi
+        if [ "${#posix_files[@]}" -gt 0 ]; then
+          for f in "${posix_files[@]}"; do
+            sh -n "$f"
+          done
+        fi
+        shfmt -i 2 -ci -bn -d "${all_shell[@]}"
+        shellcheck -f gcc -S warning "${all_shell[@]}"
       fi
-      if [ "${#bash_files[@]}" -gt 0 ]; then
-        for f in "${bash_files[@]}"; do
-          bash -n "$f"
-        done
-      fi
-      if [ "${#posix_files[@]}" -gt 0 ]; then
-        for f in "${posix_files[@]}"; do
-          sh -n "$f"
-        done
-      fi
-      shfmt -i 2 -ci -bn -d "${all_shell[@]}"
-      shellcheck -f gcc -S warning "${all_shell[@]}"
+      mkdir -p ci-markers && touch ci-markers/shell-quality.ok
   artifacts:
     when: on_success
     expire_in: 1 day
     paths:
-      - shell-quality.ok
-  after_script:
-    - 'if [ "$CI_JOB_STATUS" = "success" ]; then touch shell-quality.ok; fi'
+      - ci-markers/shell-quality.ok
 
-quality-gate:
-  stage: gate
-  image: alpine:3.21@sha256:<IMAGE_DIGEST>
-  needs:
-    - job: shell-quality
-      artifacts: true
-  script:
-    - test -f shell-quality.ok
+# Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
+# quality-gate:
+#   stage: gate
+#   image: alpine:3.21@sha256:<IMAGE_DIGEST>
+#   when: always
+#   needs:
+#     - job: shell-quality
+#       artifacts: true
+#   script:
+#     - test -f ci-markers/shell-quality.ok

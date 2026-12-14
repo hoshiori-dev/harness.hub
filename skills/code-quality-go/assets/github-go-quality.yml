@@ -1,5 +1,6 @@
 # Target path: .github/workflows/code-quality.yml
-# Replace <COMMIT_SHA> with pinned full commit SHAs and <GOLANGCI_LINT_VERSION> with your pinned v2 version.
+# Replace <COMMIT_SHA> with pinned full commit SHAs, <GOLANGCI_LINT_VERSION> with your pinned v2 version,
+# and <EC_VERSION> with your pinned editorconfig-checker version.
 # Never attach `paths:` to a workflow whose `quality-gate` job is a required branch protection check.
 
 name: Go Code Quality
@@ -41,8 +42,11 @@ jobs:
       - name: Check formatting
         run: golangci-lint fmt --diff
 
+      - name: Install pinned editorconfig-checker
+        run: go install github.com/editorconfig-checker/editorconfig-checker/v3/cmd/editorconfig-checker@<EC_VERSION>
+
       - name: Check EditorConfig
-        run: npx --yes editorconfig-checker
+        run: editorconfig-checker
 
   vet-and-lint:
     name: Vet, Typecheck & Lint
