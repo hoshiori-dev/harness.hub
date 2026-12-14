@@ -7,6 +7,8 @@ repos:
     rev: v0.1.0 # replace with current verified tag or commit SHA
     hooks:
       - id: rumdl-fmt
-        args: [--check]
+        # Upstream v0.1.0 uses check --fix. Override the entry for read-only formatting.
+        name: Check Markdown formatting
+        entry: rumdl fmt --check
       - id: rumdl
         args: [--output-format, concise]

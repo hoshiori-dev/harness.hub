@@ -15,22 +15,21 @@
 # Mode B alternative: install pre-commit/prek in the image and run `pre-commit run --all-files --show-diff-on-failure`.
 markdown-quality:
   stage: quality
-  image: debian:bookworm-slim@sha256:<IMAGE_DIGEST>
+  # Build this image with the same rumdl version as the local hooks.
+  image: <REGISTRY>/markdown-tools@sha256:<IMAGE_DIGEST>
   allow_failure: false
   interruptible: true
   variables:
     RUMDL_VERSION: "0.1.0" # align with local/hook version
-    RUMDL_SHA256: "<ARCHIVE_SHA256>"
   script:
     - |
       set -eu
-      case "${RUMDL_SHA256}" in
-        *"<"* | *"PLACEHOLDER"* | "")
-          echo "Use a prebuilt digest-pinned tooling image or configure pinned RUMDL_SHA256 download before running." >&2
-          exit 1
-          ;;
-      esac
-      # Install curl/ca-certificates, download rumdl v${RUMDL_VERSION}, verify sha256sum against $RUMDL_SHA256, then run:
+      command -v rumdl
+      actual="$(rumdl --version)"
+      if [ "$actual" != "rumdl $RUMDL_VERSION" ]; then
+        echo "Expected rumdl $RUMDL_VERSION, found $actual" >&2
+        exit 1
+      fi
       rumdl check --output-format concise .
       rumdl fmt --check .
       mkdir -p ci-markers && touch ci-markers/markdown-quality.ok

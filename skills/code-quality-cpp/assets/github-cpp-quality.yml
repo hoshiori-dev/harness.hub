@@ -1,5 +1,7 @@
 # Reference GitHub Actions workflow for C and C++ code quality.
 # Copy to `.github/workflows/cpp-quality.yml` and adapt build/preset commands.
+# Use the same digest for both jobs. Build a glibc image with Bash, Git, GNU findutils,
+# CMake, Ninja, Python and one LLVM release matching local Clang, clang-format and clang-tidy.
 # Do NOT add a `paths:` filter on a workflow that supplies a required branch-protection gate.
 
 name: C and C++ Quality
@@ -13,6 +15,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: cpp-quality-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -24,6 +30,7 @@ jobs:
   format:
     name: Format (clang-format)
     runs-on: ubuntu-latest
+    container: <REGISTRY>/cpp-toolchain@sha256:<IMAGE_DIGEST>
     permissions:
       contents: read
     steps:
@@ -31,11 +38,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install clang-format
-        run: |
-          sudo apt-get update
-          # CONFIGURE: Pin the exact LLVM major version (for example clang-format-19) to match local machines.
-          sudo apt-get install -y --no-install-recommends clang-format
+      - name: Verify toolchain
+        run: clang-format --version
 
       - name: Check formatting
         run: |
@@ -45,6 +49,7 @@ jobs:
   compile-and-tidy:
     name: Compiler Warnings and clang-tidy
     runs-on: ubuntu-latest
+    container: <REGISTRY>/cpp-toolchain@sha256:<IMAGE_DIGEST>
     permissions:
       contents: read
     steps:
@@ -52,11 +57,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install toolchain and clang-tidy
+      - name: Verify toolchain
         run: |
-          sudo apt-get update
-          # CONFIGURE: Pin the compiler, CMake/Ninja, and clang-tidy major versions to match local development.
-          sudo apt-get install -y --no-install-recommends cmake ninja-build clang clang-tidy
+          for tool in clang clang++ clang-tidy run-clang-tidy cmake ninja nproc; do
+            command -v "$tool" || exit 1
+          done
 
       - name: Configure with compile_commands.json
         # CONFIGURE: Adapt flags or CMake preset; strict tier adds `-Wconversion -Wshadow`.

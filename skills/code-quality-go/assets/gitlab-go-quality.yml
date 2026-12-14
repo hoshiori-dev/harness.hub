@@ -14,6 +14,10 @@
 .go-cache:
   variables:
     GOPATH: "$CI_PROJECT_DIR/.go"
+  before_script:
+    - GOBIN="$(mktemp -d)"
+    - export GOBIN
+    - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION>
   cache:
     key:
       files:
@@ -27,10 +31,8 @@ go-format-check:
   extends: .go-cache
   allow_failure: false
   interruptible: true
-  before_script:
-    - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION>
   script:
-    - golangci-lint fmt --diff
+    - '"$GOBIN/golangci-lint" fmt --diff'
     - mkdir -p ci-markers && touch ci-markers/go-format-check.ok
   artifacts:
     when: on_success
@@ -44,13 +46,11 @@ go-vet-typecheck-lint:
   extends: .go-cache
   allow_failure: false
   interruptible: true
-  before_script:
-    - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION>
   script:
     - go vet ./...
     - go build ./...
     - go test -run=^$ ./...
-    - golangci-lint run ./...
+    - '"$GOBIN/golangci-lint" run ./...'
     - mkdir -p ci-markers && touch ci-markers/go-vet-typecheck-lint.ok
   artifacts:
     when: on_success

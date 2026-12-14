@@ -28,7 +28,11 @@ jobs:
       - uses: actions/checkout@<COMMIT_SHA>
         with:
           persist-credentials: false
-      # Install prek / pre-commit and run all lightweight hooks with diff output.
+      - name: Install the same prek version used locally
+        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        with:
+          prek-version: "0.6.1"
+          install-only: true
       - name: Run lightweight quality hooks
         run: prek run --all-files --show-diff-on-failure
 

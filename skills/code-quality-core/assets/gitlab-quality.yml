@@ -30,6 +30,12 @@ stages:
 quality-editorconfig-and-hooks:
   extends: .quality-base
   stage: quality
+  # Build the pinned image with Git, editorconfig-checker, prek and the hook runtimes.
+  # Match local versions and include any tools required by system hooks.
+  before_script:
+    - command -v git
+    - command -v editorconfig-checker
+    - command -v prek
   script:
     - editorconfig-checker
     - prek run --all-files --show-diff-on-failure
