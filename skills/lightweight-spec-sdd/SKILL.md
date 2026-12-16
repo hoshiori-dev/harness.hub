@@ -1,17 +1,17 @@
 ---
 name: lightweight-spec-sdd
 description: >-
-  [HARNESS.md] A partial, composable agent harness design for framework-free
-  Lightweight Spec-Driven Development (SDD) and read-only in-PR freeze gates,
-  built for repositories without openspec or specify CLIs.
-  Routes single-file edits to Plan Mode and non-trivial changes to disposable
-  per-change SPEC.md and optional PLAN.md under changes/<slug>/,
-  splits contract, plan, and task mutability, enforces in-PR freeze via
-  withheld GitHub gates and GitLab .post checks, omits write-token label bots,
-  and pairs templates, a Python checker, and CI assets, leaving general layers open.
+  [Harness Markdown] A partial, composable agent harness design for framework-free
+  Lightweight Spec-Driven Development (SDD) and read-only in-PR freeze gates for
+  repositories without openspec or specify CLIs. Routes single-file edits to Plan
+  Mode and non-trivial changes to disposable changes/<slug>/ SPEC.md and optional
+  PLAN.md, splits contract/plan/task mutability, enforces in-PR freeze via
+  withheld GitHub gates and GitLab .post checks, and bundles templates, Python
+  checker, and CI assets. Use when designing or auditing a lightweight SDD
+  workflow; not for authoring individual change specs.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 
