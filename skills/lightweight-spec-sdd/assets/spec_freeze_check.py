@@ -38,6 +38,11 @@ OPEN_TASK_RE = re.compile(
 )
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 BAD_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+SPEC_SLUG_LINE_RE = re.compile(
+    r"^[ \t]*(?:[-*+][ \t]+)?Spec-Slug[ \t]*:[ \t]*(.*?)[ \t]*$",
+    re.IGNORECASE,
+)
 UNSAFE_GIT_MODES = {"120000", "160000"}
 
 REQUIRED_SPEC_SECTIONS = (
@@ -647,9 +652,35 @@ def cmd_lint(args: argparse.Namespace, repo_root: Path) -> int:
     return 1 if all_errors else 0
 
 
+def parse_pr_body_slugs(text: str) -> tuple[list[str], bool]:
+    explicit: list[str] = []
+    declared_none = False
+    for _, line in strip_fences_and_comments(text):
+        match = SPEC_SLUG_LINE_RE.match(line)
+        if not match:
+            continue
+        raw = match.group(1).strip()
+        if not raw:
+            continue
+        tokens = [tok for tok in re.split(r"[\s,]+", raw) if tok]
+        if [t.lower() for t in tokens] == ["none"]:
+            declared_none = True
+            continue
+        for tok in tokens:
+            if tok.lower() == "none":
+                raise UsageOrSecurityError("Spec-Slug cannot mix `none` with change slugs")
+            slug = validate_rel_name(tok, "Spec-Slug", allow_slash=False)
+            if slug not in explicit:
+                explicit.append(slug)
+    return explicit, declared_none
+
+
 def cmd_check(args: argparse.Namespace, repo_root: Path) -> int:
     changes_dir = validate_rel_name(args.changes_dir, "--changes-dir", allow_slash=True)
     focus_slug = validate_rel_name(args.slug, "--slug", allow_slash=False) if args.slug else None
+    head_ref = (args.head_ref or "").strip()
+    if args.pr_body_env and not ENV_NAME_RE.match(args.pr_body_env):
+        raise UsageOrSecurityError(f"invalid --pr-body-env variable name: {args.pr_body_env}")
 
     if args.all:
         if args.base:
@@ -726,16 +757,33 @@ def cmd_check(args: argparse.Namespace, repo_root: Path) -> int:
     if args.pr_mode == "combined":
         unfinished = sorted(active_slugs)
     else:
+        body_slugs: list[str] = []
+        declared_none = False
+        if args.pr_body_env:
+            body_slugs, declared_none = parse_pr_body_slugs(
+                os.environ.get(args.pr_body_env, "")
+            )
+        explicit_slugs = [
+            *([focus_slug] if focus_slug else []),
+            *[slug for slug in body_slugs if slug != focus_slug],
+        ]
         if shape == "split-spec-only":
             unfinished = []
-        elif focus_slug:
-            unfinished = [focus_slug] if focus_slug in active_slugs else []
+        elif explicit_slugs:
+            unfinished = sorted((set(explicit_slugs) | touched_slugs) & active_slugs)
         elif touched_slugs:
             # PR 2 touched or deleted specific change folder(s); block only those still present on HEAD.
             unfinished = sorted(touched_slugs & active_slugs)
+        elif declared_none:
+            unfinished = []
+        elif head_ref:
+            ref_leaf = head_ref.rsplit("/", 1)[-1]
+            unfinished = sorted(
+                slug for slug in active_slugs if head_ref == slug or ref_leaf == slug
+            )
         else:
-            # Code-only PR without --slug while split specs remain on base branch.
-            unfinished = sorted(active_slugs)
+            # Unrelated code-only / Plan Mode fix with no touched slug, no Spec-Slug, and non-matching branch.
+            unfinished = []
 
     if all_errors:
         verdict = "invalid"
@@ -800,6 +848,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--all", action="store_true")
     p_check.add_argument("--pr-mode", choices=("combined", "split"), default="combined")
     p_check.add_argument("--slug", help="Target change slug when running split implementing PRs")
+    p_check.add_argument(
+        "--head-ref",
+        help="PR source branch name matched against active split change slugs",
+    )
+    p_check.add_argument(
+        "--pr-body-env",
+        help="Environment variable holding untrusted PR body text for Spec-Slug lookup",
+    )
     p_check.add_argument("--draft", action="store_true")
     p_check.add_argument("--allow-in-progress", action="store_true")
     p_check.add_argument("--json", action="store_true")

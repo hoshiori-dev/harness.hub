@@ -83,6 +83,8 @@ jobs:
       SPEC_FREEZE_SCRIPT: "{{SPEC_FREEZE_SCRIPT}}"
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       BASE_REF: ${{ github.base_ref }}
+      HEAD_REF: ${{ github.head_ref }}
+      PR_BODY: ${{ github.event.pull_request.body }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       IS_DRAFT: ${{ github.event.pull_request.draft }}
       GH_TOKEN: ${{ github.token }}
@@ -128,6 +130,8 @@ jobs:
             --pr-mode "$PR_MODE" \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
+            --head-ref "$HEAD_REF" \
+            --pr-body-env PR_BODY \
             "${draft_args[@]}" > "$OUT_JSON"
           rc=$?
           set -e

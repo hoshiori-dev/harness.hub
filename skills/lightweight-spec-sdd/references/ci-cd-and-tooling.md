@@ -51,8 +51,8 @@ GitLab CI cannot dynamically rename a job to withhold a required check name,
 and merge-request workflows enforce **Pipelines must succeed** across all non-manual jobs.
 
 - **Trusted script extraction on MRs:**
-  both `spec:lint` and `spec:freeze` fetch `$CI_MERGE_REQUEST_TARGET_BRANCH_NAME` via explicit refspec `refs/remotes/origin/mr-target`,
-  extract `{{SPEC_FREEZE_SCRIPT}}` from `refs/remotes/origin/mr-target` into a temporary file,
+  both `spec:lint` and `spec:freeze` fetch `$CI_MERGE_REQUEST_TARGET_BRANCH_NAME` from the target project (`$CI_SERVER_PROTOCOL://$CI_SERVER_HOST/$CI_MERGE_REQUEST_PROJECT_PATH.git` via transient `GIT_ASKPASS` for fork MRs, or `origin` for same-project MRs, failing closed rather than falling back to a fork's `origin`) into `refs/remotes/mr-target/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME`,
+  extract `{{SPEC_FREEZE_SCRIPT}}` from that target ref into a temporary file,
   and run that trusted copy against `$CI_COMMIT_SHA` (`GIT_DEPTH: "0"`).
   An MR branch cannot weaken the checker by editing `{{SPEC_FREEZE_SCRIPT}}` in the MR commit.
   Protect `.gitlab-ci.yml` and `{{SPEC_FREEZE_SCRIPT}}` with `CODEOWNERS` / maintainer review.
@@ -76,7 +76,7 @@ Python 3.10+ standard library only (`--json` supported on every subcommand):
 |---|---|---|
 | `status` | Lists active changes under `{{CHANGES_DIR}}/` in the working tree with `PLAN.md` task counts and lint issues | `0` clean, `1` lint or root-doc errors, `2` usage/git/symlink error |
 | `lint` | Validates `SPEC.md`, optional `PLAN.md`, stray root `SPEC.md`/`PLAN.md`, and directory hygiene (local working tree or `--base --head`) | `0` valid, `1` lint error, `2` usage/git/symlink error |
-| `check` | Evaluates freeze readiness on `--base <sha> --head <sha>` (or `--all` on `HEAD`); accepts `--pr-mode combined\|split`, `--slug`, `--draft`, `--allow-in-progress` | `0` `pass`, `1` `awaiting-freeze` / `draft-withheld` (unless `--allow-in-progress`), `2` `invalid` lint/marker/security/git error |
+| `check` | Evaluates freeze readiness on `--base <sha> --head <sha>` (or `--all` on `HEAD`); accepts `--pr-mode combined\|split`, `--slug`, `--head-ref`, `--pr-body-env` (reading `Spec-Slug: <slug>` or `Spec-Slug: none` so `split` gates implementing PRs while unblocking unrelated Plan Mode / code-only fixes), `--draft`, `--allow-in-progress` | `0` `pass`, `1` `awaiting-freeze` / `draft-withheld` (unless `--allow-in-progress`), `2` `invalid` lint/marker/security/git error |
 
 Structural and security behaviors built into `spec_freeze_check.py`:
 
