@@ -1,0 +1,64 @@
+# Target path: .gitlab/ci/csharp-quality.yml
+# Modular module: include from root `.gitlab-ci.yml` alongside `workflow:` (with MR duplicate suppression),
+# `stages: [quality, gate]`, and a single root `quality-gate` job checking `ci-markers/*.ok` (`when: always`).
+# Standalone root `.gitlab-ci.yml` snippet (uncomment only if not included from a shared root):
+# workflow:
+#   rules:
+#     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#       when: never
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# stages: [quality, gate]
+
+.csharp-base:
+  # CONFIGURE: Pin a digest-immutable .NET SDK container image matching your target framework.
+  image: mcr.microsoft.com/dotnet/sdk@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
+  variables:
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    DOTNET_NOLOGO: "1"
+
+csharp-format:
+  extends: .csharp-base
+  stage: quality
+  script:
+    - dotnet tool restore
+    - dotnet csharpier check .
+    - mkdir -p ci-markers && touch ci-markers/csharp-format.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/csharp-format.ok
+
+csharp-build-and-analyze:
+  extends: .csharp-base
+  stage: quality
+  script:
+    # CONFIGURE: Add `--locked-mode` when `packages.lock.json` is committed.
+    - dotnet restore
+    - dotnet build --no-restore -warnaserror -v q -nologo
+    - mkdir -p ci-markers && touch ci-markers/csharp-build-and-analyze.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/csharp-build-and-analyze.ok
+
+# Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
+# quality-gate:
+#   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
+#   image: mcr.microsoft.com/dotnet/sdk@sha256:<IMAGE_DIGEST>
+#   when: always
+#   needs:
+#     - job: csharp-format
+#       artifacts: true
+#     - job: csharp-build-and-analyze
+#       artifacts: true
+#   script:
+#     - test -f ci-markers/csharp-format.ok
+#     - test -f ci-markers/csharp-build-and-analyze.ok

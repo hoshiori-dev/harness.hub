@@ -1,0 +1,30 @@
+<!-- Repository-wide MSBuild quality settings. Copy to repository root as `Directory.Build.props`. -->
+<Project>
+  <PropertyGroup>
+    <!-- Strict static nullability typechecking across all projects -->
+    <Nullable>enable</Nullable>
+    <!-- CONFIGURE: Keep `enable` for modern SDK projects or `disable` if explicit usings are preferred -->
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Built-in .NET SDK Roslyn Analyzers and .editorconfig IDE rules during `dotnet build` -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- CONFIGURE: `Recommended` for baseline tier; switch to `All` for strict tier -->
+    <AnalysisMode>Recommended</AnalysisMode>
+    <AnalysisLevel>latest</AnalysisLevel>
+
+    <!-- CONFIGURE: Set to `true` so analyzer, style, and nullability warnings fail CI and local builds -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!-- CONFIGURE: Enable XML documentation generation for public libraries and `strict` tier -->
+    <!-- <GenerateDocumentationFile>true</GenerateDocumentationFile> -->
+  </PropertyGroup>
+
+  <!-- CONFIGURE: Optional third-party analyzers for `strict` tier (keep PrivateAssets="all") -->
+  <!--
+  <ItemGroup>
+    <PackageReference Include="Roslynator.Analyzers" Version="<PINNED_VERSION>" PrivateAssets="all" />
+    <PackageReference Include="Meziantou.Analyzer" Version="<PINNED_VERSION>" PrivateAssets="all" />
+  </ItemGroup>
+  -->
+</Project>

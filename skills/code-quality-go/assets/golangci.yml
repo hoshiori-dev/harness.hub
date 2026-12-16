@@ -1,0 +1,70 @@
+# Target path: .golangci.yml
+# Requires golangci-lint v2 (schema version: "2").
+# Replace <MODULE_PATH> with the module path from go.mod (for example github.com/<ORG>/<REPO>).
+
+version: "2"
+
+run:
+  relative-path-mode: cfg
+  timeout: 5m
+
+output:
+  formats:
+    text:
+      path: stdout
+      print-linter-name: true
+      print-issued-lines: false
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      extra-rules: true
+    goimports:
+      local-prefixes:
+        - <MODULE_PATH>
+
+linters:
+  default: standard
+  enable:
+    - revive
+    - nolintlint
+    # Uncomment for strict tier:
+    # - exhaustive
+    # - gocritic
+    # - godot
+    # - gosec
+    # - wrapcheck
+  settings:
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: var-naming
+        - name: error-strings
+        - name: errorf
+        - name: context-as-argument
+    staticcheck:
+      checks:
+        - all
+    # Uncomment when enabling strict tier with wrapcheck:
+    # wrapcheck:
+    #   ignore-package-globs:
+    #     - <MODULE_PATH>/*
+  exclusions:
+    generated: lax
+    presets:
+      - common-false-positives
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          # - gosec
+          # - wrapcheck

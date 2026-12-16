@@ -1,0 +1,106 @@
+# Target path: .github/workflows/code-quality.yml
+# Replace <COMMIT_SHA> with pinned full commit SHAs, <GOLANGCI_LINT_VERSION> with your pinned v2 version,
+# and <EC_VERSION> with your pinned editorconfig-checker version.
+# Never attach `paths:` to a workflow whose `quality-gate` job is a required branch protection check.
+
+name: Go Code Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: code-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Mode A (default): local-parity check-only commands.
+  format-and-editorconfig:
+    name: Format & EditorConfig
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@<COMMIT_SHA>
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION>
+
+      - name: Check formatting
+        run: golangci-lint fmt --diff
+
+      - name: Install pinned editorconfig-checker
+        run: go install github.com/editorconfig-checker/editorconfig-checker/v4/cmd/editorconfig-checker@<EC_VERSION>
+
+      - name: Check EditorConfig
+        run: editorconfig-checker
+
+  vet-and-lint:
+    name: Vet, Typecheck & Lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@<COMMIT_SHA>
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@<COMMIT_SHA>
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet packages
+        run: go vet ./...
+
+      - name: Build packages
+        run: go build ./...
+
+      - name: Typecheck test packages without running tests
+        run: go test -run=^$ ./...
+
+      # Mode A: run pinned golangci-lint v2 directly for local parity.
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION>
+
+      - name: Run golangci-lint
+        run: golangci-lint run ./...
+
+      # Mode C alternative: replace the two steps above with the SHA-pinned official action (v7+ for v2):
+      # - name: Run golangci-lint (Mode C)
+      #   uses: golangci/golangci-lint-action@<COMMIT_SHA>
+      #   with:
+      #     version: <GOLANGCI_LINT_VERSION>
+      #     args: --output.text.print-issued-lines=false
+
+  quality-gate:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - format-and-editorconfig
+      - vet-and-lint
+    permissions:
+      contents: read
+    steps:
+      - name: Verify all quality checks passed
+        run: |
+          if [ "${{ needs.format-and-editorconfig.result }}" != "success" ] || [ "${{ needs.vet-and-lint.result }}" != "success" ]; then
+            echo "One or more Go quality checks failed."
+            exit 1
+          fi

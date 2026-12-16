@@ -1,0 +1,54 @@
+# Target path: .gitlab/ci/markdown-quality.yml
+# Modular module: include from root `.gitlab-ci.yml` alongside `workflow:` (with MR duplicate suppression),
+# `stages: [quality, gate]`, and a single root `quality-gate` job checking `ci-markers/*.ok` (`when: always`).
+# Pin image by immutable digest (<IMAGE_DIGEST>); never set allow_failure: true on quality gates.
+# Standalone root `.gitlab-ci.yml` snippet (uncomment only if not included from a shared root):
+# workflow:
+#   rules:
+#     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#       when: never
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# stages: [quality, gate]
+
+# Mode A (default): local-parity CLI check.
+# Mode B alternative: install pre-commit/prek in the image and run `pre-commit run --all-files --show-diff-on-failure`.
+markdown-quality:
+  stage: quality
+  # Build this image with the same rumdl version as the local hooks.
+  image: <REGISTRY>/markdown-tools@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
+  variables:
+    RUMDL_VERSION: "0.4.2" # align with local/hook version
+  script:
+    - |
+      set -eu
+      command -v rumdl
+      actual="$(rumdl --version)"
+      if [ "$actual" != "rumdl $RUMDL_VERSION" ]; then
+        echo "Expected rumdl $RUMDL_VERSION, found $actual" >&2
+        exit 1
+      fi
+      rumdl check --output-format concise .
+      rumdl fmt --check .
+      mkdir -p ci-markers && touch ci-markers/markdown-quality.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/markdown-quality.ok
+
+# Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
+# quality-gate:
+#   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
+#   image: alpine:<ALPINE_VERSION>@sha256:<IMAGE_DIGEST>
+#   when: always
+#   needs:
+#     - job: markdown-quality
+#       artifacts: true
+#   script:
+#     - test -f ci-markers/markdown-quality.ok

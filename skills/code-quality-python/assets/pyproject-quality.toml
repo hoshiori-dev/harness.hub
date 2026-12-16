@@ -1,0 +1,52 @@
+# Target path: pyproject.toml (merge these tool sections into your project's pyproject.toml)
+# Pin ruff>=0.16 and ty in your dev dependencies and lockfile.
+
+[tool.ruff]
+line-length = 120
+# Keep target-version aligned with [project] requires-python.
+target-version = "py312"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.ruff.lint]
+# CRITICAL (baseline tier): leave `select` UNSET so Ruff v0.16+ activates its
+# 413 built-in default rules across 34 categories (B, UP, SIM, C4, DTZ, I, RUF, ...).
+# Setting `select = [...]` overwrites those defaults instead of extending them.
+#
+# STRICT TIER: uncomment `extend-select` below when adopting strict checks:
+# extend-select = [
+#   "D",    # pydocstyle (PEP 257 / Google docstrings)
+#   "S",    # flake8-bandit (static security checks)
+#   "N",    # pep8-naming
+#   "ANN",  # flake8-annotations (parameter & return types)
+#   "PT",   # flake8-pytest-style
+#   "TCH",  # flake8-type-checking (TYPE_CHECKING import guards)
+# ]
+
+ignore = [
+  # Only ignore rules that conflict with ruff format or documented project invariants.
+  # Example: "COM812",  # trailing commas managed by ruff format
+]
+
+[tool.ruff.lint.pydocstyle]
+# Alternatives: "numpy", "pep257"
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["<PACKAGE_NAME>"]
+
+[tool.ty]
+# Optional gradual adoption on legacy codebases:
+# baseline = "ty-baseline.json"
+
+[tool.ty.environment]
+# Omit python-version if [project] requires-python already defines the minimum version.
+python-version = "3.12"
+
+[tool.ty.rules]
+# Escalate or tune specific diagnostics as needed ("error", "warn", "ignore").
+invalid-explicit-return = "error"
+possibly-unresolved-reference = "error"

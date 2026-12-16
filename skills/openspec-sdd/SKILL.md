@@ -1,17 +1,15 @@
 ---
 name: openspec-sdd
 description: >-
-  [HARNESS.md] A composable, single-topic agent harness design for OpenSpec
-  Spec-Driven Development (SDD) and its defensive CI/CD gates. Grounds the
-  harness in OpenSpec's fluid delta-spec model, defines a three-tier mutability
-  gradient across spec, design, and tasks, guides architecture-aligned spec
-  layouts recorded in project knowledge, marks intentional departures from
-  OpenSpec defaults (such as in-PR archiving and withheld merge gates), and
-  provides ready-to-adapt verification and CI/CD reference assets, leaving
-  general repository layers open.
+  [Harness Markdown] Composable harness design for OpenSpec Spec-Driven
+  Development (SDD) and defensive CI/CD archive gates. Covers fluid delta
+  specs, spec/design/tasks mutability tiers, architecture-aligned spec
+  layouts, in-PR archive gates, and fork-safe label automation, leaving general
+  layers open. Use when designing or auditing an OpenSpec SDD workflow; not for
+  authoring individual feature changes or routine coding.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

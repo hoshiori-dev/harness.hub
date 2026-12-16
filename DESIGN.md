@@ -3,7 +3,7 @@ version: alpha
 name: harness.hub
 description: >-
   The visual design of the harness.hub website: a bright, minimal reading
-  surface for a searchable hub of HARNESS.md designs. White paper,
+  surface for a searchable hub of Harness Markdown designs. White paper,
   near-black ink, one cobalt accent, IBM Plex type, hairlines instead of
   cards.
 colors:
@@ -140,7 +140,7 @@ components:
 
 ## Overview
 
-The site presents a searchable hub of `HARNESS.md` designs meant to be read,
+The site presents a searchable hub of Harness Markdown designs meant to be read,
 copied, or handed to a coding agent. Its visitors arrive to find an entry or
 to inspect one, so the design is a reading surface first. It should feel like
 a well-set technical document: bright, quiet, exact.

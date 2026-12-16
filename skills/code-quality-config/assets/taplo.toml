@@ -1,0 +1,13 @@
+# Target path: taplo.toml
+# Default TOML formatting and SchemaStore linting configuration.
+
+include = ["**/*.toml"]
+exclude = ["target/**", "node_modules/**", ".git/**"]
+
+[formatting]
+indent_string = "  "
+column_width = 100
+align_entries = false
+indent_entries = false
+reorder_keys = false
+crlf = false

@@ -4,13 +4,13 @@
 [Website](https://hoshiori-dev.github.io/harness.hub/) ·
 [Format Specification](https://hoshiori-dev.github.io/harness.md/spec/)
 
-`harness.hub` is the skill repository of ready-to-use `HARNESS.md` designs.
+`harness.hub` is the skill repository of ready-to-use Harness Markdown designs.
 Each entry is a directory `skills/<name>/` whose main file is `SKILL.md`:
 an agent harness design, or one stated part of a harness,
 for one kind of project.
 
 Every entry follows the
-[HARNESS.md specification](https://hoshiori-dev.github.io/harness.md/spec/)
+[Harness Markdown specification](https://hoshiori-dev.github.io/harness.md/spec/)
 and can be browsed or searched on the
 [hub website](https://hoshiori-dev.github.io/harness.hub/).
 
@@ -19,6 +19,16 @@ and can be browsed or searched on the
 | Entry | For |
 | --- | --- |
 | [agent-plugin](skills/agent-plugin/SKILL.md) | A partial, composable design for a repository shipping Agent Plugins (skills, MCP servers, and client components). Covers plugin isolation, client adapters, skill testing, optional specs, and review, leaving general repo layers open. |
+| [code-quality-config](skills/code-quality-config/SKILL.md) | A partial, composable code-quality design for configuration and data files (JSON/JSONC, YAML, TOML, XML/SVG, and INI/properties/.env.example). Pairs Biome, yamlfmt + yamllint, taplo, xmllint, and editorconfig-checker with clean-code rules, hooks, and CI gates. |
+| [code-quality-core](skills/code-quality-core/SKILL.md) | A partial, composable code-quality baseline covering tool-enforced formatting, linting, typechecking, doc and why-only comment discipline, anti-suppression rules, EditorConfig, single-runner Git hooks, and GitHub Actions or GitLab CI quality gates. |
+| [code-quality-cpp](skills/code-quality-cpp/SKILL.md) | A partial, composable code-quality design for C and C++ repositories. Covers clang-format (Google-based 2-space/120-column defaults and C/C++ pointer alignment), clang-tidy, compiler warning gates, Doxygen comments, pre-commit or lefthook, and CI. |
+| [code-quality-csharp](skills/code-quality-csharp/SKILL.md) | A partial, composable code-quality design for C# and .NET repositories. Covers CSharpier formatting, built-in Roslyn analyzers via Directory.Build.props and .editorconfig, XML doc comments, husky.net hooks, and CI quality gates. |
+| [code-quality-go](skills/code-quality-go/SKILL.md) | A partial, composable code-quality design for Go repositories. Covers golangci-lint v2 formatting (gofumpt, goimports) and linting, go vet and go build typechecking, Go doc comments, nolintlint rules, lefthook hooks, and CI. |
+| [code-quality-markdown](skills/code-quality-markdown/SKILL.md) | A partial, composable code-quality design for Markdown documentation repositories and docs trees. Covers rumdl linting and formatting, semantic line breaks without rigid column wrapping, markdownlint-cli2 + Prettier alternatives, EditorConfig, hooks, and CI. |
+| [code-quality-python](skills/code-quality-python/SKILL.md) | A partial, composable code-quality design for Python repositories. Covers Ruff (v0.16+ defaults) formatting and linting, ty typechecking, Google-style docstrings, pre-commit or prek hooks, EditorConfig, and CI quality gates. |
+| [code-quality-rust](skills/code-quality-rust/SKILL.md) | A partial, composable code-quality design for Rust crates and workspaces. Covers Rust 2024 rustfmt formatting, clippy and Cargo workspace lints, cargo check and rustdoc gates, #[expect] suppression discipline, lefthook hooks, and CI. |
+| [code-quality-shell](skills/code-quality-shell/SKILL.md) | A partial, composable code-quality design for Bash and POSIX shell scripts. Covers Google Shell Style Guide conventions, shfmt formatting, shellcheck linting, bash -n syntax checks, LF line endings, hooks, and CI gates. |
+| [code-quality-web](skills/code-quality-web/SKILL.md) | A partial, composable code-quality design for Node.js, TypeScript, JavaScript, HTML, and CSS/SCSS. Covers Biome v2 defaults, strict tsc typechecking, Oxlint or ESLint v10 Flat Config + Prettier alternatives, TSDoc/JSDoc, lefthook hooks, and CI. |
 | [exploratory-prototype](skills/exploratory-prototype/SKILL.md) | A prototype, demo, or experiment: one person, an agent watched turn by turn, code that will be thrown away within a quarter. Thin on purpose. |
 | [lightweight-spec-sdd](skills/lightweight-spec-sdd/SKILL.md) | A partial, composable design for framework-free lightweight spec-driven development and read-only in-PR freeze gates. Routes small edits to Plan Mode and larger work to disposable `changes/<slug>/SPEC.md` (with optional `PLAN.md`), separates edit rules across contract, plan, and tasks, enforces in-PR freeze with zero write tokens (withholding the GitHub merge check instead of failing red during review), and includes templates, a Python checker, and CI assets, leaving general layers open. |
 | [openspec-sdd](skills/openspec-sdd/SKILL.md) | A partial, composable design for OpenSpec spec-driven development and CI/CD archive gates. Covers OpenSpec's fluid delta model, differentiated edit rules across `spec`/`design`/`tasks`, architecture-aligned spec layouts, in-PR archive gates that block merge without builds sitting red, fork-safe label automation, and ready-to-adapt assets, leaving general layers to the project. |
@@ -27,9 +37,9 @@ and can be browsed or searched on the
 
 ## Using an entry
 
-1. Pick the entry whose Context section is closest to your project.
-   Read Context first:
-   it states what the design takes for granted,
+1. Pick the entry whose `description` and stated scope and premises are closest to your project.
+   Read its scope and premises first:
+   they state what the design takes for granted,
    and a design built on the wrong assumptions will be too heavy or too light.
 2. Open your coding agent in your repository,
    give it the address of the entry's `SKILL.md`,
@@ -38,7 +48,7 @@ and can be browsed or searched on the
    Read
    https://raw.githubusercontent.com/hoshiori-dev/harness.hub/main/skills/production-engineering/SKILL.md
    as a reference and design an agent harness for this project with me.
-   Tell me where its Context does not fit before you propose anything,
+   Tell me where its stated scope and premises do not fit before you propose anything,
    and show me a plan before you write a file."
 3. Review the plan with your agent.
    Keep the decisions whose reasons hold for your project,
@@ -61,7 +71,7 @@ can read an entry from its address alone.
 
 ## Entry rules
 
-An entry is a directory `skills/<name>/` that conforms to `HARNESS.md`:
+An entry is a directory `skills/<name>/` in Harness Markdown:
 its main file is `SKILL.md`, it carries a human-readable `README.md`,
 and other files may sit beside them.
 `skills/` holds entry directories and nothing else.
@@ -75,13 +85,18 @@ Beyond the format specification, the hub enforces these rules:
   no symbolic links,
   no file or directory whose name starts with a dot,
   and no second `SKILL.md` anywhere inside the entry in any letter case.
-- **Title:**
+- **Title and headings:**
   `README.md` has a single non-empty first-level heading (`# Title`),
-  and first-level headings in `SKILL.md` and `README.md` omit the word `Harness`
-  (every entry in the hub is already a `HARNESS.md`, checked during review).
+  while `# Title` in `SKILL.md` is optional and body headings are free-form.
+  First-level headings in `README.md` (and in `SKILL.md` when used) omit the word `Harness`
+  (every entry in the hub is already Harness Markdown, checked during review).
 - **Frontmatter and metadata:**
-  in `SKILL.md`, `license` is present and non-empty (for example `license: Apache-2.0`),
-  `metadata.type` is `harness-design`,
+  in `SKILL.md`, `description` starts with `[Harness Markdown] `,
+  states the entry's scope and premises, and says when to use it and when not to
+  (`[Harness Markdown] <scope and premises>. Use when <trigger>; not for <exclusions>.`,
+  at most 1024 characters);
+  `license` is present and non-empty (for example `license: Apache-2.0`),
+  `metadata.type` is `harness-markdown`,
   and only `type` and `version` are allowed under `metadata`.
   In `README.md`, YAML frontmatter carries `tags` (required) and `based-on` (optional)
   and no other top-level keys:
@@ -90,7 +105,9 @@ Beyond the format specification, the hub enforces these rules:
   and `based-on` is a YAML list of distinct `http://` or `https://` URLs with a host
   and without credentials.
   No unknown top-level key and no `allowed-tools` key may appear in `SKILL.md`;
-  the validator treats every warning as a failure.
+  the hub check treats all four format warnings
+  (`key-unknown`, `key-allowed-tools`, `link-missing`, and `file-unreachable` except `README.md`)
+  as failures.
 - **Links and bundled files:**
   every relative link in `SKILL.md`, `README.md`, and reached Markdown files
   resolves inside `skills/<name>/`,

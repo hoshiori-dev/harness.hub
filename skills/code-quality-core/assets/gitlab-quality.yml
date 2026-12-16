@@ -1,0 +1,86 @@
+# Reference template: copy to `.gitlab-ci.yml` (or merge `workflow:`, `stages:`, `include:`, and `quality-gate:`
+# into your existing `.gitlab-ci.yml`). Language modules live in `.gitlab/ci/<lang>-quality.yml`, define only
+# `stage: quality` jobs that emit `ci-markers/<job>.ok`, and omit `workflow:`/`stages:`/`quality-gate:` so
+# multiple languages compose without colliding.
+# Replace `<REGISTRY>`, `<IMAGE>`, and `<IMAGE_DIGEST>` with your pinned container image digest.
+
+workflow:
+  rules:
+    # Avoid duplicate pipelines when a branch has an open merge request.
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - quality
+  - gate
+
+# Include modular language files (each defines stage: quality jobs only):
+# include:
+#   - local: .gitlab/ci/python-quality.yml
+#   - local: .gitlab/ci/web-quality.yml
+
+.quality-base:
+  image: <REGISTRY>/<IMAGE>@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
+
+# Mode B example: EditorConfig and lightweight hooks across the full repository.
+quality-editorconfig-and-hooks:
+  extends: .quality-base
+  stage: quality
+  # Build the pinned image with Git, editorconfig-checker, prek and the hook runtimes.
+  # Match local versions and include any tools required by system hooks.
+  before_script:
+    - command -v git
+    - command -v editorconfig-checker
+    - command -v prek
+  script:
+    - editorconfig-checker
+    - prek run --all-files --show-diff-on-failure
+    - mkdir -p ci-markers
+    - touch ci-markers/quality-editorconfig-and-hooks.ok
+  artifacts:
+    when: on_success
+    paths:
+      - ci-markers/quality-editorconfig-and-hooks.ok
+    expire_in: 1 day
+
+# Mode A default: local-parity check-only commands for typechecks & compiler linters.
+# Remove this placeholder job when composing included `.gitlab/ci/<lang>-quality.yml` modules.
+quality-static-analysis:
+  extends: .quality-base
+  stage: quality
+  script:
+    # Replace with your stack's exact local-parity check-only commands:
+    # - <format-check-cmd>
+    # - <lint-cmd>
+    # - <typecheck-cmd>
+    - echo "Replace this placeholder with your stack's Mode A check-only commands." >&2
+    - exit 1
+    - mkdir -p ci-markers
+    - touch ci-markers/quality-static-analysis.ok
+  artifacts:
+    when: on_success
+    paths:
+      - ci-markers/quality-static-analysis.ok
+    expire_in: 1 day
+
+# Summary gate verifying all upstream quality jobs ran and emitted success markers.
+quality-gate:
+  extends: .quality-base
+  stage: gate
+  variables:
+    GIT_STRATEGY: empty
+  cache: []
+  when: always
+  needs:
+    - job: quality-editorconfig-and-hooks
+      artifacts: true
+    - job: quality-static-analysis
+      artifacts: true
+    # Add each included language job here with `artifacts: true` and check its marker below.
+  script:
+    - test -f ci-markers/quality-editorconfig-and-hooks.ok
+    - test -f ci-markers/quality-static-analysis.ok

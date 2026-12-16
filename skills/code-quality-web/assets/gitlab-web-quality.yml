@@ -1,0 +1,83 @@
+# Target path: .gitlab/ci/web-quality.yml
+# Modular module: include from root `.gitlab-ci.yml` alongside `workflow:` (with MR duplicate suppression),
+# `stages: [quality, gate]`, and a single root `quality-gate` job checking `ci-markers/*.ok` (`when: always`).
+# Standalone root `.gitlab-ci.yml` snippet (uncomment only if not included from a shared root):
+# workflow:
+#   rules:
+#     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+#       when: never
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# stages: [quality, gate]
+
+.node-base:
+  # Pin immutable digest for supported Node LTS (>=20.19 / >=22.13 / >=24).
+  image: node@sha256:<IMAGE_DIGEST>
+  allow_failure: false
+  interruptible: true
+  before_script:
+    - corepack enable
+    - pnpm install --frozen-lockfile --ignore-scripts
+  cache:
+    key:
+      files:
+        - pnpm-lock.yaml
+    paths:
+      - .pnpm-store
+
+# Mode A (local-parity default): Biome check & tsc --noEmit
+web-biome:
+  extends: .node-base
+  stage: quality
+  script:
+    - pnpm exec biome ci --reporter=concise .
+    - mkdir -p ci-markers && touch ci-markers/web-biome.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/web-biome.ok
+
+web-typecheck:
+  extends: .node-base
+  stage: quality
+  script:
+    - pnpm exec tsc --noEmit --pretty false
+    - mkdir -p ci-markers && touch ci-markers/web-typecheck.ok
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - ci-markers/web-typecheck.ok
+
+# Mode B alternative: replace web-biome with pre-commit/prek + keep web-typecheck
+# web-hooks:
+#   image: python@sha256:<IMAGE_DIGEST>
+#   allow_failure: false
+#   stage: quality
+#   script:
+#     - pip install pre-commit
+#     - pre-commit run --all-files --show-diff-on-failure
+#     - mkdir -p ci-markers && touch ci-markers/web-hooks.ok
+#   artifacts:
+#     when: on_success
+#     expire_in: 1 day
+#     paths:
+#       - ci-markers/web-hooks.ok
+
+# Standalone gate (keep in root `.gitlab-ci.yml` when composing multiple languages):
+# quality-gate:
+#   stage: gate
+#   variables:
+#     GIT_STRATEGY: empty
+#   cache: []
+#   image: alpine@sha256:<IMAGE_DIGEST>
+#   when: always
+#   needs:
+#     - job: web-biome
+#       artifacts: true
+#     - job: web-typecheck
+#       artifacts: true
+#   script:
+#     - test -f ci-markers/web-biome.ok
+#     - test -f ci-markers/web-typecheck.ok
