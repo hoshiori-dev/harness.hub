@@ -1,17 +1,15 @@
 ---
 name: code-quality-python
 description: >-
-  [HARNESS.md] A composable Python code quality harness design covering
-  formatting, linting, static type checking, docstring and inline comment
-  conventions, agent clean-code discipline, EditorConfig, Git hooks, and
-  GitHub Actions or GitLab CI quality gates. Defaults to the Astral Rust
-  toolchain (Ruff v0.16+ and ty), PEP 8 plus modern 120-column layout,
-  Google-style docstrings, and pre-commit or prek hooks, leaving tests,
-  secret scanning, deployment, sandboxing, and general repository budgets
-  to companion designs.
+  [Harness Markdown] Composable Python code-quality harness covering Ruff
+  (v0.16+), ty static typechecking, PEP 8/120-column layout, Google docstrings,
+  agent clean-code discipline, EditorConfig, pre-commit/prek hooks, and
+  GitHub/GitLab CI gates, leaving tests, secrets, and general repo budgets open.
+  Use when designing or auditing Python static quality gates; not for routine
+  Python coding or pytest suite authoring.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

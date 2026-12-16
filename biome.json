@@ -11,6 +11,7 @@
       "*.json",
       ".github/**/*.json",
       ".claude-plugin/*.json",
+      ".agents/plugins/*.json",
       "!skills",
       "!site"
     ]

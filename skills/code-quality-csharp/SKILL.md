@@ -1,17 +1,15 @@
 ---
 name: code-quality-csharp
 description: >-
-  [HARNESS.md] A partial, composable code-quality harness design for C# and .NET
-  repositories. Covers CSharpier 1.x formatting (and its mutual exclusion with
-  dotnet format whitespace), built-in SDK Roslyn analyzers and Nullable
-  reference typechecking via Directory.Build.props, .editorconfig naming and
-  diagnostic rules, XML documentation comments, suppression discipline,
-  husky.net or lefthook Git hooks, legacy adoption, and GitHub Actions plus
-  GitLab CI pipelines, leaving tests, secret scanning, releases, and general
-  AGENTS.md budgets to companion entries.
+  [Harness Markdown] Composable code-quality harness for C# and .NET
+  repositories. Covers CSharpier 1.x formatting, SDK Roslyn analyzers and
+  Nullable checks via Directory.Build.props, .editorconfig rules, XML doc
+  comments, husky.net/lefthook hooks, legacy adoption, and CI gates, leaving
+  tests and releases open. Use when designing or auditing .NET code-quality
+  gates; not for routine C# application coding.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

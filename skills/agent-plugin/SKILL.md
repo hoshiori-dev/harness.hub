@@ -1,20 +1,16 @@
 ---
 name: agent-plugin
 description: >-
-  [HARNESS.md] A composable, plugin-only agent harness design for an Agent
-  Plugin repository (Agent Plugins 1.0.0 baseline, tracking 1.1.0) shipping
-  skills, Model Context Protocol (MCP) servers, and optional client-specific
-  components. Covers root-as-plugin isolation, project-chosen client scope and
-  weakest model tier, three-tier adapter derivation, skill authoring and
-  clean-context behavioral testing, portable runtime and MCP contracts,
-  release archive boundaries and least-privilege publishing, local real-client
-  validation, client compatibility tracking, optional Spec-Driven Development
-  (SDD) spec architecture, plugin threat modeling and typical uses, and
-  structured clean-context code review, leaving general repository harness
-  layers to the project or companion designs.
+  [Harness Markdown] Composable plugin-layer harness design for Agent Plugin
+  repositories (Agent Plugins v1.0.0 floor, tracking v1.1.0) shipping skills,
+  MCP servers, and optional client adapters. Covers root-as-plugin isolation,
+  adapter generation, skill testing, MCP/runtime contracts, release gates, and
+  compatibility tracking, leaving general repo layers open. Use when designing
+  or auditing an Agent Plugin repository harness; not for routine skill/code
+  edits or general non-plugin app harnesses.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

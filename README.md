@@ -4,13 +4,13 @@
 [Website](https://hoshiori-dev.github.io/harness.hub/) ·
 [Format Specification](https://hoshiori-dev.github.io/harness.md/spec/)
 
-`harness.hub` is the skill repository of ready-to-use `HARNESS.md` designs.
+`harness.hub` is the skill repository of ready-to-use Harness Markdown designs.
 Each entry is a directory `skills/<name>/` whose main file is `SKILL.md`:
 an agent harness design, or one stated part of a harness,
 for one kind of project.
 
 Every entry follows the
-[HARNESS.md specification](https://hoshiori-dev.github.io/harness.md/spec/)
+[Harness Markdown specification](https://hoshiori-dev.github.io/harness.md/spec/)
 and can be browsed or searched on the
 [hub website](https://hoshiori-dev.github.io/harness.hub/).
 
@@ -36,9 +36,9 @@ and can be browsed or searched on the
 
 ## Using an entry
 
-1. Pick the entry whose Context section is closest to your project.
-   Read Context first:
-   it states what the design takes for granted,
+1. Pick the entry whose `description` and stated scope and premises are closest to your project.
+   Read its scope and premises first:
+   they state what the design takes for granted,
    and a design built on the wrong assumptions will be too heavy or too light.
 2. Open your coding agent in your repository,
    give it the address of the entry's `SKILL.md`,
@@ -47,7 +47,7 @@ and can be browsed or searched on the
    Read
    https://raw.githubusercontent.com/hoshiori-dev/harness.hub/main/skills/production-engineering/SKILL.md
    as a reference and design an agent harness for this project with me.
-   Tell me where its Context does not fit before you propose anything,
+   Tell me where its stated scope and premises do not fit before you propose anything,
    and show me a plan before you write a file."
 3. Review the plan with your agent.
    Keep the decisions whose reasons hold for your project,
@@ -70,7 +70,7 @@ can read an entry from its address alone.
 
 ## Entry rules
 
-An entry is a directory `skills/<name>/` that conforms to `HARNESS.md`:
+An entry is a directory `skills/<name>/` in Harness Markdown:
 its main file is `SKILL.md`, it carries a human-readable `README.md`,
 and other files may sit beside them.
 `skills/` holds entry directories and nothing else.
@@ -84,13 +84,18 @@ Beyond the format specification, the hub enforces these rules:
   no symbolic links,
   no file or directory whose name starts with a dot,
   and no second `SKILL.md` anywhere inside the entry in any letter case.
-- **Title:**
+- **Title and headings:**
   `README.md` has a single non-empty first-level heading (`# Title`),
-  and first-level headings in `SKILL.md` and `README.md` omit the word `Harness`
-  (every entry in the hub is already a `HARNESS.md`, checked during review).
+  while `# Title` in `SKILL.md` is optional and body headings are free-form.
+  First-level headings in `README.md` (and in `SKILL.md` when used) omit the word `Harness`
+  (every entry in the hub is already Harness Markdown, checked during review).
 - **Frontmatter and metadata:**
-  in `SKILL.md`, `license` is present and non-empty (for example `license: Apache-2.0`),
-  `metadata.type` is `harness-design`,
+  in `SKILL.md`, `description` starts with `[Harness Markdown] `,
+  states the entry's scope and premises, and says when to use it and when not to
+  (`[Harness Markdown] <scope and premises>. Use when <trigger>; not for <exclusions>.`,
+  at most 1024 characters);
+  `license` is present and non-empty (for example `license: Apache-2.0`),
+  `metadata.type` is `harness-markdown`,
   and only `type` and `version` are allowed under `metadata`.
   In `README.md`, YAML frontmatter carries `tags` (required) and `based-on` (optional)
   and no other top-level keys:
@@ -99,7 +104,9 @@ Beyond the format specification, the hub enforces these rules:
   and `based-on` is a YAML list of distinct `http://` or `https://` URLs with a host
   and without credentials.
   No unknown top-level key and no `allowed-tools` key may appear in `SKILL.md`;
-  the validator treats every warning as a failure.
+  the hub check treats all four format warnings
+  (`key-unknown`, `key-allowed-tools`, `link-missing`, and `file-unreachable` except `README.md`)
+  as failures.
 - **Links and bundled files:**
   every relative link in `SKILL.md`, `README.md`, and reached Markdown files
   resolves inside `skills/<name>/`,

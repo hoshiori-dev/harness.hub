@@ -1,16 +1,15 @@
 ---
 name: exploratory-prototype
 description: >-
-  [HARNESS.md] A deliberately thin agent harness for an exploratory prototype,
-  proof of concept, demo, spike, or research experiment: one person, a coding
-  agent supervised turn by turn, code that is thrown away or redesigned within
-  a quarter, and nothing a wrong change can damage. Keeps only what still
-  matters when everything else is disposable: isolation from host credentials,
-  a secret scan, one command that runs the thing, a smoke check, and
-  checkpoint commits. States the triggers for moving to a heavier design.
+  [Harness Markdown] Deliberately thin harness for an exploratory prototype,
+  proof of concept, demo, spike, or research experiment supervised turn by
+  turn and discarded or redesigned within a quarter. Keeps credential
+  isolation, secret scanning, one run/smoke check, checkpoint commits, and
+  graduation triggers. Use when setting up or auditing a throwaway prototype
+  harness; not for production repos or routine prototype coding.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

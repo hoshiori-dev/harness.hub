@@ -1,15 +1,15 @@
 ---
 name: code-quality-markdown
 description: >-
-  [HARNESS.md] A composable Markdown code-quality harness design covering
-  CommonMark and GitHub Flavored Markdown (GFM) linting, formatting,
-  structural hygiene, EditorConfig rules, Git hooks, and CI quality gates.
-  Defaults to rumdl with MD013 disabled and Semantic Line Breaks, with
-  markdownlint-cli2 plus Prettier and dprint as documented alternatives.
-  Leaves tests, secret scanning, deployment, sandboxing, and branching open.
+  [Harness Markdown] Composable Markdown code-quality harness covering
+  CommonMark/GFM linting, Semantic Line Breaks, EditorConfig, hooks, and CI
+  gates (defaults to rumdl with MD013 disabled; documents markdownlint-cli2 +
+  Prettier/dprint). Leaves tests, secrets, and branching open. Use when
+  designing or auditing documentation quality gates; not for drafting or
+  editing ordinary Markdown prose.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

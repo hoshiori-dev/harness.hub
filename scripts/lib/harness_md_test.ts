@@ -15,10 +15,10 @@ function skill(
     options.frontmatter ??
     [
       `name: ${NAME}`,
-      'description: "[HARNESS.md] A design for small libraries."',
+      'description: "[Harness Markdown] A design for small libraries."',
       ...(options.extra === undefined ? [] : [options.extra]),
       "metadata:",
-      options.metadata ?? "  type: harness-design",
+      options.metadata ?? "  type: harness-markdown",
     ].join("\n");
   return `---\n${frontmatter}\n---\n${options.body ?? "\n# My design\n\nText.\n"}`;
 }
@@ -61,13 +61,13 @@ test("a conforming directory has no finding", () => {
   });
   assert.deepEqual(result.findings, []);
   assert.equal(result.frontmatter?.keys.get("name")?.value, NAME);
-  assert.equal(result.frontmatter?.metadata.get("type")?.value, "harness-design");
+  assert.equal(result.frontmatter?.metadata.get("type")?.value, "harness-markdown");
 });
 
 test("a block scalar description carries the marker", () => {
   const result = validate({
     "SKILL.md": skill({
-      frontmatter: `name: ${NAME}\ndescription: >-\n  [HARNESS.md] A design\n  on two lines.\nmetadata:\n  type: harness-design`,
+      frontmatter: `name: ${NAME}\ndescription: >-\n  [Harness Markdown] A design\n  on two lines.\nmetadata:\n  type: harness-markdown`,
     }),
   });
   assert.deepEqual(result.findings, []);
@@ -129,9 +129,9 @@ test("main-file-missing: a main file linked from outside the directory is not op
   only(validateHarnessMd(join(root, NAME)), "main-file-missing");
 });
 
-test("frontmatter-missing: a file of one paragraph also lacks a title, and nothing else", () => {
+test("frontmatter-missing: a file of one paragraph gets that finding alone", () => {
   const result = validate({ "SKILL.md": "Only a paragraph.\n" });
-  assert.deepEqual(places(result), ["SKILL.md:1 frontmatter-missing", "SKILL.md:1 title-missing"]);
+  assert.deepEqual(places(result), ["SKILL.md:1 frontmatter-missing"]);
   assert.equal(result.findings[0]?.severity, "error");
   assert.equal(result.frontmatter, undefined);
 });
@@ -156,7 +156,7 @@ test("frontmatter-invalid: empty, not a mapping, or not YAML", () => {
 test("frontmatter-invalid: an unquoted marker prefix gets its own advice", () => {
   const result = validate({
     "SKILL.md": skill({
-      frontmatter: `name: ${NAME}\ndescription: [HARNESS.md] A design\nmetadata:\n  type: harness-design`,
+      frontmatter: `name: ${NAME}\ndescription: [Harness Markdown] A design\nmetadata:\n  type: harness-markdown`,
     }),
   });
   const finding = only(result, "frontmatter-invalid");
@@ -166,7 +166,7 @@ test("frontmatter-invalid: an unquoted marker prefix gets its own advice", () =>
 
 test("key-missing: name absent, null, empty, or blank", () => {
   for (const line of ["", "name:", 'name: ""', 'name: "  "']) {
-    const frontmatter = `${line}\ndescription: "[HARNESS.md] x"\nmetadata:\n  type: harness-design`;
+    const frontmatter = `${line}\ndescription: "[Harness Markdown] x"\nmetadata:\n  type: harness-markdown`;
     const finding = only(validate({ "SKILL.md": skill({ frontmatter }) }), "key-missing");
     assert.equal(finding.severity, "error");
     assert.match(finding.problem, /`name`/);
@@ -175,7 +175,7 @@ test("key-missing: name absent, null, empty, or blank", () => {
 
 test("key-missing: an absent or empty description is not also a missing marker", () => {
   for (const line of ["", 'description: ""']) {
-    const frontmatter = `name: ${NAME}\n${line}\nmetadata:\n  type: harness-design`;
+    const frontmatter = `name: ${NAME}\n${line}\nmetadata:\n  type: harness-markdown`;
     const finding = only(validate({ "SKILL.md": skill({ frontmatter }) }), "key-missing");
     assert.match(finding.problem, /`description`/);
   }
@@ -183,15 +183,15 @@ test("key-missing: an absent or empty description is not also a missing marker",
 
 test("key-type: a defined key that is not a string", () => {
   const cases = [
-    `name: 12\ndescription: "[HARNESS.md] x"`,
+    `name: 12\ndescription: "[Harness Markdown] x"`,
     `name: ${NAME}\ndescription: [a, b]`,
-    `name: ${NAME}\ndescription: "[HARNESS.md] x"\nlicense: true`,
-    `name: ${NAME}\ndescription: "[HARNESS.md] x"\nlicense:`,
-    `name: ${NAME}\ndescription: "[HARNESS.md] x"\ncompatibility: 3`,
-    `name: ${NAME}\ndescription: "[HARNESS.md] x"\nallowed-tools: [Read]`,
+    `name: ${NAME}\ndescription: "[Harness Markdown] x"\nlicense: true`,
+    `name: ${NAME}\ndescription: "[Harness Markdown] x"\nlicense:`,
+    `name: ${NAME}\ndescription: "[Harness Markdown] x"\ncompatibility: 3`,
+    `name: ${NAME}\ndescription: "[Harness Markdown] x"\nallowed-tools: [Read]`,
   ];
   for (const head of cases) {
-    const frontmatter = `${head}\nmetadata:\n  type: harness-design`;
+    const frontmatter = `${head}\nmetadata:\n  type: harness-markdown`;
     // A list of tools is `key-type` alone: neither `key-allowed-tools` nor `key-unknown`.
     const finding = only(validate({ "SKILL.md": skill({ frontmatter }) }), "key-type");
     assert.equal(finding.severity, "error", head);
@@ -207,7 +207,7 @@ test("key-duplicate: a top-level key written twice", () => {
 
 test("name-format: characters, hyphens at the ends, and doubled hyphens", () => {
   for (const name of ["my_design", "My-Design", "-design", "design-", "my--design"]) {
-    const frontmatter = `name: "${name}"\ndescription: "[HARNESS.md] x"\nmetadata:\n  type: harness-design`;
+    const frontmatter = `name: "${name}"\ndescription: "[Harness Markdown] x"\nmetadata:\n  type: harness-markdown`;
     const finding = only(validate({ "SKILL.md": skill({ frontmatter }) }, name), "name-format");
     assert.equal(finding.severity, "error", name);
   }
@@ -219,7 +219,7 @@ test("name-length: 64 characters pass and 65 do not", () => {
     [65, ["name-length"]],
   ] as const) {
     const name = "a".repeat(length);
-    const frontmatter = `name: ${name}\ndescription: "[HARNESS.md] x"\nmetadata:\n  type: harness-design`;
+    const frontmatter = `name: ${name}\ndescription: "[Harness Markdown] x"\nmetadata:\n  type: harness-markdown`;
     assert.deepEqual(codes(validate({ "SKILL.md": skill({ frontmatter }) }, name)), expected);
   }
 });
@@ -233,8 +233,8 @@ test("name-directory: the finding names both", () => {
 
 test("description-length: counted in code points, 1024 pass and 1025 do not", () => {
   const withLength = (length: number, filler: string): Validation => {
-    const description = `[HARNESS.md]${filler.repeat(length - 12)}`;
-    const frontmatter = `name: ${NAME}\ndescription: "${description}"\nmetadata:\n  type: harness-design`;
+    const description = `[Harness Markdown]${filler.repeat(length - 18)}`;
+    const frontmatter = `name: ${NAME}\ndescription: "${description}"\nmetadata:\n  type: harness-markdown`;
     return validate({ "SKILL.md": skill({ frontmatter }) });
   };
   assert.deepEqual(codes(withLength(1024, "a")), []);
@@ -257,16 +257,25 @@ test("compatibility-length: empty or over 500 characters", () => {
 });
 
 test("marker-prefix: a description without the exact prefix", () => {
-  for (const description of ["A harness design for small libraries.", "[harness.md] x"]) {
-    const frontmatter = `name: ${NAME}\ndescription: "${description}"\nmetadata:\n  type: harness-design`;
+  for (const description of [
+    "A harness design for small libraries.",
+    "[harness markdown] x",
+    "[HARNESS.md] x",
+  ]) {
+    const frontmatter = `name: ${NAME}\ndescription: "${description}"\nmetadata:\n  type: harness-markdown`;
     const finding = only(validate({ "SKILL.md": skill({ frontmatter }) }), "marker-prefix");
     assert.equal(finding.severity, "error");
   }
 });
 
 test("marker-type: metadata absent, without type, or with another type", () => {
-  const head = `name: ${NAME}\ndescription: "[HARNESS.md] x"`;
-  for (const tail of ["", "\nmetadata:\n  version: alpha", "\nmetadata:\n  type: skill"]) {
+  const head = `name: ${NAME}\ndescription: "[Harness Markdown] x"`;
+  for (const tail of [
+    "",
+    "\nmetadata:\n  version: alpha",
+    "\nmetadata:\n  type: skill",
+    "\nmetadata:\n  type: harness-design",
+  ]) {
     const finding = only(
       validate({ "SKILL.md": skill({ frontmatter: head + tail }) }),
       "marker-type",
@@ -276,8 +285,8 @@ test("marker-type: metadata absent, without type, or with another type", () => {
 });
 
 test("metadata-value: metadata that is not a mapping is reported alone", () => {
-  for (const value of ["harness-design", "", "[a]"]) {
-    const frontmatter = `name: ${NAME}\ndescription: "[HARNESS.md] x"\nmetadata: ${value}`;
+  for (const value of ["harness-markdown", "", "[a]"]) {
+    const frontmatter = `name: ${NAME}\ndescription: "[Harness Markdown] x"\nmetadata: ${value}`;
     const finding = only(validate({ "SKILL.md": skill({ frontmatter }) }), "metadata-value");
     assert.equal(finding.severity, "error");
   }
@@ -285,7 +294,7 @@ test("metadata-value: metadata that is not a mapping is reported alone", () => {
 
 test("metadata-value: one finding for each value that is not a string", () => {
   const metadata = [
-    "  type: harness-design",
+    "  type: harness-markdown",
     "  tags: [a, b]",
     "  nested:",
     "    key: value",
@@ -353,13 +362,13 @@ test("frontmatter-invalid: aliases nested beyond what the parser expands", () =>
   const list = (alias: string): string => `[${Array(10).fill(alias).join(", ")}]`;
   const frontmatter = [
     `name: ${NAME}`,
-    'description: "[HARNESS.md] A design."',
+    'description: "[Harness Markdown] A design."',
     `a: &a ${list("x")}`,
     `b: &b ${list("*a")}`,
     `c: &c ${list("*b")}`,
     `d: ${list("*c")}`,
     "metadata:",
-    "  type: harness-design",
+    "  type: harness-markdown",
   ].join("\n");
   const finding = only(validate({ "SKILL.md": skill({ frontmatter }) }), "frontmatter-invalid");
   assert.match(finding.problem, /cannot be read as values \(Excessive alias count/);
@@ -373,67 +382,14 @@ test("file-unreachable: a file no link reaches, at line 1", () => {
   assert.equal(`${finding.file}:${finding.line}`, "scripts/check.py:1");
 });
 
-test("title-missing: no first-level ATX heading in the body", () => {
-  for (const body of [
-    "\nText.\n",
-    "\nTitle\n=====\n",
-    "\n## Context\n",
-    "\n```\n# in a fence\n```\n",
-    "\n#NoSpace\n",
-  ]) {
-    const finding = only(validate({ "SKILL.md": skill({ body }) }), "title-missing");
-    assert.equal(finding.severity, "warning", body);
-  }
-});
-
-test("title-multiple: reported once however many titles there are", () => {
-  const result = validate({ "SKILL.md": skill({ body: "\n# One\n\n# Two\n\n   # Three #\n" }) });
-  const finding = only(result, "title-multiple");
-  assert.equal(finding.severity, "warning");
-  assert.equal(finding.line, 10);
-});
-
-test("section-duplicate: once for each repeated name", () => {
-  const body = "\n# T\n\n## Gates\n\n## Gates\n\n## Gates ##\n\n## Entropy\n\n## Entropy\n";
-  const result = validate({ "SKILL.md": skill({ body }) });
-  assert.deepEqual(places(result), [
-    "SKILL.md:12 section-duplicate",
-    "SKILL.md:18 section-duplicate",
-  ]);
-  assert.equal(result.findings[0]?.severity, "warning");
-});
-
-test("section-order: recommended sections out of the specification's order", () => {
-  const body = "\n# T\n\n## Authority\n\n## Custom\n\n## Environment\n\n## Context\n";
-  const finding = only(validate({ "SKILL.md": skill({ body }) }), "section-order");
-  assert.equal(finding.severity, "warning");
-  assert.equal(finding.line, 14);
-  assert.match(finding.problem, /Environment/);
-  assert.match(finding.problem, /Authority/);
-});
-
-test("a closing sequence is no part of a section's name, a trailing word with # is", () => {
-  const closed = "\n# T\n\n## Gates ##\n\n## Gates   #   \n\n## Gates#\n\n## Gates #x\n";
-  assert.deepEqual(places(validate({ "SKILL.md": skill({ body: closed }) })), [
-    "SKILL.md:12 section-duplicate",
-  ]);
-});
-
-test("a heading line of a megabyte of spaces is read at once", () => {
-  const body = `\n# T\n\n## Gates${" ".repeat(1_000_000)}x #\n`;
-  const started = Date.now();
-  validate({ "SKILL.md": skill({ body }) });
-  assert.ok(Date.now() - started < 5000, "the heading took over five seconds");
-});
-
 test("several problems are reported in one run, ordered by line", () => {
-  const frontmatter = `name: ${NAME}\nowner: me\nmetadata:\n  type: harness-design`;
-  const body = "\n# T\n\n## Gates\n\n## Gates\n";
+  const frontmatter = `name: ${NAME}\nowner: me\nmetadata:\n  type: harness-markdown`;
+  const body = "\n# T\n\n[gone](gone.md)\n";
   const result = validate({ "SKILL.md": skill({ frontmatter, body }) });
   assert.deepEqual(places(result), [
     "SKILL.md:1 key-missing",
     "SKILL.md:3 key-unknown",
-    "SKILL.md:12 section-duplicate",
+    "SKILL.md:10 link-missing",
   ]);
 });
 
@@ -456,10 +412,14 @@ test("findings are ordered main file first, then by path, then by line", () => {
 // ---------------------------------------------------------------------------
 // What is never reported
 
-test("custom headings, omitted sections, and lower levels are not reported", () => {
-  const body =
-    "\n# A title unlike the name\n\n## Overview\n\n## context\n\n### Gates\n\n### Gates\n\n## 背景\n";
-  assert.deepEqual(validate({ "SKILL.md": skill({ body }) }).findings, []);
+test("free-form headings, omitted or repeated sections, and missing or multiple H1s are not reported", () => {
+  for (const body of [
+    "\nText without any heading.\n",
+    "\nTitle\n=====\n\n## Scope\n\n## Gates\n\n## Context\n",
+    "\n# One\n\n# Two\n\n## Gates\n\n## Gates\n\n## 背景\n\n### Sub\n",
+  ]) {
+    assert.deepEqual(validate({ "SKILL.md": skill({ body }) }).findings, [], body);
+  }
 });
 
 test("headings in a fence, a quotation, or a list are not recognised", () => {
@@ -470,7 +430,7 @@ test("headings in a fence, a quotation, or a list are not recognised", () => {
 
 test("metadata keys the format does not define are not reported", () => {
   const metadata =
-    "  type: harness-design\n  version: alpha\n  tags: a, b\n  twice: x\n  twice: y\n  name: other";
+    "  type: harness-markdown\n  version: alpha\n  tags: a, b\n  twice: x\n  twice: y\n  name: other";
   assert.deepEqual(validate({ "SKILL.md": skill({ metadata }) }).findings, []);
 });
 

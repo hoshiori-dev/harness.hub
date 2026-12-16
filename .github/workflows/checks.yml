@@ -76,6 +76,7 @@ jobs:
       - uses: ./.github/actions/setup-tools
         with:
           node-deps: root
+      - run: just gen --check
       - run: just harness-check
   site:
     name: checks / site

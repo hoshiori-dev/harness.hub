@@ -14,7 +14,7 @@ const KNOWLEDGE_NAMES = [
   "platform-settings",
   "review",
   "maintenance",
-  "conditions",
+  "harness-decisions",
 ];
 
 function knowledge(name: string): string {
@@ -323,8 +323,11 @@ test("knowledge-routed: a knowledge file the entrypoint does not name", () => {
   assertFindings(files, [".agents/knowledge/orphan.md: knowledge-routed"]);
 });
 
-test("knowledge-read-when: the sentence is missing from the first lines", () => {
+test("knowledge-read-when: the sentence is missing from the first lines, and 'Read this when' passes", () => {
   const files = harness();
+  files[knowledge("harness-decisions")] =
+    "# Harness Decisions\n\nRead this when checking the fixture.\n";
+  assert.equal(check(files).code, 0);
   files[knowledge("review")] = `# Review\n${"\n".repeat(10)}Read when it is too late.\n`;
   assertFindings(files, [".agents/knowledge/review.md: knowledge-read-when"]);
 });

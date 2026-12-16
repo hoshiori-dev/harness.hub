@@ -1,16 +1,15 @@
 ---
 name: code-quality-cpp
 description: >-
-  [HARNESS.md] A partial, composable code-quality harness design for C, C++,
-  and mixed C/C++ repositories. Covers clang-format (including mixed C/C++
-  pointer alignment scoping), clang-tidy and optional cppcheck, strict compiler
-  warnings paired with clangd, Doxygen comments and header guards, suppression
-  discipline, EditorConfig, pre-commit/prek or lefthook hooks, legacy adoption,
-  and GitHub Actions plus GitLab CI pipelines, leaving tests, secret scanning,
-  releases, and general AGENTS.md budgets to companion entries.
+  [Harness Markdown] Composable code-quality harness for C, C++, and mixed
+  C/C++ repositories. Covers clang-format (with C/C++ pointer alignment
+  scoping), clang-tidy, strict compiler warnings with clangd, Doxygen,
+  EditorConfig, pre-commit/lefthook hooks, legacy adoption, and CI gates,
+  leaving tests and releases open. Use when setting up or auditing C/C++
+  quality gates; not for routine C/C++ coding or build-feature work.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

@@ -1,17 +1,16 @@
 ---
 name: code-quality-core
 description: >-
-  [HARNESS.md] A composable, single-topic agent harness design for the static
-  code-quality layer of a software repository. Covers tool-enforced formatting,
-  linting, typechecking and compiler checks, public doc-comments and why-only
-  inline comments, agent clean-code discipline, anti-suppression and
-  anti-bypass rules, EditorConfig, single-runner Git hooks, and least-privilege
-  GitHub Actions and GitLab CI quality gates. Leaves unit/integration/e2e tests,
-  secret scanning, deployment, container sandboxing, branching/PR workflows,
-  and general AGENTS.md line budgets to the project or companion designs.
+  [Harness Markdown] Composable static code-quality baseline for multi-language
+  repositories. Covers tool-enforced formatting, linting, typechecking, public
+  doc-comments and why-only inline comments, anti-suppression rules,
+  EditorConfig, single-runner Git hooks, and least-privilege CI gates, leaving
+  tests, secrets, deployment, and branching open. Use when designing or auditing
+  a repository's static quality layer; not for routine feature coding or
+  test-suite design.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 
