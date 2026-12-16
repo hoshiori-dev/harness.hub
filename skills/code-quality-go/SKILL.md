@@ -15,239 +15,163 @@ metadata:
 
 # Go Code Quality
 
-This design governs only the **Go code-quality layer** of a repository harness:
+## Scope, Premises, and Deliberate Omissions
+
+This document defines the **Go code-quality layer** of an agent harness:
 style-guide alignment, automated formatting, `golangci-lint` v2 static analysis,
-compiler and `go vet` checks, doc-comment conventions, suppression discipline,
+compiler and `go vet` typechecks, Go doc-comment conventions, suppression discipline,
 EditorConfig, Git hooks, and CI quality gates.
 It pairs with `code-quality-core`
 (<https://github.com/hoshiori-dev/harness.hub/tree/main/skills/code-quality-core>)
-for cross-language clean-code hygiene
-and leaves orthogonal repository layers to the project's main harness:
+for cross-language clean-code hygiene and leaves orthogonal layers to the project's general harness.
 
-- **Governed here:** Effective Go / Uber / Google Go style selection,
+Four premises shape every decision below:
+
+- **Tooling-first ergonomics:**
+  Go ships a canonical formatter (`gofmt`) and static analyzer (`go vet`),
+  and community consensus centers on `golangci-lint` v2 for unified formatting and linting;
+  keeping mechanical rules in `.golangci.yml` and `.editorconfig` frees `AGENTS.md` from repeating syntax advice that machines enforce deterministically.
+- **`golangci-lint` v1-to-v2 schema break:**
+  agents trained on older Go repositories often emit v1 keys (`linters-settings`, `disable-all`, `gosimple`, `stylecheck`) that fail validation under v2 (`version: "2"`);
+  pinning the v2 schema explicitly prevents silent CI breakage and config drift.
+- **Sub-second commits vs. full package graphs:**
+  formatting and EditorConfig checks finish in milliseconds on staged files,
+  whereas cross-package typechecking and `golangci-lint run` load type information across modules;
+  splitting fast formatting to `pre-commit` and full analysis to `pre-push` and CI keeps inner-loop commits fast without weakening review gates.
+- **No artificial line-length cap by default:**
+  Effective Go and Go Code Review Comments omit a hard column limit because long string literals, URLs, and error messages read worse when wrapped mechanically;
+  only teams opting into `golines` (`golangci/golines` embedded in `golangci-lint` v2) or `lll` add a column cap.
+
+- **Governed here:**
+  Effective Go, Uber, or Google Go style selection,
   `golangci-lint fmt` (`gofumpt` + `goimports`) and `golangci-lint run` (`version: "2"`),
   `go vet ./...`, `go build ./...`, and `go test -run=^$ ./...` typechecking,
   Go Doc Comments, `nolintlint` suppression rules,
   EditorConfig (`indent_style = tab`), `lefthook` hooks,
   and GitHub Actions / GitLab CI Go quality gates.
-- **Left to companion designs or the project:**
+- **Deliberately left open:**
   test execution and coverage, secret scanning, release pipelines,
   container sandboxing, branching/commit rules,
-  and `AGENTS.md` line budgets or routing slots.
+  and general `AGENTS.md` line budgets or routing slots.
 
-Human maintainers keep ownership of choosing the style guide,
-selecting `baseline` vs. `strict` tiers, setting legacy adoption boundaries,
-and approving any relaxation of lint rules or CI gates.
+## Style Guide, Formatting, and Static Analysis
 
-## How to use this file
-
-Read **Context** and settle **Open Questions** with the repository owner before depositing files.
-Adapt placeholders (`<MODULE_PATH>`, `<GO_VERSION>`, `<GOLANGCI_LINT_VERSION>`,
-`<COMMIT_SHA>`, `<IMAGE_DIGEST>`) to the repository's `go.mod` and toolchain,
-and strip unused CI templates if the project hosts on only one forge.
-Treat tool flags and config paths below as concrete defaults;
-update them against your pinned toolchain versions rather than copying blindly.
-
-## Context
-
-These premises shape every decision in this design:
-
-- **Tooling-first ergonomics.**
-  Go ships a canonical formatter (`gofmt`) and static analyzer (`go vet`),
-  and community consensus centers on `golangci-lint` v2 for unified formatting and linting.
-  Keeping style rules in `.golangci.yml` and `.editorconfig` frees `AGENTS.md`
-  from repeating syntax advice that machines enforce deterministically.
-- **v1-to-v2 schema break.**
-  Agents trained on older Go repositories frequently emit `golangci-lint` v1 configs
-  (`linters-settings`, `disable-all`, `gosimple`, `stylecheck`),
-  which fail validation under `golangci-lint` v2 (`version: "2"`).
-  Pinning v2 schema explicitly prevents silent CI breakage and config drift.
-- **Sub-second commits vs. full package graphs.**
-  Formatting and EditorConfig checks finish in milliseconds on staged files,
-  whereas cross-package typechecking and `golangci-lint run` load type info across modules.
-  Splitting fast formatting to `pre-commit` and full analysis to `pre-push` and CI
-  keeps inner-loop commits fast while blocking bad code before review.
-- **No artificial line-length cap by default.**
-  Effective Go and Go Code Review Comments deliberately avoid a hard column limit
-  because long string literals, URLs, and error messages read worse when wrapped mechanically;
-  only teams adopting explicit `golines` (`golangci/golines` inside `golangci-lint` v2) or `lll` add a column cap.
-
-## Invariants
-
-1. **Formatting lives 100% in tools, never in prose.**
-   Never instruct agents in `AGENTS.md` to manually align tabs, imports, or struct fields;
-   `golangci-lint fmt` (`gofumpt` + `goimports`) is the sole formatting authority.
-2. **Compiler, `go vet`, and `golangci-lint` v2 share one configuration.**
-   Local hooks, agent inner-loop runs, and CI invoke the same `.golangci.yml` (`version: "2"`)
-   and pinned Go / `golangci-lint` versions so local green predicts CI green.
-3. **Suppressions require a linter name and a reason.**
-   Bare `//nolint` directives and unexplained `//nolint:<linter>` comments are rejected by `nolintlint`;
-   unused `//nolint` directives fail (`allow-unused: false`) so stale suppressions cannot linger.
-4. **Tests are typechecked without running suites in the quality gate.**
-   Running `go test -run=^$ ./...` compiles `_test.go` files so broken test types
-   and un-vetted test helpers fail the quality check while keeping test execution in its own layer.
-5. **No gate bypasses.**
-   Agents never run `git commit --no-verify`, add `|| true`,
-   or set `continue-on-error: true` / `allow_failure: true` on quality jobs.
-
-## Style
+Formatting lives 100% in tools, never in `AGENTS.md` prose:
+`golangci-lint fmt` (`gofumpt` + `goimports`) is the sole formatting authority,
+and local hooks, inner-loop checks, and CI all share one `.golangci.yml` (`version: "2"`).
+Rule mappings per style guide, v1-to-v2 migration details, and tier tables live in
+[references/styles-and-tools.md](references/styles-and-tools.md).
 
 - **Style guide selection (choose one explicitly):**
-  - *Default:* [Effective Go](https://go.dev/doc/effective_go)
-    plus [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments)
+  - *Default:* [Effective Go](https://go.dev/doc/effective_go) plus [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments)
     (idiomatic naming, short receivers, early returns, explicit error checks, no hard line limit).
   - *Alternative 1:* [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md)
     (opinionated production safeguards: interface compliance checks, zero-value mutexes, slice capacity hints).
   - *Alternative 2:* [Google Go Style Guide](https://google.github.io/styleguide/go/)
     (strict readability, naming, and doc-comment structure for large multi-team codebases).
-  See [references/styles-and-tools.md](references/styles-and-tools.md) for rule mappings per guide.
 - **Formatting (`golangci-lint fmt`):**
-  Enable `gofumpt` (strict superset of `gofmt` eliminating redundant blank lines and grouping declarations)
-  and `goimports` (deterministic stdlib, third-party, and local `<MODULE_PATH>` import grouping)
-  under top-level `formatters:` in `.golangci.yml`.
+  [assets/golangci.yml](assets/golangci.yml) enables `gofumpt` (strict superset of `gofmt` eliminating redundant blank lines and grouping declarations)
+  and `goimports` (deterministic stdlib, third-party, and local `<MODULE_PATH>` import grouping) under top-level `formatters:`.
   Alternatives: plain `gofmt` (stdlib only), `gci` (strict custom import sections),
-  or `golines` via `golangci-lint` v2 (which embeds the maintained `golangci/golines` fork; standalone `segmentio/golines` is archived).
+  or `golines` via `golangci-lint` v2 (embedding the maintained `golangci/golines` fork; standalone `segmentio/golines` is archived).
 - **Linting (`golangci-lint run`, v2 schema):**
-  Use `version: "2"`, `run.relative-path-mode: cfg`
-  (resolving paths relative to `.golangci.yml` rather than working directory),
+  use `version: "2"`, `run.relative-path-mode: cfg` (resolving paths relative to `.golangci.yml` rather than working directory),
   and `linters.default: standard` (`errcheck`, `govet`, `ineffassign`, `staticcheck`, `unused`),
   adding `revive` and `nolintlint` in `baseline`.
-  Remember v2 breaking changes: `gosimple` and `stylecheck` are merged into `staticcheck`,
+  Under v2, `gosimple` and `stylecheck` are merged into `staticcheck`,
   `disable-all`/`enable-all` are replaced by `linters.default`,
   and `linters-settings` moved to `linters.settings`.
   In `strict` tier, add `gosec`, `gocritic`, `godot`, `exhaustive`, and `wrapcheck`.
   For minimal zero-dependency setups, substitute `go vet ./...` plus `staticcheck ./...`.
-- **Doc comments and inline comments:**
-  Follow [Go Doc Comments](https://go.dev/doc/comment):
+- **Doc comments, types, dead code, and suppressions:**
+  follow [Go Doc Comments](https://go.dev/doc/comment):
   every exported identifier and package (`// Package <name> ...`) carries a doc comment
   written as a complete sentence starting with the identifier's name and ending with a period,
-  placed immediately above the declaration with no blank line.
-  Inline comments explain *why* an invariant or non-obvious trade-off exists—never *what* the syntax does.
-- **Type discipline and zero dead code:**
-  Keep exported signatures concrete and explicit (avoid untyped `any` / `interface{}` unless generic constraints fail),
+  placed immediately above the declaration with no blank line;
+  inline comments explain *why* an invariant or trade-off exists, never *what* the syntax does.
+  Keep exported signatures concrete (avoid untyped `any` / `interface{}` unless generic constraints fail),
   handle or explicitly discard errors per `errcheck`,
-  and delete unused code or commented-out blocks (`unused` and `ineffassign` enforce this).
-- **EditorConfig and quiet agent output:**
-  Mandate `indent_style = tab` and `indent_size = 4` for `*.go` in `.editorconfig`
-  because Go syntax mandates tabs.
+  and delete unused code or commented-out blocks (`unused` and `ineffassign`).
+  `nolintlint` rejects bare `//nolint` directives and unexplained `//nolint:<linter>` comments,
+  and sets `allow-unused: false` so stale suppressions fail automatically once fixed.
+- **EditorConfig and compact agent output:**
+  [assets/editorconfig-go](assets/editorconfig-go) mandates `indent_style = tab` and `indent_size = 4` for `*.go` because Go syntax mandates tabs.
   Configure `output.formats.text` with `print-issued-lines: false` and `print-linter-name: true`
-  (or pass `--output.text.print-issued-lines=false`) so agents receive compact
-  `file:line:col: message (linter)` diagnostics instead of multi-line source blocks.
+  (or pass `--output.text.print-issued-lines=false`) so agents receive compact `file:line:col: message (linter)` lines instead of multi-line source blocks.
 
-## File Structure
+## Toolchain Pinning, Verification Loop, Hooks, and CI Gates
 
-Deposit only the files the chosen forge and toolchain require;
-target paths below sit at the repository root (or `.github/workflows/`):
+Pin the Go version in `go.mod` (`go <MAJOR.MINOR>`) and match the `golangci-lint` v2 minor version (`<GOLANGCI_LINT_VERSION>`) across local installs, CI runners, and `.golangci.yml`.
+Install `lefthook` (single Go binary fitting `go tool` or package managers) and `editorconfig-checker` (`ec`) in the developer toolchain or dev container
+(polyglot repositories using `pre-commit` / `prek` may substitute `.pre-commit-config.yaml` via `code-quality-core`).
+Cache `GOMODCACHE`, `GOCACHE`, and the `golangci-lint` cache in CI to keep PR checks fast without altering check semantics.
 
-```text
-.editorconfig                      <- from assets/editorconfig-go (tabs, LF, final newline)
-.golangci.yml                      <- from assets/golangci.yml (v2 formatters + linters)
-lefthook.yml                       <- from assets/lefthook-go.yml (staged fmt + pre-push lint/vet)
-.git-blame-ignore-revs             <- optional: records one-shot gofumpt reformat commit SHA
-.github/workflows/code-quality.yml <- from assets/github-go-quality.yml (if GitHub Actions)
-.gitlab-ci.yml                     <- from assets/gitlab-go-quality.yml (if GitLab CI, or modular include)
-```
-
-Template files carried in this entry:
-- [assets/editorconfig-go](assets/editorconfig-go)
-- [assets/golangci.yml](assets/golangci.yml)
-- [assets/lefthook-go.yml](assets/lefthook-go.yml)
-- [assets/github-go-quality.yml](assets/github-go-quality.yml)
-- [assets/gitlab-go-quality.yml](assets/gitlab-go-quality.yml)
-- [references/styles-and-tools.md](references/styles-and-tools.md)
-
-## Environment
-
-- **Toolchain alignment:** pin the Go version in `go.mod` (`go <MAJOR.MINOR>`)
-  and match the `golangci-lint` v2 minor version across local developer installs,
-  CI runners, and `.golangci.yml` (`<GOLANGCI_LINT_VERSION>`).
-- **Hook runner:** install `lefthook` (Go single binary, natural fit with `go tool` or package managers)
-  and `editorconfig-checker` (`ec`) in the dev container or developer toolchain;
-  teams using polyglot `pre-commit` / `prek` may substitute `.pre-commit-config.yaml` via `code-quality-core`.
-- **Caching:** cache Go build and module caches (`GOMODCACHE`, `GOCACHE`)
-  and `golangci-lint` cache in CI to keep PR checks fast without altering check semantics.
-
-## Knowledge
-
-Route agents to these local files and authoritative references in `AGENTS.md`
-without pasting style rules inline:
-
-- Repository `.golangci.yml` and `.editorconfig` (local source of truth for active rules);
-- [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments);
-- [Go Doc Comments](https://go.dev/doc/comment) (doc comment syntax and link/list conventions);
-- [golangci-lint v2 Configuration](https://golangci-lint.run/docs/configuration/file/)
-  and [golangci-lint v2 Migration Guide](https://golangci-lint.run/docs/product/migration-guide/)
-  (authoritative v2 schema).
-
-## Feedback
-
-Run checks from fastest to heaviest during inner-loop work:
+Order inner-loop checks from fastest to heaviest:
 
 1. **Format check (sub-second on changed files):**
-   `golangci-lint fmt --diff` (or `golangci-lint fmt` to apply fixes locally).
+   `golangci-lint fmt --diff` (`golangci-lint fmt` to apply fixes locally).
 2. **EditorConfig check (sub-second):**
    `editorconfig-checker` on modified files.
-3. **Compiler & vet typecheck (seconds):**
-   `go vet ./...` followed by `go build ./...` and `go test -run=^$ ./...`
-   (note: `-run=^$` still invokes `TestMain` if a package defines one).
+3. **Compiler and vet typecheck (seconds):**
+   `go vet ./...`, `go build ./...`, and `go test -run=^$ ./...`
+   (compiles `_test.go` files so broken test types and helpers fail quality checks without running test suites;
+   note that `-run=^$` still invokes `TestMain` if a package defines one).
 4. **Full static analysis (compact output):**
-   `golangci-lint run ./...` (already configured for compact `text` output in `.golangci.yml`).
+   `golangci-lint run ./...` (or `golangci-lint run --new-from-rev=<BASE_REF> ./...` locally and in PR CI on legacy repositories ratcheting existing findings).
 
-On legacy repositories adopting a `--new-from-rev` ratchet,
-run `golangci-lint run --new-from-rev=<BASE_REF> ./...` locally and in PR CI
-until existing findings are burned down.
-
-## Gates
-
-Enforce deterministic checks across hooks and CI:
+Never bypass gates with `git commit --no-verify`, `|| true`, `continue-on-error: true`, or `allow_failure: true`:
 
 - **Git hooks (`lefthook.yml`):**
-  `pre-commit` runs `golangci-lint fmt --diff` (or auto-formats and re-stages only when whole-file staging is safe—avoid `stage_fixed: true` if developers routinely use `git add -p`)
-  plus `editorconfig-checker` on `{staged_files}` in under 5–10 seconds.
-  `pre-push` runs `go vet ./...`, `go test -run=^$ ./...`, and `golangci-lint run ./...`.
+  [assets/lefthook-go.yml](assets/lefthook-go.yml) runs `golangci-lint fmt --diff`
+  (auto-format and re-stage only when whole-file staging is safe—avoid `stage_fixed: true` when `git add -p` is used)
+  plus `editorconfig-checker` on `{staged_files}` in under 5–10 seconds on `pre-commit`,
+  and `go vet ./...`, `go test -run=^$ ./...`, and `golangci-lint run ./...` on `pre-push`.
 - **Three CI execution modes:**
-  - *Mode A (default, local-parity):* CI runs `golangci-lint fmt --diff`,
-    `go vet ./...`, `go build ./...`, `go test -run=^$ ./...`,
-    and `golangci-lint run ./...` directly inside the pinned Go container/runner.
-  - *Mode B (`pre-commit` / `prek` hybrid):* lightweight `pre-commit run --all-files --show-diff-on-failure`
-    (for formatting and EditorConfig) paired with a dedicated Go `typecheck-and-lint` job
-    running `go vet`, `go test -run=^$`, and `golangci-lint run`.
-  - *Mode C (GitHub Actions config-reading option):* replace the raw `golangci-lint` step
-    with `golangci/golangci-lint-action@<COMMIT_SHA>` (v7+ for `golangci-lint` v2; v9+ for Node 24 runners),
-    with `version` pinned to match local `.golangci.yml` and `args: --output.text.print-issued-lines=false`.
-- **CI security & summary rules:**
-  On GitHub Actions, set top-level `permissions: {}`, job-level `contents: read`,
-  `persist-credentials: false` on checkout, trigger on `pull_request` and default-branch `push`
-  (never `pull_request_target`), and roll jobs into a `quality-gate` job (`if: always()`)
-  with no `paths:` filter on the required gate workflow.
-  On GitLab CI, use `workflow: rules:`, digest-pinned images (`<IMAGE_DIGEST>`),
-  no `allow_failure: true`, and a downstream marker-artifact summary gate.
+  - *Mode A (default — local-parity):* CI runs `golangci-lint fmt --diff`, `go vet ./...`, `go build ./...`, `go test -run=^$ ./...`, and `golangci-lint run ./...` directly inside the pinned Go runner.
+  - *Mode B (`pre-commit` / `prek` hybrid):* lightweight `pre-commit run --all-files --show-diff-on-failure` (formatting and EditorConfig) paired with a dedicated Go `typecheck-and-lint` job running `go vet`, `go test -run=^$`, and `golangci-lint run`.
+  - *Mode C (GitHub Actions config-reading option):* replace the raw `golangci-lint` step with `golangci/golangci-lint-action@<COMMIT_SHA>` (v7+ for `golangci-lint` v2; v9+ for Node 24 runners), with `version` pinned to match local `.golangci.yml` and `args: --output.text.print-issued-lines=false`.
+- **CI security and summary gates:**
+  [assets/github-go-quality.yml](assets/github-go-quality.yml) sets top-level `permissions: {}`, job `contents: read`, `persist-credentials: false`,
+  triggers on `pull_request` and default-branch `push` (never `pull_request_target`),
+  omits `paths:` on the required gate workflow, and rolls jobs into `quality-gate` (`if: always()`).
+  [assets/gitlab-go-quality.yml](assets/gitlab-go-quality.yml) uses `workflow: rules:`, `<IMAGE_DIGEST>` pins, `allow_failure: false`, and a downstream marker-artifact summary gate.
 
-## Authority
+## Governance, Drift Prevention, and Adoption Choices
 
-- **Maintainers own policy:** choosing the Go style guide, toggling `baseline` vs. `strict` linters,
-  accepting `.git-blame-ignore-revs` bulk reformats, and relaxing any rule in `.golangci.yml`.
-- **Agents own compliance:** fixing formatting, doc comments, vet findings,
-  and linter errors within task scope without disabling linters globally or adding unexplained `//nolint` tags.
+- **Repository `AGENTS.md` pointers:**
+  route agents to `.golangci.yml`, `.editorconfig`, Effective Go, Go Code Review Comments, Go Doc Comments,
+  and the `golangci-lint` v2 configuration and migration guides without pasting style rules inline.
+- **Authority boundaries:**
+  agents fix formatting, doc comments, vet findings, and linter errors within task scope without disabling linters globally or adding unexplained `//nolint` tags.
+  Human maintainers own choosing the Go style guide, toggling `baseline` vs. `strict` linters,
+  setting legacy adoption boundaries, accepting `.git-blame-ignore-revs` bulk reformats,
+  and relaxing any rule in `.golangci.yml` or CI gates.
+- **Drift prevention and hygiene:**
+  when bumping Go in `go.mod` or upgrading `golangci-lint` v2, check whether new `staticcheck` checks or deprecated linter settings require `.golangci.yml` updates;
+  when using `--new-from-rev` or `issues.new-from-rev`, track a milestone to eliminate legacy findings and switch to full-repo enforcement;
+  because `nolintlint` sets `allow-unused: false`, fixing an underlying warning automatically flags its obsolete `//nolint` for deletion.
+- **Decisions to settle before scaffolding:**
+  Go style guide (Effective Go + Code Review Comments, Uber, or Google),
+  lint tier (`baseline` vs. `strict`),
+  formatter stack (`gofumpt` + `goimports` via `golangci-lint fmt`, plain `gofmt`, `gci`, or `golangci-lint` v2 `golines`),
+  adoption path (greenfield, one-shot `.git-blame-ignore-revs` reformat, or `--new-from-rev` ratchet),
+  and CI mode (Mode A local-parity, Mode B `pre-commit`/`prek` + Go check job, or Mode C `golangci/golangci-lint-action`).
 
-## Entropy
+## Reference Templates
 
-- **Config-to-toolchain drift:** when bumping Go in `go.mod` or upgrading `golangci-lint` v2,
-  check whether new `staticcheck` checks or deprecated linter settings require `.golangci.yml` updates.
-- **Ratchet burn-down:** if using `--new-from-rev` or `issues.new-from-rev`,
-  track a milestone to eliminate legacy findings and switch to full-repo enforcement.
-- **Suppression audit:** because `nolintlint` sets `allow-unused: false`,
-  any refactor that fixes an underlying warning automatically flags its obsolete `//nolint` for deletion.
+Adapt only the files needed for the chosen forge and toolchain,
+replacing placeholders (`<MODULE_PATH>`, `<GO_VERSION>`, `<GOLANGCI_LINT_VERSION>`, `<COMMIT_SHA>`, `<IMAGE_DIGEST>`) against the repository's `go.mod` and pinned tools:
 
-## Open Questions
+| Reference asset | Target path in repository | Role |
+| --- | --- | --- |
+| [assets/editorconfig-go](assets/editorconfig-go) | `.editorconfig` | Tab indentation (`indent_style = tab`, `indent_size = 4`), LF, final newline |
+| [assets/golangci.yml](assets/golangci.yml) | `.golangci.yml` | `golangci-lint` v2 config (`gofumpt`, `goimports`, `standard`, `revive`, `nolintlint`, compact text output) |
+| [assets/lefthook-go.yml](assets/lefthook-go.yml) | `lefthook.yml` | Fast staged `pre-commit` formatting and full `pre-push` vet/typecheck/lint |
+| [assets/github-go-quality.yml](assets/github-go-quality.yml) | `.github/workflows/code-quality.yml` | Least-privilege GitHub Actions workflow (Mode A default, Mode C optional) |
+| [assets/gitlab-go-quality.yml](assets/gitlab-go-quality.yml) | `.gitlab-ci.yml` | Digest-pinned GitLab CI pipeline (or modular include) with `quality-gate` |
 
-Settle these with the maintainer before depositing templates:
-
-1. Which Go style guide governs idiomatic choices: Effective Go + Code Review Comments (default), Uber, or Google?
-2. Which lint tier applies now: `baseline` (`standard` + `revive` + `nolintlint`) or `strict` (adding `gosec`, `gocritic`, `godot`, `exhaustive`, `wrapcheck`)?
-3. Should `gofumpt` + `goimports` run on `golangci-lint fmt`, or does the project prefer `gofmt` alone, `gci`, or `golangci-lint` v2 `golines`?
-4. Is the repository greenfield, doing a one-shot `.git-blame-ignore-revs` reformat, or ratcheting legacy files with `--new-from-rev`?
-5. Which CI mode fits the team: Mode A (local-parity commands), Mode B (`pre-commit`/`prek` + Go check job), or Mode C (`golangci/golangci-lint-action`)?
+When adopting a one-shot `gofumpt` reformat commit on a legacy repository,
+also add `.git-blame-ignore-revs` at the repository root listing the reformat commit SHA.
 
 ## References
 
