@@ -1,5 +1,5 @@
-// Validator of the HARNESS.md format, written from the format specification
-// (sections 4 and 7): a HARNESS.md is a directory whose main file is SKILL.md.
+// Validator of the Harness Markdown format, written from the format specification
+// (sections 4 and 7): a Harness Markdown document is a directory whose main file is SKILL.md.
 //
 // This is a library. It reads one directory and returns the findings together
 // with what it read on the way (the frontmatter and every link), so that a
@@ -69,25 +69,8 @@ export interface Validation {
 }
 
 export const MAIN_FILE = "SKILL.md";
-export const MARKER_PREFIX = "[HARNESS.md]";
-export const MARKER_TYPE = "harness-design";
-
-/** The recommended second-level headings, in the order of section 5.2. */
-export const RECOMMENDED_SECTIONS = [
-  "Context",
-  "Invariants",
-  "Style",
-  "File Structure",
-  "Environment",
-  "Knowledge",
-  "Feedback",
-  "Gates",
-  "Authority",
-  "Completion",
-  "Entropy",
-  "Open Questions",
-  "References",
-];
+export const MARKER_PREFIX = "[Harness Markdown]";
+export const MARKER_TYPE = "harness-markdown";
 
 const DEFINED_KEYS = [
   "name",
@@ -438,102 +421,10 @@ interface MarkdownNode {
   position?: { start: { line: number } };
   url?: string;
   identifier?: string;
-  depth?: number;
 }
 
 function lineOfNode(node: MarkdownNode): number {
   return node.position?.start.line ?? 1;
-}
-
-/**
- * The text of an ATX heading of the given level, or undefined when the line
- * is not one. The syntax tree alone cannot tell an ATX heading from a Setext
- * one, and the format recognises only ATX headings.
- */
-function atxHeadingText(line: string, depth: number): string | undefined {
-  const match = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
-  if (!match || match[1]?.length !== depth) return undefined;
-  const content = match[2] ?? "";
-  // A closing sequence is a run of `#` at the end that follows whitespace or
-  // is the whole content. Read from the end by hand: a pattern for it tries
-  // every run of spaces in the line, which stalls on a very long one.
-  const text = content.trim();
-  let end = text.length;
-  while (end > 0 && text[end - 1] === "#") end--;
-  const closed =
-    end < text.length && (end === 0 || text[end - 1] === " " || text[end - 1] === "\t");
-  return closed ? text.slice(0, end).trim() : text;
-}
-
-function checkHeadings(tree: MarkdownNode, lines: string[], report: Report): void {
-  let titles = 0;
-  let titleMultipleReported = false;
-  const firstSeen: string[] = [];
-  const duplicateReported = new Set<string>();
-  let orderReported = false;
-  let highest = -1;
-
-  // Only the document's own blocks are read: a heading inside a quotation or
-  // a list item does not start at the line's first three columns.
-  for (const node of tree.children ?? []) {
-    if (node.type !== "heading" || (node.depth !== 1 && node.depth !== 2)) continue;
-    const line = lineOfNode(node);
-    const text = atxHeadingText(lines[line - 1] ?? "", node.depth);
-    if (text === undefined) continue;
-
-    if (node.depth === 1) {
-      titles += 1;
-      if (titles > 1 && !titleMultipleReported) {
-        titleMultipleReported = true;
-        report(
-          line,
-          "warning",
-          "title-multiple",
-          "The body has more than one first-level heading.",
-          "keep one `# Title` and make the others second-level headings.",
-        );
-      }
-      continue;
-    }
-
-    const rank = RECOMMENDED_SECTIONS.indexOf(text);
-    if (rank === -1) continue;
-    if (firstSeen.includes(text)) {
-      if (!duplicateReported.has(text)) {
-        duplicateReported.add(text);
-        report(
-          line,
-          "warning",
-          "section-duplicate",
-          `The recommended section \`## ${text}\` appears more than once.`,
-          "merge the repeated sections into one, or rename the others.",
-        );
-      }
-      continue;
-    }
-    firstSeen.push(text);
-    if (rank < highest && !orderReported) {
-      orderReported = true;
-      report(
-        line,
-        "warning",
-        "section-order",
-        `\`## ${text}\` comes after \`## ${RECOMMENDED_SECTIONS[highest]}\`, against the recommended order.`,
-        `order the recommended sections as: ${RECOMMENDED_SECTIONS.join(", ")}.`,
-      );
-    }
-    highest = Math.max(highest, rank);
-  }
-
-  if (titles === 0) {
-    report(
-      1,
-      "warning",
-      "title-missing",
-      "The body has no first-level heading.",
-      "add one `# Title` line at the start of the body.",
-    );
-  }
 }
 
 /** The destinations a reader can follow: links, images, and definitions a reference uses. */
@@ -645,7 +536,7 @@ function listFiles(directory: string, prefix = ""): string[] {
   return files;
 }
 
-/** Validates the HARNESS.md at `directory`. Throws when the directory cannot be read. */
+/** Validates the Harness Markdown document at `directory`. Throws when the directory cannot be read. */
 export function validateHarnessMd(directory: string): Validation {
   const root = resolve(directory);
   const rootReal = realpathSync(root);
@@ -720,7 +611,7 @@ export function validateHarnessMd(directory: string): Validation {
     // way a marker prefix breaks the frontmatter; say so instead of quoting the parser.
     const unquotedMarker = mainLines
       .slice(1, bodyLine - 2)
-      .some((line) => /^description:\s*\[HARNESS\.md\]/.test(line));
+      .some((line) => /^description:\s*\[Harness Markdown\]/.test(line));
     reportMain(
       parsed.line,
       "error",
@@ -742,7 +633,6 @@ export function validateHarnessMd(directory: string): Validation {
   const blankedBody = (lines: string[], firstBodyLine: number): string =>
     lines.map((line, index) => (index + 1 < firstBodyLine ? "" : line)).join("\n");
   const mainTree: MarkdownNode = fromMarkdown(blankedBody(mainLines, bodyLine));
-  checkHeadings(mainTree, mainLines, reportMain);
 
   const reached = new Set<string>();
   const read = new Set<string>([MAIN_FILE]);

@@ -1,17 +1,15 @@
 ---
 name: solo-open-source-library
 description: >-
-  [HARNESS.md] A medium-weight agent harness for a public open-source library
-  with one maintainer who accepts outside contributions: a long-lived package
-  whose public API other projects depend on, hosted on GitHub or GitLab, where
-  issues and pull requests bring in text and code anyone can write. Lets a
-  contributor's coding agent succeed without the maintainer, protects against
-  prompt injection from public content, gates the public API with a snapshot,
-  semantic versioning, and a changelog, asks for a short proposal only when
-  the API changes, and keeps ceremony low everywhere else.
+  [Harness Markdown] Medium-weight harness for a solo-maintained public
+  open-source library accepting external issues and PRs. Covers
+  contributor-safe environments, prompt-injection boundaries, stranger-ready
+  docs, public-API snapshot gates, SemVer/changelog releases, and low-ceremony
+  non-API edits. Use when designing or auditing a public open-source library
+  harness; not for routine bugfixes or feature coding.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

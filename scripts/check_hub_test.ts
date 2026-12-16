@@ -10,12 +10,12 @@ const ENTRY = "skills/solo-library";
 function skill(
   options: { name?: string; top?: string; metadata?: string; title?: string; body?: string } = {},
 ): string {
-  const metadataLines = ["  type: harness-design"];
+  const metadataLines = ["  type: harness-markdown"];
   if (options.metadata) metadataLines.push(options.metadata);
   return [
     "---",
     `name: ${options.name ?? "solo-library"}`,
-    'description: "[HARNESS.md] A complete design for a small public library."',
+    'description: "[Harness Markdown] A complete design for a small public library."',
     options.top ?? "license: Apache-2.0",
     "metadata:",
     ...metadataLines,
@@ -155,18 +155,37 @@ test("a directory without a main file fails", () => {
 });
 
 test("a validator warning fails the entry", () => {
-  const order = oneFinding(
+  const allowedTools = oneFinding(
     entryFiles({
-      [`${ENTRY}/SKILL.md`]: skill({ body: "## Gates\n\n## Context" }),
+      [`${ENTRY}/SKILL.md`]: skill({ top: "license: Apache-2.0\nallowed-tools: Read" }),
     }),
   );
-  assert.match(order, /^skills\/solo-library\/SKILL\.md:13: format\/section-order: /);
-  const title = oneFinding(
+  assert.match(allowedTools, /^skills\/solo-library\/SKILL\.md:5: format\/key-allowed-tools: /);
+  const missingLink = oneFinding(
     entryFiles({
-      [`${ENTRY}/SKILL.md`]: skill().replace("# Solo library", "Solo library"),
+      [`${ENTRY}/SKILL.md`]: skill({ body: "See [missing](missing.md)." }),
     }),
   );
-  assert.match(title, /format\/title-missing: /);
+  assert.match(missingLink, /^skills\/solo-library\/SKILL\.md:11: format\/link-missing: /);
+});
+
+test("a SKILL.md with free-form headings passes while README.md still requires one H1", () => {
+  passes(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({
+        title: "No H1 heading.",
+        body: "## Gates\n\n## Gates\n\n## Context\n",
+      }),
+    }),
+  );
+  passes(
+    entryFiles({
+      [`${ENTRY}/SKILL.md`]: skill({
+        title: "# First",
+        body: "# Second\n\n## 背景\n",
+      }),
+    }),
+  );
 });
 
 test("a file other than README.md that no link reaches fails", () => {

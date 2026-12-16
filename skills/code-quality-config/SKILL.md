@@ -1,14 +1,15 @@
 ---
 name: code-quality-config
 description: >-
-  [HARNESS.md] A composable Config and Data Files code-quality harness design
-  covering JSON/JSONC (Biome), YAML (yamlfmt + yamllint), TOML (taplo),
-  XML/SVG (xmllint + dprint/Prettier), and INI/EditorConfig/properties/.env.example
-  (editorconfig-checker, optional dotenv-linter and check-jsonschema), plus
-  EditorConfig, Git hooks, and CI gates. Leaves tests, secrets, and branching open.
+  [Harness Markdown] Composable code-quality harness for configuration and data
+  files (JSON/JSONC, YAML, TOML, XML/SVG, INI/properties/.env.example). Pairs
+  Biome, yamlfmt/yamllint, taplo, xmllint, and editorconfig-checker with
+  clean-code rules, hooks, and CI gates, leaving tests, secrets, and branching
+  open. Use when designing or auditing config/data quality checks; not for
+  application-code linting or routine config edits.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

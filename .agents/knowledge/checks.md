@@ -12,6 +12,7 @@ The `justfile` is the source of truth; this file is the map.
 
 | Recipe | Covers |
 |---|---|
+| `just gen` | derives `.claude-plugin/` and `.agents/plugins/marketplace.json` from `plugin.json`; `--check` reports drift |
 | `just fmt` | rewrites formatting of the scripts and JSON files (Biome) |
 | `just lint` | formatting, lint, and types of `scripts/` (Biome, `tsc`) |
 | `just test` | unit tests of the checks; `just test <file>` runs one test file under `scripts/` (a file, never a directory) |
@@ -29,7 +30,7 @@ The `justfile` is the source of truth; this file is the map.
 | `just site-check` | static checks of the website's source (Astro check, Biome) |
 | `just site-build` | builds the static website and Pagefind index into `site/dist/` |
 | `just clean` | removes `site/dist/` |
-| `just check-fast` | `lint`, `hub-check`, `harness-check`, `test` |
+| `just check-fast` | `gen --check`, `lint`, `hub-check`, `harness-check`, `test` |
 | `just check` | `check-fast` plus `site-check`, `site-build`, and `secrets`; CI adds `checks / pr` and the scan of the added commits |
 
 ## CI statuses
@@ -39,7 +40,7 @@ The `justfile` is the source of truth; this file is the map.
 | `checks / lint` | formatting, lint, types | `just lint` |
 | `checks / test` | unit tests of the checks | `just test` |
 | `checks / hub` | entries and the entry rules | `just hub-check` |
-| `checks / harness` | harness integrity | `just harness-check` |
+| `checks / harness` | generated manifests and harness integrity | `just gen --check`, `just harness-check` |
 | `checks / site` | website static check and build | `just site-check`, `just site-build` |
 | `checks / gate` | none of its own: succeeds only when every job above succeeded; **required** | fix the job that failed |
 | `checks / pr` | the pull request's title, body, and author (`scripts/check_pr.ts`): Conventional Commits title of at most 72 characters, every template heading kept with text under it (a pull request Dependabot opened is checked on the form of its title only); **required** | edit the title or body; the check reruns on the edit |
@@ -117,7 +118,7 @@ rerun the job once before investigating.
 ## The pre-commit hook
 
 `.pre-commit-config.yaml` runs at every commit:
-whitespace and file basics, Biome, `tsc`, and betterleaks on the staged files.
+whitespace and file basics, Biome, `tsc`, `just gen --check`, and betterleaks on the staged files.
 
 - Budget: the whole hook finishes in 10 seconds.
   A slower hook gets bypassed,

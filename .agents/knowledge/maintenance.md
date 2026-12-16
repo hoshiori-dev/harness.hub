@@ -66,7 +66,7 @@ or when `AGENTS.md` passes its budget.
    Run the paths and commands the harness names; do not trust them.
 2. Merge rules that say the same thing.
 3. Ask of each condition recorded in `AGENTS.md`
-   and `.agents/knowledge/conditions.md`: does it still hold?
+   and `.agents/knowledge/harness-decisions.md`: does it still hold?
    For one that does not, propose to the maintainer
    which parts of the harness to decide again. Do not redecide them yourself.
 4. `just harness-check` passes.

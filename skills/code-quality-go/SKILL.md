@@ -1,15 +1,15 @@
 ---
 name: code-quality-go
 description: >-
-  [HARNESS.md] A composable code-quality harness design for Go repositories.
-  Governs Go style guides, golangci-lint v2 formatting and linting, go vet and
-  compiler typechecks, Go doc comments, nolintlint anti-suppression, EditorConfig,
-  lefthook Git hooks, and GitHub Actions or GitLab CI quality gates, leaving
-  testing, secrets, releases, sandboxing, and general AGENTS.md budgets to
-  companion designs.
+  [Harness Markdown] Composable code-quality harness for Go repositories.
+  Covers Go style guides, golangci-lint v2 formatting (gofumpt, goimports) and
+  linting, go vet/build checks, Go doc comments, nolintlint anti-suppression,
+  lefthook hooks, and CI quality gates, leaving tests, secrets, and releases
+  open. Use when designing or auditing Go static quality gates; not for routine
+  Go feature coding or unit testing.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

@@ -4,11 +4,11 @@
 [网站](https://hoshiori-dev.github.io/harness.hub/zh/) ·
 [格式规范](https://hoshiori-dev.github.io/harness.md/zh/spec/)
 
-`harness.hub` 收集现成的 `HARNESS.md` 设计。
+`harness.hub` 收集现成的 Harness Markdown 设计。
 每个条目都是一个 `skills/<name>/` 目录，主文件是 `SKILL.md`，
 写明适合某一类项目的 Agent harness 设计，或者其中明确划出的一部分。
 
-所有条目都遵循 [HARNESS.md 格式规范](https://hoshiori-dev.github.io/harness.md/zh/spec/)，
+所有条目都遵循 [Harness Markdown 格式规范](https://hoshiori-dev.github.io/harness.md/zh/spec/)，
 也可以在 [hub 网站](https://hoshiori-dev.github.io/harness.hub/zh/)上浏览和搜索。
 
 ## 条目
@@ -34,15 +34,15 @@
 
 ## 使用条目
 
-1. 挑一份 Context 章节最接近你项目的条目。
-   先读 Context：它列出了这份设计默认成立的条件，
+1. 先看 `description` 和条目的适用范围与前提，挑一份最接近你项目的条目。
+   动手前先核对这些前提：
    前提不对，搭出来的 harness 不是太重就是太轻。
 2. 在你的仓库里打开编码 Agent，把条目 `SKILL.md` 的地址交给它，
    说明项目要做什么。例如：
    “这是一个用 Go 写的支付 API，每周部署一次。请阅读
    https://raw.githubusercontent.com/hoshiori-dev/harness.hub/main/skills/production-engineering/SKILL.md
    作为参考，和我一起为这个项目设计 Agent harness。
-   提出方案前，先指出它的 Context 有哪些地方对不上；
+   提出方案前，先指出它陈述的适用范围和前提有哪些地方对不上；
    写任何文件前，先给我看计划。”
 3. 和 Agent 一起核对计划。
    理由在你的项目里成立的决定就保留，前提不合的就改掉，
@@ -60,7 +60,7 @@
 
 ## 条目规则
 
-每个条目都是符合 `HARNESS.md` 格式的 `skills/<name>/` 目录，
+每个条目都是符合 Harness Markdown 格式的 `skills/<name>/` 目录，
 主文件是 `SKILL.md`，旁边配有供人阅读的 `README.md`，也可以放其他文件。
 `skills/` 目录下只允许放条目目录，不能放别的东西。
 在格式规范之外，hub 还要求以下几点：
@@ -72,20 +72,26 @@
   （网站会在这个地址提供条目页面），
   不能有符号链接，不能有以点开头的文件或目录，
   条目内任何位置也不能出现第二个 `SKILL.md`（不区分大小写）。
-- **标题规范**：
-  `README.md` 有且仅有一个非空的一级标题（`# Title`）；
-  因为 hub 中的所有条目本身就是 `HARNESS.md`，
-  `SKILL.md` 与 `README.md` 的一级标题都应省去 `Harness` 一词（由人工评审把关）。
+- **标题与章节**：
+  `README.md` 有且仅有一个非空的一级标题（`# Title`），
+  `SKILL.md` 的一级标题可选，正文标题结构自由组织；
+  因为 hub 中的所有条目本身就是 Harness Markdown，
+  `README.md`（以及 `SKILL.md` 若使用一级标题时）的一级标题都应省去 `Harness` 一词（由人工评审把关）。
 - **Frontmatter 与元数据**：
+  `SKILL.md` 的 `description` 须以 `[Harness Markdown] ` 开头，
+  说明适用范围、前提以及何时使用或不使用
+  （`[Harness Markdown] <适用范围与前提>. Use when <触发场景>; not for <不适用场景>.`，不超过 1024 个字符）；
   `SKILL.md` 的 frontmatter 里必须有非空的 `license`，例如 `license: Apache-2.0`，
-  `metadata.type` 必须是 `harness-design`，
+  `metadata.type` 必须是 `harness-markdown`，
   `metadata` 下只允许 `type` 和 `version` 两个键。
   `tags`（必填）和 `based-on`（选填）统一写在 `README.md` 的 YAML frontmatter 中，
   且 `README.md` frontmatter 不允许其他顶层键：
   `tags` 写为全小写、连字符连接的标签 YAML 列表，彼此不重复（例如 `tags: [open-source, library]`）；
   `based-on` 写为带主机名且不含账号密码的 `http://` 或 `https://` URL YAML 列表，彼此不重复。
   `SKILL.md` 不能出现规范未定义的顶层键，也不能使用 `allowed-tools`；
-  校验器会把所有警告一并判为不通过。
+  hub 校验会把剩余的四类格式警告
+  （`key-unknown`、`key-allowed-tools`、`link-missing` 以及除 `README.md` 外的 `file-unreachable`）
+  一并判为不通过。
 - **链接与附带文件**：
   `SKILL.md`、`README.md` 以及它们指向的 Markdown 文件内的相对链接都必须留在 `skills/<name>/` 内并能解析到目标，
   除 `README.md` 外条目里的每个文件都要能从 `SKILL.md` 到达，

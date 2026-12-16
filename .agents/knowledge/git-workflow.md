@@ -4,7 +4,8 @@ Read when about to create a branch, commit, squash, or push,
 and when a git command is refused.
 
 Model: GitHub Flow. One line of development (`main`)
-and short-lived issue branches. No tags, no versions, no release branches.
+and short-lived issue branches. No git tags, no release branches, and no release workflow
+(only `plugin.json` declares the plugin manifest version, propagated by `just gen`).
 
 ## Branches
 

@@ -3,12 +3,12 @@
   "owner": {
     "name": "hoshiori-dev"
   },
-  "description": "Ready-to-use HARNESS.md designs, one skill per design.",
+  "description": "Ready-to-use Harness Markdown designs: each skill is an agent harness design, or one part of a harness, written for one kind of project. A reference to weigh while a project's own harness is designed, never a set of commands.",
   "plugins": [
     {
       "name": "harness-hub",
       "source": "./",
-      "description": "Ready-to-use HARNESS.md designs: each skill is an agent harness design, or one part of a harness, written for one kind of project."
+      "description": "Ready-to-use Harness Markdown designs: each skill is an agent harness design, or one part of a harness, written for one kind of project. A reference to weigh while a project's own harness is designed, never a set of commands."
     }
   ]
 }

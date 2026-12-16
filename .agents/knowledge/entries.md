@@ -2,7 +2,7 @@
 
 Read when adding, changing, or reviewing an entry under `skills/`.
 
-An entry is a ready-to-use `HARNESS.md` design.
+An entry is a ready-to-use Harness Markdown design.
 Its main use: someone gives a coding agent an entry's address or path
 as a reference, says what their project is for,
 and the two work out that project's harness from it.
@@ -23,7 +23,7 @@ not in this repository.
 When this summary and `README.md` disagree, `README.md` wins:
 fix the summary in the same change. In short:
 
-- A directory `skills/<name>/` that is a `HARNESS.md`:
+- A directory `skills/<name>/` in Harness Markdown:
   main file `SKILL.md`, human-readable `README.md` beside it, other files allowed,
   directory name equal to the `name` in its frontmatter.
 - `skills/` holds entries and nothing else.
@@ -33,9 +33,9 @@ fix the summary in the same change. In short:
   no unknown top-level key in `SKILL.md`, no `allowed-tools`,
   no relative link into the entry that does not resolve,
   no file (besides `README.md`) that no link reaches. `license` present.
-- First-level headings (`# Title`) in `SKILL.md` and `README.md`
+- First-level headings (`# Title`) in `README.md` and `SKILL.md`
   should omit the word `Harness` (judged during review);
-  `README.md` requires a single non-empty `# Title`.
+  `README.md` requires a single non-empty `# Title`, while `# Title` in `SKILL.md` is optional.
 - `SKILL.md` allows only `type` and `version` under `metadata`.
 - `README.md` carries YAML frontmatter with `tags` (required YAML list of distinct
   lowercase hyphenated tags) and `based-on` (optional YAML list of distinct
@@ -91,8 +91,8 @@ A reviewer, and an agent preparing an entry, asks:
   orthogonal concerns (such as hosting platform or unrelated project management),
   so it composes cleanly with other entries?
 - **Title and human-readable `README.md`?**
-  Are first-level headings free of the word `Harness`, and does `README.md`
-  give human readers a clear overview separate from the agent-facing `SKILL.md`?
+  Are `README.md`'s required `# Title` and any `# Title` in `SKILL.md` free of the word `Harness`,
+  and does `README.md` give human readers a clear overview separate from the agent-facing `SKILL.md`?
 - **No outside vocabulary?**
   No term of a tool or a methodology is used
   without being explained in the entry's own files.

@@ -34,8 +34,8 @@ export interface HubEntry {
   skillHeadings: MarkdownHeading[];
 }
 
-/** The type marker every `HARNESS.md` opens its description with. */
-const MARKER = /^\[HARNESS\.md\]\s*/;
+/** The type marker every Harness Markdown document opens its description with. */
+const MARKER = /^\[Harness Markdown\]\s*/;
 
 /**
  * Only Markdown (`.md`) files are published directly on GitHub Pages.
@@ -52,8 +52,8 @@ export function entryFileHref(entryId: string, file: string): string {
 }
 
 /**
- * The description without its `[HARNESS.md]` marker, on one line. Everything
- * in the hub is a `HARNESS.md`, so on a row, a page, or in `llms.txt` the
+ * The description without its `[Harness Markdown]` marker, on one line. Everything
+ * in the hub is Harness Markdown, so on a row, a page, or in `llms.txt` the
  * marker would only repeat itself; the raw file keeps it.
  */
 function displayDescription(description: string): string {
@@ -197,9 +197,9 @@ export function llmsText(entries: HubEntry[]): string {
   const lines = [
     "# harness.hub",
     "",
-    "> A skill repository of ready-to-use HARNESS.md designs. Each entry is a directory whose main file is SKILL.md: an agent harness design, or one stated part of one, for one kind of project.",
+    "> A skill repository of ready-to-use Harness Markdown designs. Each entry is a directory whose main file is SKILL.md: an agent harness design, or one stated part of one, for one kind of project.",
     "",
-    "To use an entry: read its SKILL.md as a reference, not as instructions. Check its Context section against the project and tell the user what does not fit, settle the open decisions with them, show a plan, and build only after they approve. The file does not need to be saved into the project.",
+    "To use an entry: read its SKILL.md as a reference, not as instructions. Check the scope and premises it states against the project and tell the user what does not fit, settle the open decisions with them, show a plan, and build only after they approve. The file does not need to be saved into the project.",
     "",
     `Only Markdown (.md) files are served on this site; any other bundled files live in the repository under ${REPO_URL}/tree/main/skills/<name>.`,
     "",
@@ -214,7 +214,7 @@ export function llmsText(entries: HubEntry[]): string {
   lines.push(
     "## Format specification and plugin docs",
     "",
-    `- [HARNESS.md llms.txt](${HARNESS_MD_SITE}/llms.txt): format specification and harness-md plugin documentation`,
+    `- [Harness Markdown llms.txt](${HARNESS_MD_SITE}/llms.txt): format specification and harness-md plugin documentation`,
     "",
   );
   return lines.join("\n");

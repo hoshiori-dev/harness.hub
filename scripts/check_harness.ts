@@ -65,7 +65,7 @@ const REQUIRED_PATHS = [
   `${KNOWLEDGE}/platform-settings.md`,
   `${KNOWLEDGE}/review.md`,
   `${KNOWLEDGE}/maintenance.md`,
-  `${KNOWLEDGE}/conditions.md`,
+  `${KNOWLEDGE}/harness-decisions.md`,
 ];
 
 /** A code span that starts with one of these directories names a path of this repository. */
@@ -94,6 +94,7 @@ const ROOT_FILES = [
   "pnpm-lock.yaml",
   ".gitignore",
   ".pre-commit-config.yaml",
+  "plugin.json",
 ];
 
 /** Gitignored build/install directories that do not exist in a fresh checkout. */
@@ -145,6 +146,10 @@ function main(): void {
     JUSTFILE,
     README,
     README_MIRROR,
+    "plugin.json",
+    ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    ".agents/plugins/marketplace.json",
     KNOWLEDGE,
     SKILLS,
     SKILL_LINKS,
@@ -536,12 +541,12 @@ function checkKnowledge(knowledge: string[]): void {
       });
     }
     const top = read(file).split("\n").slice(0, READ_WHEN_WINDOW).join("\n");
-    if (!/\bread when\b/i.test(top)) {
+    if (!/\bread (?:this )?when\b/i.test(top)) {
       findings.add({
         file,
         rule: "knowledge-read-when",
-        problem: `no "Read when" sentence in its first ${READ_WHEN_WINDOW} lines.`,
-        fix: 'open the file with a sentence that starts "Read when" and names the situation it serves.',
+        problem: `no "Read when" or "Read this when" sentence in its first ${READ_WHEN_WINDOW} lines.`,
+        fix: 'open the file with a sentence that starts "Read when" or "Read this when" and names the situation it serves.',
       });
     }
   }

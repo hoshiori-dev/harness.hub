@@ -15,6 +15,10 @@ export GIT_TERMINAL_PROMPT := "0"
 default:
     @just --list
 
+# Generate client-specific manifests from plugin.json (`--check`: report drift only).
+gen *flags:
+    node scripts/gen.ts "$@"
+
 # Format the checks and the JSON files (Biome).
 fmt:
     pnpm exec biome check --write
@@ -29,7 +33,7 @@ test *paths:
     @for path in "$@"; do if [[ ! "$path" =~ ^scripts/([A-Za-z0-9_]+/)*[A-Za-z0-9_]+_test\.ts$ ]]; then echo "error: just test takes test files under scripts/ (scripts/<name>_test.ts), not: $path" >&2; exit 2; fi; done
     if [ "$#" -eq 0 ]; then node --test --test-reporter=dot 'scripts/**/*_test.ts'; else node --test --test-reporter=dot "$@"; fi
 
-# Every entry under skills/ against the HARNESS.md format and the hub's own entry rules; no other SKILL.md may be visible to installers.
+# Every entry under skills/ against the Harness Markdown format and the hub's own entry rules; no other SKILL.md may be visible to installers.
 hub-check:
     node scripts/check_hub.ts
 
@@ -95,7 +99,7 @@ clean:
     rm -rf site/dist
 
 # The checks that need neither the website build nor the secret scanner; the push workflow runs them on every branch but main.
-check-fast: lint hub-check harness-check test
+check-fast: (gen "--check") lint hub-check harness-check test
 
 # The full local check: the fast subset, the website checks and build, and the secret scan of the working tree.
 check: check-fast site-check site-build secrets
