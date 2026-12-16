@@ -92,3 +92,35 @@ test("gen rejects a manifest that violates the schema, lacks category, or gets b
   const flag = runScript("gen.ts", ["--nope"], invalid);
   assert.equal(flag.code, 2);
 });
+
+test("gen rejects symlinked plugin.json without reading external target", () => {
+  const outside = makeTree({ "secret.json": '{"SECRET_LEAK": true}\n' });
+  const root = makeTree({ "plugin.json": { symlink: join(outside, "secret.json") } });
+  for (const args of [[], ["--check"]]) {
+    const result = runScript("gen.ts", args, root);
+    assert.equal(result.code, 2, result.output);
+    assert.match(result.output, /symbolic link/);
+    assert.ok(!result.output.includes("SECRET_LEAK"), result.output);
+  }
+});
+
+test("gen rejects symlinked output manifests and parent directories in both check and write modes", () => {
+  const outside = makeTree({
+    "external-plugin.json": "ORIGINAL\n",
+    "dir/marketplace.json": "DIR_ORIGINAL\n",
+  });
+  const root = makeTree({
+    "plugin.json": `${JSON.stringify(MANIFEST, null, 2)}\n`,
+    ".claude-plugin/plugin.json": { symlink: join(outside, "external-plugin.json") },
+    ".agents/plugins": { symlink: join(outside, "dir") },
+  });
+
+  for (const args of [["--check"], []]) {
+    const result = runScript("gen.ts", args, root);
+    assert.equal(result.code, 1, result.output);
+    assert.match(result.output, /\.claude-plugin\/plugin\.json: gen-symlink:/);
+    assert.match(result.output, /\.agents\/plugins\/marketplace\.json: gen-symlink:/);
+  }
+  assert.equal(readFileSync(join(outside, "external-plugin.json"), "utf8"), "ORIGINAL\n");
+  assert.equal(readFileSync(join(outside, "dir/marketplace.json"), "utf8"), "DIR_ORIGINAL\n");
+});

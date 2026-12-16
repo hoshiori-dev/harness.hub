@@ -10,8 +10,8 @@
 //   gen.ts            write files that differ from the expected content
 //   gen.ts --check    write nothing; report gen-stale and gen-missing findings
 //   gen.ts --list     print the paths this run would generate
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { exists, Findings, fail, readText } from "./lib/findings.ts";
 
 const SCHEMA_URL = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
@@ -107,9 +107,43 @@ function validateManifest(data: unknown): string[] {
   return errors;
 }
 
-function loadManifest(root: string): PluginManifest {
+function firstSymlink(root: string, relPath: string): string | null {
+  const parts = relPath.split("/");
+  for (let depth = 1; depth <= parts.length; depth++) {
+    const part = parts.slice(0, depth).join("/");
+    const full = join(root, part);
+    if (!exists(full)) return null;
+    if (lstatSync(full).isSymbolicLink()) return part;
+  }
+  return null;
+}
+
+function isContainedInRoot(root: string, rootReal: string, relPath: string): boolean {
+  const parts = relPath.split("/");
+  for (let depth = parts.length; depth >= 1; depth--) {
+    const part = parts.slice(0, depth).join("/");
+    const full = join(root, part);
+    if (!exists(full)) continue;
+    try {
+      const real = realpathSync(full);
+      return real === rootReal || real.startsWith(rootReal + sep);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function loadManifest(root: string, rootReal: string): PluginManifest {
   const path = join(root, "plugin.json");
   if (!exists(path)) fail(`${path} not found: the plugin root must hold plugin.json`);
+  if (
+    firstSymlink(root, "plugin.json") !== null ||
+    !isContainedInRoot(root, rootReal, "plugin.json")
+  ) {
+    fail("plugin.json is a symbolic link or resolves outside the repository root.");
+  }
+  if (!lstatSync(path).isFile()) fail("plugin.json is not a regular file.");
   let data: unknown;
   try {
     data = JSON.parse(readText(path));
@@ -172,12 +206,13 @@ function generateCodex(manifest: PluginManifest): [string, string][] {
 }
 
 const root = process.cwd();
+const rootReal = realpathSync(root);
 const flags = new Set(process.argv.slice(2));
 for (const flag of flags) {
   if (flag !== "--check" && flag !== "--list") fail(`unknown flag ${flag}; use --check or --list`);
 }
 
-const manifest = loadManifest(root);
+const manifest = loadManifest(root, rootReal);
 const expected = new Map<string, string>([
   ...generateClaudeCode(manifest),
   ...generateCodex(manifest),
@@ -190,8 +225,23 @@ if (flags.has("--list")) {
 
 const findings = new Findings();
 for (const [path, content] of [...expected].sort()) {
+  const link = firstSymlink(root, path);
+  if (link !== null || !isContainedInRoot(root, rootReal, path)) {
+    findings.add({
+      file: path,
+      rule: "gen-symlink",
+      problem:
+        link !== null
+          ? link === path
+            ? "is a symbolic link, so it was neither read nor written."
+            : `passes through symbolic link ${link}, so it was neither read nor written.`
+          : "resolves outside the repository root, so it was neither read nor written.",
+      fix: "remove the symbolic link and run `just gen`.",
+    });
+    continue;
+  }
   const full = join(root, path);
-  const current = exists(full) ? readText(full) : null;
+  const current = exists(full) && lstatSync(full).isFile() ? readText(full) : null;
   if (current === content) continue;
   if (flags.has("--check")) {
     findings.add({
@@ -202,6 +252,15 @@ for (const [path, content] of [...expected].sort()) {
           ? "generated file is missing."
           : "generated file differs from its sources.",
       fix: "run `just gen` and commit the result.",
+    });
+    continue;
+  }
+  if (exists(full) && !lstatSync(full).isFile()) {
+    findings.add({
+      file: path,
+      rule: "gen-not-file",
+      problem: "exists and is not a regular file.",
+      fix: "remove it and run `just gen`.",
     });
     continue;
   }

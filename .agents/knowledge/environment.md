@@ -92,7 +92,9 @@ propose it in its own pull request and leave the decision to the maintainer.
 - No `CLAUDE.md`: Claude Code reads `AGENTS.md` when there is none.
 - No `.codex/` directory: Codex runs with its defaults.
 - No MCP server.
-- No deploy credential and no release workflow: the repository has no versions.
+- No deploy credential, no release workflow, and no git release tags or release branches:
+  only `plugin.json` carries a plugin manifest version (`0.1.0`),
+  which `just gen` propagates to client manifests.
 - No restricted instance or network allowlist.
 - No hook that runs on an agent's turn, and no check at session start:
   no agent here runs unattended.
