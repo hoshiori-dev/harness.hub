@@ -6,9 +6,10 @@
 # `CI_PIPELINE_SOURCE == "merge_request_event"`. Omit `spec:labels` for Baseline.
 #
 # Security note: `spec:check` and `spec:ready` extract `SPEC_KIT_SCRIPT` from the
-# fetched target branch (`refs/remotes/origin/mr-target`) rather than running an
-# MR branch's copy. Protect `.gitlab-ci.yml`, this include file, `.specify/`,
-# and `SPEC_KIT_SCRIPT` with CODEOWNERS / maintainer review.
+# target project's fetched target branch (`refs/remotes/mr-target/<target>`)
+# rather than running `origin` (which points to the fork in fork MR pipelines) or
+# trusting an MR branch's copy. Protect `.gitlab-ci.yml`, this include file,
+# `.specify/`, and `SPEC_KIT_SCRIPT` with CODEOWNERS / maintainer review.
 #
 # Replace every `{{...}}` placeholder before committing and verify with:
 #   grep -rn '{{[A-Z]' .gitlab-ci.yml ci/
@@ -44,32 +45,58 @@ spec:check:
           echo "Error: Spec Kit MR checks only certify MRs targeting $SPEC_TARGET_BRANCH (got ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-unknown}; standard MR pipelines do not re-run on retargeting)." >&2
           exit 1
         fi
-        git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/mr-target"
+        target_ref="refs/remotes/mr-target/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
         script_tmp="$(mktemp)"
         changed="$(mktemp)"
-        trap 'rm -f "$script_tmp" "$changed"' EXIT
-        if ! git show "refs/remotes/origin/mr-target:${SPEC_KIT_SCRIPT}" > "$script_tmp"; then
+        askpass=""
+        trap 'rm -f "$script_tmp" "$changed" "$askpass"' EXIT
+        if [ -n "${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-}" ] && [ "${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH}" != "${CI_MERGE_REQUEST_PROJECT_PATH:-}" ]; then
+          if [ -z "${CI_SERVER_PROTOCOL:-}" ] || [ -z "${CI_SERVER_HOST:-}" ] || [ -z "${CI_MERGE_REQUEST_PROJECT_PATH:-}" ]; then
+            echo "Error: cannot determine target project URL for fork MR." >&2
+            exit 1
+          fi
+          target_repo="${CI_SERVER_PROTOCOL}://${CI_SERVER_HOST}/${CI_MERGE_REQUEST_PROJECT_PATH}.git"
+          if [ -n "${CI_JOB_TOKEN:-}" ]; then
+            askpass="$(mktemp)"
+            printf '#!/bin/sh\ncase "$1" in *Username*) printf gitlab-ci-token;; *) printf "%s" "$CI_JOB_TOKEN";; esac\n' > "$askpass"
+            chmod 700 "$askpass"
+            GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$askpass" \
+              git fetch --no-tags "$target_repo" "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+          else
+            GIT_TERMINAL_PROMPT=0 \
+              git fetch --no-tags "$target_repo" "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+          fi
+        else
+          git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+        fi
+        if ! git show "${target_ref}:${SPEC_KIT_SCRIPT}" > "$script_tmp"; then
           echo "Error: missing trusted validator ${SPEC_KIT_SCRIPT} on target branch ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}" >&2
           exit 1
         fi
         mr_head="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
         base_sha="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
         if [ -z "$base_sha" ]; then
-          base_sha="$(git merge-base "refs/remotes/origin/mr-target" "$mr_head")"
+          base_sha="$(git merge-base "${target_ref}" "$mr_head")"
         fi
-        git diff -z --name-only --no-renames "$base_sha..$mr_head" > "$changed"
+        if [ "$SHAPE" != "split" ]; then
+          git diff -z --name-only --no-renames "$base_sha..$mr_head" > "$changed"
+          rc=0
+          grep -zEq "$SPEC_PATH_REGEX" "$changed" || rc=$?
+          case "$rc" in
+            0) ;;
+            1)
+              echo "No Spec Kit paths changed; skipping."
+              exit 0
+              ;;
+            *) exit "$rc" ;;
+          esac
+        fi
         rc=0
-        grep -zEq "$SPEC_PATH_REGEX" "$changed" || rc=$?
-        case "$rc" in
-          0) ;;
-          1)
-            echo "No Spec Kit paths changed; skipping."
-            exit 0
-            ;;
-          *) exit "$rc" ;;
-        esac
-        rc=0
-        python3 "$script_tmp" check --base "$base_sha" --head "$mr_head" --lifecycle "$LIFECYCLE" --shape "$SHAPE" "${flags[@]}" || rc=$?
+        PR_BODY="${CI_MERGE_REQUEST_DESCRIPTION:-}" python3 "$script_tmp" check \
+          --base "$base_sha" --head "$mr_head" \
+          --lifecycle "$LIFECYCLE" --shape "$SHAPE" \
+          --head-ref "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" --pr-body-env PR_BODY \
+          "${flags[@]}" || rc=$?
         case "$rc" in
           0) ;;
           1) echo "Warning: touched Spec Kit feature is awaiting cleanup or task completion; held by spec:ready." ;;
@@ -97,10 +124,30 @@ spec:ready:
         echo "Error: spec:ready only certifies MRs targeting $SPEC_TARGET_BRANCH (got ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-unknown})." >&2
         exit 1
       fi
-      git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/mr-target"
+      target_ref="refs/remotes/mr-target/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
       script_tmp="$(mktemp)"
-      trap 'rm -f "$script_tmp"' EXIT
-      if ! git show "refs/remotes/origin/mr-target:${SPEC_KIT_SCRIPT}" > "$script_tmp"; then
+      askpass=""
+      trap 'rm -f "$script_tmp" "$askpass"' EXIT
+      if [ -n "${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-}" ] && [ "${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH}" != "${CI_MERGE_REQUEST_PROJECT_PATH:-}" ]; then
+        if [ -z "${CI_SERVER_PROTOCOL:-}" ] || [ -z "${CI_SERVER_HOST:-}" ] || [ -z "${CI_MERGE_REQUEST_PROJECT_PATH:-}" ]; then
+          echo "Error: cannot determine target project URL for fork MR." >&2
+          exit 1
+        fi
+        target_repo="${CI_SERVER_PROTOCOL}://${CI_SERVER_HOST}/${CI_MERGE_REQUEST_PROJECT_PATH}.git"
+        if [ -n "${CI_JOB_TOKEN:-}" ]; then
+          askpass="$(mktemp)"
+          printf '#!/bin/sh\ncase "$1" in *Username*) printf gitlab-ci-token;; *) printf "%s" "$CI_JOB_TOKEN";; esac\n' > "$askpass"
+          chmod 700 "$askpass"
+          GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$askpass" \
+            git fetch --no-tags "$target_repo" "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+        else
+          GIT_TERMINAL_PROMPT=0 \
+            git fetch --no-tags "$target_repo" "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+        fi
+      else
+        git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+      fi
+      if ! git show "${target_ref}:${SPEC_KIT_SCRIPT}" > "$script_tmp"; then
         echo "Error: missing trusted validator ${SPEC_KIT_SCRIPT} on target branch ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}" >&2
         exit 1
       fi
@@ -109,9 +156,13 @@ spec:ready:
       mr_head="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
       base_sha="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
       if [ -z "$base_sha" ]; then
-        base_sha="$(git merge-base "refs/remotes/origin/mr-target" "$mr_head")"
+        base_sha="$(git merge-base "${target_ref}" "$mr_head")"
       fi
-      python3 "$script_tmp" check --base "$base_sha" --head "$mr_head" --lifecycle "$LIFECYCLE" --shape "$SHAPE" "${flags[@]}"
+      PR_BODY="${CI_MERGE_REQUEST_DESCRIPTION:-}" python3 "$script_tmp" check \
+        --base "$base_sha" --head "$mr_head" \
+        --lifecycle "$LIFECYCLE" --shape "$SHAPE" \
+        --head-ref "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" --pr-body-env PR_BODY \
+        "${flags[@]}"
 
 # Tier 2 only (approval-only): runs exclusively on protected default-branch
 # schedules or manual web runs using a masked, protected SPEC_LABELS_TOKEN

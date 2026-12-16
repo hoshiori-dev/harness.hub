@@ -79,6 +79,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           LIFECYCLE: "{{LIFECYCLE}}"
           SHAPE: "{{SPEC_SHAPE}}"
           STRICT_HEADINGS_FLAG: "{{STRICT_HEADINGS_FLAG}}"
@@ -88,7 +90,7 @@ jobs:
           if [ -n "$STRICT_HEADINGS_FLAG" ]; then flags+=("$STRICT_HEADINGS_FLAG"); fi
           if [ "$EVENT" = "pull_request" ]; then
             rc=0
-            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" --lifecycle "$LIFECYCLE" --shape "$SHAPE" "${flags[@]}" || rc=$?
+            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" --lifecycle "$LIFECYCLE" --shape "$SHAPE" --head-ref "$HEAD_REF" --pr-body-env PR_BODY "${flags[@]}" || rc=$?
             case "$rc" in
               0) ;;
               1) echo "::warning::Touched feature is awaiting cleanup or task completion; held by checks / spec-ready." ;;
@@ -162,6 +164,8 @@ jobs:
           MODE: ${{ steps.scope.outputs.mode }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           DRAFT: ${{ github.event.pull_request.draft }}
           LIFECYCLE: "{{LIFECYCLE}}"
           SHAPE: "{{SPEC_SHAPE}}"
@@ -187,7 +191,7 @@ jobs:
             if [ "$DRAFT" = "true" ]; then
               draft_flag="--draft"
             fi
-            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" --lifecycle "$LIFECYCLE" --shape "$SHAPE" $draft_flag "${flags[@]}" || rc=$?
+            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" --lifecycle "$LIFECYCLE" --shape "$SHAPE" --head-ref "$HEAD_REF" --pr-body-env PR_BODY $draft_flag "${flags[@]}" || rc=$?
             case "$rc" in
               0) ready="true" ;;
               1) ready="false" ;;

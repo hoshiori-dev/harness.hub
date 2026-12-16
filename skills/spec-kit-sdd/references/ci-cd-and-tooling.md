@@ -39,8 +39,8 @@ even under `keep`, draft state plus `checks / spec-in-progress` already exposes 
 
 | Lifecycle | `combined` (default) | `split` (optional) |
 |---|---|---|
-| **`cleanup` (default)** | PR 1 aligns, implements, runs `converge`, folds to knowledge, and deletes `specs/<feature>/`; passes only once touched feature dirs are deleted on `HEAD` | Pure-spec PR 1 (all changed files inside `specs/`, `done == 0`, 0 clarifications) passes; PR 2 touching code must delete its `specs/<feature>/` before ready (unrelated concurrent split specs on `{{DEFAULT_BRANCH}}` do not block PR 2) |
-| **`keep` (alternative)** | Same PR implements until `tasks.md` has `>= 1` task, `0` open `- [ ]` checkboxes (including `Convergence` phases), and `0` clarifications | Pure-spec PR 1 with `done == 0` passes; implementing PR 2 passes once `tasks.md` reaches 0 open tasks |
+| **`cleanup` (default)** | PR 1 aligns, implements, runs `converge`, folds to knowledge, and deletes `specs/<feature>/`; passes only once touched feature dirs are deleted on `HEAD` | Pure-spec PR 1 (all changed files inside `specs/`, `done == 0`, 0 clarifications) passes; PR 2 touching code binds its active feature via touched `specs/<feature>/` paths, `Spec-Feature: <feature>` in the PR body, `--feature`, or matching PR source branch name (`--head-ref`) and must delete `specs/<feature>/` before ready (unrelated concurrent code-only PRs remain exempt, with `Spec-Feature: none` opting a branch out when not touching `specs/`) |
+| **`keep` (alternative)** | Same PR implements until `tasks.md` has `>= 1` task, `0` open `- [ ]` checkboxes (including `Convergence` phases), and `0` clarifications | Pure-spec PR 1 with `done == 0` passes; implementing PR 2 resolves its active feature the same way (cannot resolve to 0 open tasks on code-only diffs unless bound feature's `tasks.md` is complete) |
 
 ### Trusted execution & withheld readiness
 
@@ -50,7 +50,7 @@ even under `keep`, draft state plus `checks / spec-in-progress` already exposes 
   Stacked PRs targeting non-default branches and `--draft` PRs always report `checks / spec-in-progress` (green) so premature `checks / spec-ready` statuses cannot stick across retargeting.
   Require `checks / spec` (or its summary `gate`) **and** `checks / spec-ready` in the default branch's ruleset.
 - **GitLab (`assets/gitlab/spec-ci.yml`):**
-  Both `spec:check` and automatic `.post` `spec:ready` fetch `$CI_MERGE_REQUEST_TARGET_BRANCH_NAME` to `refs/remotes/origin/mr-target` and run `SPEC_KIT_SCRIPT` extracted via `git show` (requiring `SPEC_KIT_SCRIPT` on the target branch first).
+  Both `spec:check` and automatic `.post` `spec:ready` fetch `$CI_MERGE_REQUEST_TARGET_BRANCH_NAME` from the target project (`$CI_SERVER_PROTOCOL://$CI_SERVER_HOST/$CI_MERGE_REQUEST_PROJECT_PATH.git` via transient `GIT_ASKPASS` for fork MRs, or `origin` for same-project MRs, failing closed rather than falling back to a fork's `origin`) into `refs/remotes/mr-target/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME` and run `SPEC_KIT_SCRIPT` extracted via `git show` (requiring `SPEC_KIT_SCRIPT` on the target branch first).
   Protect `.gitlab-ci.yml`, `.specify/`, and `SPEC_KIT_SCRIPT` via `CODEOWNERS` / maintainer review, and declare `$CI_PIPELINE_SOURCE == "merge_request_event"` inside the root `.gitlab-ci.yml` `workflow: rules:`.
 
 ## 3. Tier 2 Recorded Approval (`spec:pending` / `spec:approved`)

@@ -494,32 +494,129 @@ def heading_problems(
     return problems
 
 
+def _inspect_git_feature(
+    source,
+    specs_dir: str,
+    name: str,
+    head_dirs: dict[str, str],
+    base_dirs: dict[str, str],
+) -> dict:
+    f_path = f"{specs_dir}/{name}"
+    in_head = f_path in head_dirs
+    in_base = f_path in base_dirs
+    blobs = source.blobs("head", f_path) if in_head else {}
+    spec_text = source.text(f"{f_path}/spec.md") if in_head else None
+    plan_text = source.text(f"{f_path}/plan.md") if in_head else None
+    tasks_text = source.text(f"{f_path}/tasks.md") if in_head else None
+    clarifications = clarification_count(spec_text) + clarification_count(plan_text)
+    return {
+        "name": name,
+        "path": f_path,
+        "state": "present" if in_head else "removed",
+        "at_base": in_base,
+        "spec_present": spec_text is not None,
+        "plan_present": plan_text is not None,
+        "clarifications": clarifications,
+        "documents": sorted(blobs),
+        "tasks": task_counts(tasks_text),
+    }
+
+
 def touched_features(source, specs_dir: str) -> list[dict]:
     head_dirs, base_dirs = source.dir_shas("head"), source.dir_shas("base")
-    features: list[dict] = []
-    for name in feature_names(source.changed_paths(), specs_dir):
-        f_path = f"{specs_dir}/{name}"
-        in_head = f_path in head_dirs
-        in_base = f_path in base_dirs
-        blobs = source.blobs("head", f_path) if in_head else {}
-        spec_text = source.text(f"{f_path}/spec.md") if in_head else None
-        plan_text = source.text(f"{f_path}/plan.md") if in_head else None
-        tasks_text = source.text(f"{f_path}/tasks.md") if in_head else None
-        clarifications = clarification_count(spec_text) + clarification_count(plan_text)
-        features.append(
-            {
-                "name": name,
-                "path": f_path,
-                "state": "present" if in_head else "removed",
-                "at_base": in_base,
-                "spec_present": spec_text is not None,
-                "plan_present": plan_text is not None,
-                "clarifications": clarifications,
-                "documents": sorted(blobs),
-                "tasks": task_counts(tasks_text),
-            }
+    return [
+        _inspect_git_feature(source, specs_dir, name, head_dirs, base_dirs)
+        for name in feature_names(source.changed_paths(), specs_dir)
+    ]
+
+
+SPEC_FEATURE_LINE_RE = re.compile(
+    r"^[ \t]*(?:[-*+][ \t]+)?Spec-Feature[ \t]*:[ \t]*(.*?)[ \t]*$",
+    re.IGNORECASE,
+)
+
+
+def _active_head_feature_names(head_dirs: dict[str, str], specs_dir: str) -> list[str]:
+    prefix = f"{specs_dir}/"
+    names: list[str] = []
+    for path in head_dirs:
+        if not path.startswith(prefix):
+            continue
+        name = path[len(prefix) :]
+        if "/" not in name and FEATURE_NAME_RE.match(name):
+            names.append(name)
+    return sorted(names)
+
+
+def _parse_pr_body_features(text: str) -> tuple[list[str], bool]:
+    explicit: list[str] = []
+    declared_none = False
+    for line in non_fenced_lines(text):
+        match = SPEC_FEATURE_LINE_RE.match(line)
+        if not match:
+            continue
+        raw = match.group(1).strip()
+        if not raw:
+            continue
+        tokens = [tok for tok in re.split(r"[\s,]+", raw) if tok]
+        if [t.lower() for t in tokens] == ["none"]:
+            declared_none = True
+            continue
+        for tok in tokens:
+            if tok.lower() == "none":
+                raise Failure("Spec-Feature cannot mix `none` with feature names.")
+            if not FEATURE_NAME_RE.match(tok):
+                raise Failure(f"invalid Spec-Feature name `{tok}`.")
+            if tok not in explicit:
+                explicit.append(tok)
+    return explicit, declared_none
+
+
+def _resolve_split_features(
+    source,
+    specs_dir: str,
+    touched: list[dict],
+    explicit_features: list[str],
+    head_ref: str,
+    pr_body_env: str | None,
+) -> tuple[list[dict], list[str]]:
+    head_dirs, base_dirs = source.dir_shas("head"), source.dir_shas("base")
+    head_active = _active_head_feature_names(head_dirs, specs_dir)
+    touched_by_name = {f["name"]: f for f in touched}
+    body_features: list[str] = []
+    declared_none = False
+    if pr_body_env:
+        body_features, declared_none = _parse_pr_body_features(
+            os.environ.get(pr_body_env, "")
         )
-    return features
+
+    errors: list[str] = []
+    selected: list[str] = []
+    for name in [*explicit_features, *body_features]:
+        if not FEATURE_NAME_RE.match(name):
+            raise Failure(f"invalid --feature name `{name}`.")
+        f_path = f"{specs_dir}/{name}"
+        if f_path not in head_dirs and f_path not in base_dirs:
+            errors.append(
+                f"{name}: declared feature not found under {specs_dir}/ on base or head"
+            )
+            continue
+        if name not in touched_by_name and name not in selected:
+            selected.append(name)
+
+    if not touched and not selected and not declared_none and head_ref:
+        ref_leaf = head_ref.rsplit("/", 1)[-1]
+        for name in head_active:
+            if head_ref == name or ref_leaf == name:
+                if name not in selected:
+                    selected.append(name)
+
+    extra = [
+        _inspect_git_feature(source, specs_dir, name, head_dirs, base_dirs)
+        for name in selected
+        if f"{specs_dir}/{name}" in head_dirs
+    ]
+    return extra, errors
 
 
 def feature_health_problems(
@@ -1415,16 +1512,28 @@ def cmd_check(
         source.check_head_tree()
         features = touched_features(source, specs_dir)
         paths = source.changed_paths()
+        extra_features: list[dict] = []
+        if args.shape == "split":
+            extra_features, ref_errors = _resolve_split_features(
+                source,
+                specs_dir,
+                features,
+                list(args.feature or []),
+                (args.head_ref or "").strip(),
+                args.pr_body_env,
+            )
+            errors.extend(ref_errors)
+        all_checked = [*features, *extra_features]
         errors.extend(
             feature_health_problems(
-                features,
+                all_checked,
                 source,
                 specs_dir,
                 strict_headings=args.strict_headings,
                 ignore_clarifications=args.ignore_clarifications,
             )
         )
-        present_features = [f for f in features if f["state"] == "present"]
+        present_features = [f for f in all_checked if f["state"] == "present"]
         specify_changed = any(p.startswith(f"{specify_dir}/") for p in paths)
         if present_features or specify_changed:
             const_text = source.text(f"{specify_dir}/{CONSTITUTION_REL}")
@@ -1717,6 +1826,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--ignore-clarifications",
         action="store_true",
         help="do not fail on [NEEDS CLARIFICATION] markers",
+    )
+    p_check.add_argument(
+        "--feature",
+        action="append",
+        help="explicit feature directory under specs/ to gate in split mode (repeatable)",
+    )
+    p_check.add_argument(
+        "--head-ref",
+        help="PR source branch name used in split code-only PRs when matching an active feature",
+    )
+    p_check.add_argument(
+        "--pr-body-env",
+        type=checked(re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"), "environment variable name"),
+        help="environment variable holding untrusted PR body text for Spec-Feature lookup",
     )
     add_output(p_check)
     p_check.set_defaults(func=cmd_check)
