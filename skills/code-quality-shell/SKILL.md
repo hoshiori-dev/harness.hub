@@ -1,14 +1,15 @@
 ---
 name: code-quality-shell
 description: >-
-  [HARNESS.md] A composable Shell and Bash code-quality harness design
-  covering Google Shell Style Guide defaults, strict POSIX sh alternatives,
-  shfmt formatting, shellcheck static analysis, syntax checks, script and
-  function headers, EditorConfig LF enforcement, Git hooks, and CI gates.
-  Leaves shell unit testing, secret scanning, sandboxing, and branching open.
+  [Harness Markdown] Composable Shell and Bash code-quality harness covering
+  Google Shell Style Guide defaults, strict POSIX sh fallback, shfmt
+  formatting, shellcheck linting, bash -n syntax checks, LF line endings,
+  hooks, and CI gates, leaving shell unit tests and branching open. Use when
+  designing or auditing shell quality gates; not for writing routine shell
+  scripts.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

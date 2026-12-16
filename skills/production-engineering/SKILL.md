@@ -1,19 +1,16 @@
 ---
 name: production-engineering
 description: >-
-  [HARNESS.md] A full agent harness for a production codebase maintained by a
-  team for years, where a wrong change can reach users, data, or money, and
-  coding agents work task by task with review in between or partly unattended.
-  Hosted on GitHub or GitLab. Covers all seven layers: an isolated environment
-  with scoped credentials and a tool inventory, a short entrypoint with routed
-  knowledge files, fast and full verification an agent can run itself,
-  pre-commit and CI gates behind one summary check, a written permission
-  policy with a protected default branch and squash merges,
-  specification-driven completion with recorded approval, and drift control
-  with a harness self-check.
+  [Harness Markdown] Full seven-layer agent harness for a long-lived
+  production codebase where a wrong change affects users, data, or money, and
+  agents work with review between tasks or partly unattended. Covers isolated
+  environments, routed knowledge, two-speed verification, pre-commit/CI gates,
+  reversibility-based authority, spec-driven completion, and drift control. Use
+  when designing or auditing a production repository harness; not for
+  throwaway prototypes or routine feature coding.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

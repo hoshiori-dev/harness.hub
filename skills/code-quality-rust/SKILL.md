@@ -1,16 +1,14 @@
 ---
 name: code-quality-rust
 description: >-
-  [HARNESS.md] A composable code-quality harness design for Rust 2024
-  repositories. Governs the Official Rust Style Guide and API Guidelines,
-  rustfmt formatting, Cargo.toml [lints] and Clippy rules, cargo check and
-  RUSTDOCFLAGS doc verification, #[expect] anti-suppression, EditorConfig,
-  lefthook Git hooks, and GitHub Actions or GitLab CI quality gates, leaving
-  testing, secrets, releases, sandboxing, and general AGENTS.md budgets to
-  companion designs.
+  [Harness Markdown] Composable code-quality harness for Rust 2024 crates and
+  workspaces. Covers rustfmt, Cargo.toml [lints] and Clippy rules, cargo check
+  and RUSTDOCFLAGS doc gates, #[expect] anti-suppression, lefthook hooks, and
+  CI gates, leaving tests, secrets, and releases open. Use when designing or
+  auditing Rust static quality gates; not for routine Rust crate development.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 

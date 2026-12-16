@@ -1,4 +1,4 @@
-// `just hub-check`: every entry under skills/ against the HARNESS.md format
+// `just hub-check`: every entry under skills/ against the Harness Markdown format
 // and the hub's own entry rules, and no other SKILL.md visible to installers.
 //
 // Usage: node scripts/check_hub.ts [<repo root>]

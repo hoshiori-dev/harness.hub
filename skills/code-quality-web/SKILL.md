@@ -1,17 +1,15 @@
 ---
 name: code-quality-web
 description: >-
-  [HARNESS.md] A composable Web and Node.js code quality harness design covering
-  formatting, linting, TypeScript and JSDoc type checking, TSDoc and inline
-  comment conventions, agent clean-code discipline, EditorConfig, Git hooks,
-  and GitHub Actions or GitLab CI quality gates across TS, JS, JSX/TSX, HTML,
-  and CSS/SCSS. Defaults to Biome v2 (v2 schema), strict tsc, lefthook hooks,
-  and an explicit framework decision tree for Oxlint or ESLint v10 Flat Config,
-  leaving tests, secret scanning, deployment, sandboxing, and general repository
-  budgets to companion designs.
+  [Harness Markdown] Composable Web and Node.js code-quality harness across
+  TS, JS, JSX/TSX, HTML, and CSS/SCSS. Covers Biome v2 defaults, strict tsc,
+  Oxlint or ESLint v10 Flat Config decision tree, TSDoc/JSDoc, lefthook
+  hooks, and CI gates, leaving tests, secrets, and general budgets open. Use
+  when designing or auditing web/Node static quality gates; not for routine
+  frontend or API feature coding.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 
