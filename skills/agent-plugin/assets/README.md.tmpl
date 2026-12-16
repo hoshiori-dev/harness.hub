@@ -1,0 +1,204 @@
+<div align="center">
+
+<!-- OPTIONAL: keep if you ship assets/icon.png (Agent Plugins v1.1.0); delete otherwise -->
+<img src="assets/icon.png" alt="" width="128" height="128" />
+
+<h1>&lt;Plugin Name&gt;</h1>
+
+<!-- Keep to ONE short line matching the GitHub/GitLab repository description -->
+<p><strong>&lt;One-line summary of what this plugin does, matching the repo description.&gt;</strong></p>
+
+<!-- Keep all badges on ONE line with alt="" and title="..." so GitHub/GitLab render them horizontally without duplicate captions.
+     Only include the dynamic Release badge after your first tagged release. -->
+<p><a href="https://agent-plugins.org"><img src="https://img.shields.io/badge/Agent_Plugins-v1.0.0-162133?style=flat-square" alt="" title="Agent Plugins v1.0.0" /></a>&nbsp;<img src="https://img.shields.io/badge/clients-Codex_%C2%B7_Antigravity-1E293B?style=flat-square" alt="" title="Supported Clients" />&nbsp;<!-- OPTIONAL after first release: <a href="https://github.com/<owner>/<repo>/releases"><img src="https://img.shields.io/github/v/release/<owner>/<repo>?style=flat-square&color=4A5568" alt="" title="Latest Release" /></a>&nbsp; --><a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2B6CB0?style=flat-square" alt="" title="Apache-2.0 License" /></a></p>
+
+<!-- OPTIONAL: keep if you maintain a localized mirror packaged in dist; delete otherwise -->
+<p><strong>English</strong> &nbsp;&middot;&nbsp; <a href="README.zh.md">简体中文</a></p>
+
+<!-- Update the third anchor to match the Why/How heading you choose below -->
+<p><a href="#installation">Installation</a> &nbsp;&middot;&nbsp; <a href="#entry-points--scenarios">Entry Points &amp; Scenarios</a> &nbsp;&middot;&nbsp; <a href="#why-how-heading">&lt;Why / How&gt;</a> &nbsp;&middot;&nbsp; <a href="#whats-included">What's Included</a></p>
+
+</div>
+
+---
+
+&lt;1–2 short paragraphs in plain prose: what problem this plugin solves, what it does for the reader, and (if easily confused with something else) what it is not.&gt;
+
+## Installation
+
+<!-- Keep every install command in its own standalone single-line code block so users can copy each step with one click.
+     Order clients by Agent Plugins spec support: Codex -> Antigravity -> other spec-compliant hosts -> Claude Code last. -->
+
+### Codex
+
+<!-- Keep these commands when shipping .agents/plugins/marketplace.json; for portable-floor-only repos without a marketplace manifest, document direct skill/repo loading instead of `codex plugin marketplace add`. -->
+
+Add the marketplace:
+
+```sh
+codex plugin marketplace add <owner>/<repo>
+```
+
+Enable the plugin:
+
+```sh
+codex plugin add <plugin-name>@<marketplace-name>
+```
+
+### Antigravity
+
+```sh
+agy plugin install https://github.com/<owner>/<repo>
+```
+
+<!-- OPTIONAL: Other Agent Plugins v1.0.0 clients (e.g. ChatGPT, offline release ZIP, or standalone per-skill ZIPs) -->
+### Other Agent Plugins Clients
+
+Install directly from `https://github.com/<owner>/<repo>` or import a release archive (`<plugin-name>-<version>.zip`) in any Agent Plugins v1.0.0 host.
+
+### Claude Code
+
+<!-- OPTION A — keep if this repo ships generated .claude-plugin/ manifests; delete OPTION B -->
+```text
+/plugin install <plugin-name> --marketplace <owner>/<repo>
+```
+
+<details>
+<summary>Using Claude Code earlier than 2.1.275? (2 steps)</summary>
+
+Add the marketplace first:
+
+```text
+/plugin marketplace add <owner>/<repo>
+```
+
+Then install the plugin:
+
+```text
+/plugin install <plugin-name>@<marketplace-name>
+```
+
+</details>
+
+<!-- OPTION B — keep instead of OPTION A if this repo targets the portable v1.0.0 floor without Claude Code adapters
+> [!WARNING]
+> **Claude Code is not currently recommended.**
+> This plugin targets the portable Agent Plugins v1.0.0 floor without client-specific adapters.
+
+<details>
+<summary>Manual installation for Claude Code (unofficial)</summary>
+
+Clone the repository:
+
+```sh
+git clone https://github.com/<owner>/<repo>.git
+```
+
+Create the Claude Code skills directory:
+
+```sh
+mkdir -p ~/.claude/skills
+```
+
+Copy the skills into `~/.claude/skills/` (or project-local `.claude/skills/`):
+
+```sh
+cp -R <repo>/skills/* ~/.claude/skills/
+```
+
+</details>
+-->
+
+<!-- OPTIONAL: keep if bundled scripts or MCP servers require external runtimes; delete if pure Markdown skills -->
+> [!NOTE]
+> **Requirements:** &lt;Runtime, e.g. Python 3.10+ / `uv` or Node.js &gt;= 20&gt; for bundled scripts; &lt;optional dependency&gt; is optional and used only for &lt;capability&gt;.
+
+## Entry Points & Scenarios
+
+<!-- Explain how users directly invoke the main entries (command syntax or explicit prompt naming) before listing scenarios. -->
+
+### Explicit Entry Points
+
+| Entry | How to invoke | When to call it directly | What you get |
+| :--- | :--- | :--- | :--- |
+| [`<entry-skill-1>`](skills/<entry-skill-1>/SKILL.md) | `<command or prompt trigger>` | &lt;Starting situation&gt; | &lt;Concrete deliverable&gt; |
+| [`<entry-skill-2>`](skills/<entry-skill-2>/SKILL.md) | `<command or prompt trigger>` | &lt;Starting situation&gt; | &lt;Concrete deliverable&gt; |
+
+### Typical Scenarios
+
+| Scenario | What to ask your agent |
+| :--- | :--- |
+| **&lt;Scenario 1&gt;** | *"&lt;Realistic prompt a user would actually type.&gt;"* |
+| **&lt;Scenario 2&gt;** | *"&lt;Realistic prompt a user would actually type.&gt;"* |
+| **&lt;Scenario 3&gt;** | *"&lt;Realistic prompt a user would actually type.&gt;"* |
+
+### When to Use vs. Skip
+
+| Best fit when… | Skip when… |
+| :--- | :--- |
+| **&lt;Good fit 1&gt;** — &lt;Concrete condition and payoff.&gt; | **&lt;Skip case 1&gt;** — &lt;Why this plugin is overkill or wrong here.&gt; |
+| **&lt;Good fit 2&gt;** — &lt;Concrete condition and payoff.&gt; | **&lt;Skip case 2&gt;** — &lt;Why this plugin is overkill or wrong here.&gt; |
+| **&lt;Good fit 3&gt;** — &lt;Concrete condition and payoff.&gt; | **&lt;Skip case 3&gt;** — &lt;Why this plugin is overkill or wrong here.&gt; |
+
+<!-- OPTIONAL: include a Mermaid workflow diagram when the plugin has multiple stages or cooperating entries -->
+```mermaid
+flowchart LR
+    A["1. <entry-skill-1><br/>(<short label>)"] --> B["2. <entry-skill-2><br/>(<short label>)"]
+    B --> C["3. <entry-skill-3><br/>(<short label>)"]
+```
+
+> [!TIP]
+> &lt;One practical shortcut, e.g., how to jump straight into a later stage or try a single skill on its own.&gt;
+
+<!-- Choose an approachable, concrete heading with "Why" or "How" (e.g. "Why It Works This Way", "Why Prototypes Stay Isolated", "How Design and Code Stay Separate"). Avoid heavy terms like "Philosophy". -->
+## &lt;Why / How Heading&gt;
+
+&lt;Explain why this plugin exists and the 2–4 design choices behind it. Focus on real trade-offs and boundaries—what stays isolated, what the plugin refuses to automate, and why the workflow is shaped this way.&gt;
+
+- **&lt;Choice 1&gt;:** &lt;Why this choice matters and what failure mode it prevents.&gt;
+- **&lt;Choice 2&gt;:** &lt;Why this choice matters and what failure mode it prevents.&gt;
+- **&lt;Choice 3&gt;:** &lt;Why this choice matters and what failure mode it prevents.&gt;
+
+## What's Included
+
+### Skills
+
+| Skill | Invocation | Purpose | Scripts / Outputs |
+| :--- | :--- | :--- | :--- |
+| [`<entry-skill-1>`](skills/<entry-skill-1>/SKILL.md) | User-invoked / Model-invoked | &lt;One-line purpose.&gt; | &lt;`script.py` or `—`&gt; |
+| [`<entry-skill-2>`](skills/<entry-skill-2>/SKILL.md) | Model-invoked | &lt;One-line purpose.&gt; | &lt;`script.py` or `—`&gt; |
+
+<!-- OPTIONAL: if the plugin ships many supporting/internal model-invoked skills (10+), place them in a collapsible group to keep the page scannable:
+<details>
+<summary><strong>Supporting skills (auto-invoked by the agent)</strong></summary>
+
+| Skill | Invocation | Purpose |
+| :--- | :--- | :--- |
+| [`<helper-skill>`](skills/<helper-skill>/SKILL.md) | Model-invoked | &lt;One-line purpose.&gt; |
+
+</details>
+-->
+
+<!-- OPTIONAL: keep if the plugin ships MCP servers or client-specific components (e.g., packaged agents); delete otherwise -->
+### Additional Components
+
+- **MCP servers / Client-specific agents:** &lt;Briefly note what ships, which clients load it, and what other clients fall back to.&gt;
+
+<details>
+<summary><strong>Development &amp; Contributing</strong></summary>
+
+<!-- Use full GitHub/GitLab URLs for repo-only files (AGENTS.md, CONTRIBUTING.md, spec/) so packaged release archives contain zero broken relative links. -->
+
+Run local checks from the repository root:
+
+```sh
+just check
+```
+
+See [`AGENTS.md`](https://github.com/<owner>/<repo>/blob/main/AGENTS.md) and [`CONTRIBUTING.md`](https://github.com/<owner>/<repo>/blob/main/CONTRIBUTING.md) for development conventions and contribution rules.
+
+</details>
+
+## License
+
+Apache-2.0 — see [LICENSE](LICENSE).

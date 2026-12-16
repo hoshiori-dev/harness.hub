@@ -7,6 +7,7 @@ tags:
 based-on:
   - https://github.com/hoshiori-dev/harness.md
   - https://github.com/hoshiori-dev/pro-designer
+  - https://github.com/hoshiori-dev/prototype-driven-development
   - https://github.com/ryan-minato/skills/tree/main/skills/core/great-skill-writing
   - https://github.com/ryan-minato/skills/tree/main/skills/core/agentic-writing
 ---
@@ -72,6 +73,9 @@ Before generating files from [SKILL.md](SKILL.md), settle six choices with your 
   specification lifetime (`spec-anchored` vs. `spec-first`), shipped-surface vs. spec-less boundaries,
   two-tier catalog and 1-to-1 component specs, proposal/delta/design/tasks artifact roles,
   two-gate approval, freezing, and drift resolution.
+- [Human-Facing Plugin README Design](references/readme-design.md) and [Copy-Paste Plugin README Template](assets/README.md.tmpl):
+  audience-first README order (summary, client-ordered single-line install blocks, explicit entry points and scenarios,
+  approachable `Why`/`How` rationale, component links, and license), horizontal badge rules, and packaged-README link boundaries.
 - [Threat Model, Typical Uses, and Code Review](references/threat-model-and-review.md):
   two trust zones, good-faith floor-tier reading standard vs. hostile outside inputs,
   component typical-use and threat-model matrix, review shapes, clean-context briefing,

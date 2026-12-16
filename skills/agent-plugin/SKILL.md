@@ -167,6 +167,14 @@ scripts/                          internal generators, validators, archive build
   followed by `publish` (gated on a due release, re-verifying SemVer tag order, holding release-write scope only).
   Pin external CI actions and downloaded tools by immutable revision or SHA-256 checksum.
 
+- **Human-facing plugin README and link boundary:**
+  order `README.md` (and any localized mirror) for human installers rather than internal mechanics:
+  short one-line header matching the repository description, one-line horizontal badges (`alt=""` + `title`),
+  short summary, **Installation** first (Codex -> Antigravity -> other Agent Plugins clients -> Claude Code last, with each command in its own single-line code block),
+  explicit entry points and scenarios, an approachable `Why` / `How` section, **What's Included** with `skills/<name>/SKILL.md` links, and **License**.
+  Keep relative links inside packaged `README*` files strictly within the release archive boundary and use full URLs for repo-only files (`AGENTS.md`, `CONTRIBUTING.md`).
+  Read [references/readme-design.md](references/readme-design.md) and adapt [assets/README.md.tmpl](assets/README.md.tmpl).
+
 Read [references/client-compatibility.md](references/client-compatibility.md)
 for client-scope trade-offs, adapter generation rules, archive boundaries, release trigger patterns,
 the compatibility watch register, and local CLI validation.
@@ -331,6 +339,8 @@ Design patterns here were distilled from:
 - `hoshiori-dev/pro-designer` (<https://github.com/hoshiori-dev/pro-designer>) — portable-floor-only scope,
   skill-root relative `scripts/` paths, post-`openspec update` internal-marker preservation,
   zip allowlist and packaged `README*` link checks, per-skill archives, and two-stage tag-verified publishing.
+- `hoshiori-dev/prototype-driven-development` (<https://github.com/hoshiori-dev/prototype-driven-development>) — multi-client portable floor with generated adapters,
+  zero-dependency stdlib Python scripts, deterministic archive allowlists, and human-first plugin README structure.
 - `ryan-minato/skills` (`great-skill-writing`, <https://github.com/ryan-minato/skills/tree/main/skills/core/great-skill-writing>) — value test, upfront trigger scanning, pruning, deferred optional imports,
   2-of-3 floor-tier evaluation, and failure-mode diagnosis.
 - `ryan-minato/skills` (`agentic-writing`, <https://github.com/ryan-minato/skills/tree/main/skills/core/agentic-writing>) — loading-frequency splits, leading words, keeping *why* on judgement rules,
