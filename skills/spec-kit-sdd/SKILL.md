@@ -1,18 +1,17 @@
 ---
 name: spec-kit-sdd
 description: >-
-  [HARNESS.md] A composable, single-topic agent harness design for GitHub Spec Kit
-  Spec-Driven Development (SDD) and its CI/CD readiness gates. Grounds the harness
-  in Spec Kit's Power Inversion and Constitution Check model, keeps constitution.md
-  as a thin situational routing table backed by project knowledge by default (with
-  native full constitution as an alternative), confirms plan-blueprint vs. free task
-  permissions across spec/plan/data-model/contracts/tasks, defaults to post-converge
-  in-PR knowledge folding and feature cleanup with native keep-snapshots optional,
-  enforces clarifier/analyze/converge quality gates, and bundles stdlib tooling and
-  read-only or approval-locked CI templates, leaving general repository layers open.
+  [Harness Markdown] A composable, single-topic agent harness design for GitHub
+  Spec Kit Spec-Driven Development (SDD) and its CI/CD readiness gates. Grounds
+  constitution.md as a thin routing table backed by project knowledge by default
+  (or native full constitution), splits plan/data-model/contracts vs. free task
+  permissions, defaults to post-converge cleanup with optional snapshots, enforces
+  clarify/analyze/converge gates, and bundles stdlib tooling and read-only or
+  approval-locked CI templates. Use when designing or auditing a Spec Kit SDD
+  harness; not for executing individual feature changes.
 license: Apache-2.0
 metadata:
-  type: harness-design
+  type: harness-markdown
   version: "1.0.0"
 ---
 
