@@ -1,0 +1,34 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "harness-hub",
+  "version": "0.1.0",
+  "description": "Ready-to-use Harness Markdown designs: each skill is an agent harness design, or one part of a harness, written for one kind of project. A reference to weigh while a project's own harness is designed, never a set of commands.",
+  "author": {
+    "name": "hoshiori-dev",
+    "url": "https://github.com/hoshiori-dev"
+  },
+  "homepage": "https://hoshiori-dev.github.io/harness.hub/",
+  "repository": "https://github.com/hoshiori-dev/harness.hub",
+  "license": "Apache-2.0",
+  "keywords": [
+    "agent-plugins",
+    "harness",
+    "harness-md",
+    "agents-md",
+    "agent-skills",
+    "claude-code",
+    "codex",
+    "antigravity"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Harness Hub",
+        "shortDescription": "Ready-to-use Harness Markdown designs: each skill is an agent harness design, or one part of a harness, written for one kind of project.",
+        "developerName": "hoshiori-dev",
+        "category": "Productivity",
+        "websiteURL": "https://hoshiori-dev.github.io/harness.hub/"
+      }
+    }
+  }
+}
