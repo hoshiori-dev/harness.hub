@@ -241,7 +241,16 @@ for (const [path, content] of [...expected].sort()) {
     continue;
   }
   const full = join(root, path);
-  const current = exists(full) && lstatSync(full).isFile() ? readText(full) : null;
+  if (exists(full) && !lstatSync(full).isFile()) {
+    findings.add({
+      file: path,
+      rule: "gen-not-file",
+      problem: "exists and is not a regular file.",
+      fix: "remove it and run `just gen`.",
+    });
+    continue;
+  }
+  const current = exists(full) ? readText(full) : null;
   if (current === content) continue;
   if (flags.has("--check")) {
     findings.add({
@@ -252,15 +261,6 @@ for (const [path, content] of [...expected].sort()) {
           ? "generated file is missing."
           : "generated file differs from its sources.",
       fix: "run `just gen` and commit the result.",
-    });
-    continue;
-  }
-  if (exists(full) && !lstatSync(full).isFile()) {
-    findings.add({
-      file: path,
-      rule: "gen-not-file",
-      problem: "exists and is not a regular file.",
-      fix: "remove it and run `just gen`.",
     });
     continue;
   }

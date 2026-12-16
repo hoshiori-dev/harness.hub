@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeTree, runScript } from "./lib/testing.ts";
@@ -123,4 +123,14 @@ test("gen rejects symlinked output manifests and parent directories in both chec
   }
   assert.equal(readFileSync(join(outside, "external-plugin.json"), "utf8"), "ORIGINAL\n");
   assert.equal(readFileSync(join(outside, "dir/marketplace.json"), "utf8"), "DIR_ORIGINAL\n");
+});
+
+test("gen reports gen-not-file when a directory sits at a generated manifest path", () => {
+  const root = makeTree({ "plugin.json": `${JSON.stringify(MANIFEST, null, 2)}\n` });
+  mkdirSync(join(root, ".claude-plugin/plugin.json"), { recursive: true });
+  for (const args of [["--check"], []]) {
+    const result = runScript("gen.ts", args, root);
+    assert.equal(result.code, 1, result.output);
+    assert.match(result.output, /\.claude-plugin\/plugin\.json: gen-not-file:/);
+  }
 });
