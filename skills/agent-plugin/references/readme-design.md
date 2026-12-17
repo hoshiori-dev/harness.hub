@@ -20,8 +20,10 @@ Keep internal harness mechanics out of the main flow and order sections by how a
 5. **Approachable `Why` / `How` section:**
    explains why the plugin was built and the boundaries it enforces, using friendly, concrete headings (such as *Why It Works This Way*, *Why Prototypes Stay Isolated*, or *How Design and Code Stay Separate*—avoid heavy titles like *Philosophy* or *哲学*).
 6. **`## What's Included`:**
-   full skill table linking `skills/<name>/SKILL.md` (collapsing large sets of auto-invoked helper skills under `<details>` when helpful), additional components (such as client-specific agents or MCP servers), and a collapsed `<details>` block for development checks.
-7. **`## License`:**
+   full skill table linking `skills/<name>/SKILL.md` (collapsing large sets of auto-invoked helper skills under `<details>` when helpful), plus additional components (such as client-specific agents or MCP servers).
+7. **`## Development & Contributing`:**
+   a peer top-level section with the local verification command and full repository URLs for internal docs such as `AGENTS.md` and `CONTRIBUTING.md`.
+8. **`## License`:**
    license identifier and `[LICENSE](LICENSE)` link.
 
 ## Client ordering and copyable install blocks

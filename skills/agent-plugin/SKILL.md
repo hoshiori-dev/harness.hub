@@ -171,7 +171,7 @@ scripts/                          internal generators, validators, archive build
   order `README.md` (and any localized mirror) for human installers rather than internal mechanics:
   short one-line header matching the repository description, one-line horizontal badges (`alt=""` + `title`),
   short summary, **Installation** first (Codex -> Antigravity -> other Agent Plugins clients -> Claude Code last, with each command in its own single-line code block),
-  explicit entry points and scenarios, an approachable `Why` / `How` section, **What's Included** with `skills/<name>/SKILL.md` links, and **License**.
+  explicit entry points and scenarios, an approachable `Why` / `How` section, **What's Included** with `skills/<name>/SKILL.md` links, **Development & Contributing** as a peer section, and **License**.
   Keep relative links inside packaged `README*` files strictly within the release archive boundary and use full URLs for repo-only files (`AGENTS.md`, `CONTRIBUTING.md`).
   Read [references/readme-design.md](references/readme-design.md) and adapt [assets/README.md.tmpl](assets/README.md.tmpl).
 
