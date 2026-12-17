@@ -1,0 +1,227 @@
+# Starter GitHub Actions workflow for Spec Kit validation and withheld readiness
+# gate (Baseline default, and the read-only half of Tier 2).
+#
+# Copy to `.github/workflows/spec-checks.yml` (or merge `spec`,
+# `readiness-verdict`, and `spec-ready` into your existing `checks.yml`, adding
+# ONLY `spec` to any summary `gate` job's `needs:` — never `readiness-verdict`
+# or `spec-ready`).
+#
+# Require `checks / spec` (or its required summary) AND `checks / spec-ready`
+# in the default branch's ruleset.
+# Tamper-resistance note: GitHub Actions runs `pull_request` workflows from
+# the PR's merge commit, so protect `.github/workflows/` and `scripts/` with
+# CODEOWNERS / required maintainer review (plus GitHub's fork workflow approval
+# policy for outside contributors).
+#
+# Replace every `{{...}}` placeholder before committing and verify with:
+#   grep -rn '{{[A-Z]' .github/workflows/
+
+name: spec-checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
+  push:
+    branches: ["{{DEFAULT_BRANCH}}"]
+
+permissions: {}
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PAGER: "cat"
+  NO_COLOR: "1"
+
+jobs:
+  spec:
+    name: checks / spec
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: "actions/checkout@{{CHECKOUT_SHA}}"
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: changed
+        name: Check whether Spec Kit paths changed
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          SPEC_PATH_REGEX: '{{SPEC_PATH_REGEX}}'
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff -z --name-only --no-renames "$BASE...$HEAD" > "$RUNNER_TEMP/changed.txt"
+          rc=0
+          grep -zEq "$SPEC_PATH_REGEX" "$RUNNER_TEMP/changed.txt" || rc=$?
+          case "$rc" in
+            0) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "No Spec Kit paths changed; skipping." ;;
+            *) exit "$rc" ;;
+          esac
+
+      # Optional: add a pinned runtime setup step conditioned on
+      # `steps.changed.outputs.run == 'true'` if your adapted script needs a
+      # runtime other than runner-installed Python 3.
+
+      - if: steps.changed.outputs.run == 'true'
+        name: Check Spec Kit snapshot structure and markers
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          LIFECYCLE: "{{LIFECYCLE}}"
+          SHAPE: "{{SPEC_SHAPE}}"
+          STRICT_HEADINGS_FLAG: "{{STRICT_HEADINGS_FLAG}}"
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ -n "$STRICT_HEADINGS_FLAG" ]; then flags+=("$STRICT_HEADINGS_FLAG"); fi
+          if [ "$EVENT" = "pull_request" ]; then
+            rc=0
+            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" --lifecycle "$LIFECYCLE" --shape "$SHAPE" --head-ref "$HEAD_REF" --pr-body-env PR_BODY "${flags[@]}" || rc=$?
+            case "$rc" in
+              0) ;;
+              1) echo "::warning::Touched feature is awaiting cleanup or task completion; held by checks / spec-ready." ;;
+              *) exit "$rc" ;;
+            esac
+          else
+            {{SPEC_CHANGES_COMMAND}} check --all --lifecycle "$LIFECYCLE" --shape "$SHAPE" "${flags[@]}"
+          fi
+
+  readiness-verdict:
+    # Evaluates the BASE branch's copy of `spec_kit_features` over fetched git
+    # objects without checking out PR code, preventing a PR from weakening its
+    # own task-readiness gate. Never add this job to a summary gate's `needs:`.
+    name: checks / readiness-verdict
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.verdict.outputs.ready }}
+    steps:
+      - id: scope
+        name: Scope readiness gate to default-branch targets and pushes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "push" ]; then
+            echo "mode=push" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" = "$DEFAULT_BRANCH" ]; then
+            echo "mode=pr-held" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=pr-stacked" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.scope.outputs.mode == 'push'
+        uses: "actions/checkout@{{CHECKOUT_SHA}}"
+        with:
+          persist-credentials: false
+
+      - if: steps.scope.outputs.mode == 'pr-held'
+        uses: "actions/checkout@{{CHECKOUT_SHA}}"
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - if: steps.scope.outputs.mode == 'pr-held'
+        name: Fetch pull request head objects without checking them out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          askpass="$(mktemp)"
+          trap 'rm -f "$askpass"' EXIT
+          printf '#!/bin/sh\ncase "$1" in *Username*) printf x-access-token;; *) printf "%s" "$GH_TOKEN";; esac\n' > "$askpass"
+          chmod 700 "$askpass"
+          GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$askpass" \
+            git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
+
+      # Optional: if your adapted script needs a runtime other than runner
+      # Python 3, install that pinned runtime here (conditioned on
+      # `steps.scope.outputs.mode != 'pr-stacked'`).
+
+      - id: verdict
+        name: Compute readiness verdict
+        env:
+          MODE: ${{ steps.scope.outputs.mode }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          LIFECYCLE: "{{LIFECYCLE}}"
+          SHAPE: "{{SPEC_SHAPE}}"
+          STRICT_HEADINGS_FLAG: "{{STRICT_HEADINGS_FLAG}}"
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ -n "$STRICT_HEADINGS_FLAG" ]; then flags+=("$STRICT_HEADINGS_FLAG"); fi
+          rc=0
+          if [ "$MODE" = "pr-stacked" ]; then
+            # Withhold `checks / spec-ready` on stacked PRs so retargeting onto
+            # the default branch cannot inherit a passing verdict on `head.sha`.
+            ready="false"
+          elif [ "$MODE" = "push" ]; then
+            {{SPEC_CHANGES_COMMAND}} check --all --lifecycle "$LIFECYCLE" --shape "$SHAPE" "${flags[@]}" || rc=$?
+            case "$rc" in
+              0) ready="true" ;;
+              1) ready="false" ;;
+              *) exit "$rc" ;;
+            esac
+          elif [ "$MODE" = "pr-held" ]; then
+            draft_flag=""
+            if [ "$DRAFT" = "true" ]; then
+              draft_flag="--draft"
+            fi
+            {{SPEC_CHANGES_COMMAND}} check --base "$BASE" --head "$HEAD" --lifecycle "$LIFECYCLE" --shape "$SHAPE" --head-ref "$HEAD_REF" --pr-body-env PR_BODY $draft_flag "${flags[@]}" || rc=$?
+            case "$rc" in
+              0) ready="true" ;;
+              1) ready="false" ;;
+              *) exit "$rc" ;;
+            esac
+          else
+            echo "Unexpected scope mode: $MODE" >&2
+            exit 2
+          fi
+          case "$ready" in
+            true|false) echo "ready=${ready}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Invalid verdict output: $ready" >&2; exit 2 ;;
+          esac
+
+  spec-ready:
+    # Configure the branch ruleset to require `checks / spec-ready` (never
+    # `checks / spec-in-progress`). While tasks remain open or draft, this job
+    # passes under `checks / spec-in-progress`, keeping CI green while holding merge.
+    name: ${{ needs.readiness-verdict.outputs.ready == 'true' && 'checks / spec-ready' || 'checks / spec-in-progress' }}
+    needs: readiness-verdict
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          READY: ${{ needs.readiness-verdict.outputs.ready }}
+        run: |
+          set -euo pipefail
+          if [ "$READY" = "true" ]; then
+            echo "Spec Kit readiness gate satisfied."
+          else
+            echo "Awaiting task completion or ready state; see checks / readiness-verdict."
+          fi

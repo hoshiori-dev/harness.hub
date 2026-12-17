@@ -1,0 +1,217 @@
+# Starter fork-safe GitHub Actions workflow for Spec Kit Tier 2 approval labels:
+# hash-bound `approval` mode (`spec:pending`, `spec:approved`, plus optional
+# `spec:skipped`). Omit completely for zero-write-token Baseline setups.
+#
+# Copy to `.github/workflows/spec-labels.yml`. Security invariants:
+#   - Never checks out, fetches, installs dependencies from, or runs PR code.
+#   - Always checks out `github.event.repository.default_branch`.
+#   - Passes all PR event inputs through `env:`, never inside `run:` expressions.
+#   - Every deciding step sets `timeout-minutes` strictly shorter than the job's
+#     `timeout-minutes: 10` so `if: failure()` always runs on hang or crash.
+#   - `workflow_dispatch` reconciles missed webhook events and never approves.
+#
+# Replace every `{{...}}` placeholder before committing and verify with:
+#   grep -rn '{{[A-Z]' .github/workflows/
+
+name: spec-labels
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled, edited]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: "Pull request number to reconcile (cannot record approval)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: "spec-labels-${{ github.event.pull_request.number || inputs.number }}"
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  labels:
+    name: spec / labels
+    if: >-
+      (github.event_name == 'pull_request_target' && github.actor != 'dependabot[bot]') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      DISPATCH_NUMBER: ${{ inputs.number }}
+      ACTION: ${{ github.event.action }}
+      LABEL: ${{ github.event.label.name }}
+      SENDER: ${{ github.event.sender.login }}
+      EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+      EVENT_ID: "${{ github.run_id }}-${{ github.run_attempt }}"
+    steps:
+      - uses: "actions/checkout@{{CHECKOUT_SHA}}"
+        timeout-minutes: 1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # Optional: if your adapted script needs a runtime other than runner
+      # Python 3, add a pinned setup step here with an explicit
+      # `timeout-minutes:` so total step timeouts stay strictly below 10.
+
+      - name: Snapshot PR state via REST API
+        timeout-minutes: 4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          number="${PR_NUMBER:-${DISPATCH_NUMBER}}"
+          if ! [[ "${number}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid pull request number: '${number}'" >&2
+            exit 2
+          fi
+          approver_args=()
+          if [ "$ACTION" = "labeled" ] && [ "$LABEL" = "spec:approved" ] && [[ "$SENDER" != *"[bot]" ]]; then
+            approver_args=(--approver "$SENDER")
+          fi
+          {{SPEC_CHANGES_COMMAND}} snapshot \
+            --repo "$REPO" \
+            --pr "$number" \
+            "${approver_args[@]}" \
+            --output "$RUNNER_TEMP/snapshot.json"
+          touch "$RUNNER_TEMP/pr_verified"
+
+      - name: Plan label and approval-record updates
+        timeout-minutes: 1
+        env:
+          LIFECYCLE: "{{LIFECYCLE}}"
+          SPEC_ONLY_FLAG: "{{SPEC_ONLY_FLAG}}"
+          SKIPPED_LABEL_FLAG: "{{SKIPPED_LABEL_FLAG}}"
+        run: |
+          set -euo pipefail
+          event_args=()
+          if [ "$ACTION" = "labeled" ] && [ "$LABEL" = "spec:approved" ] && [[ "$SENDER" != *"[bot]" ]]; then
+            event_args=(
+              --approved-by "$SENDER"
+              --approved-at "$EVENT_HEAD"
+              --approval-id "$EVENT_ID"
+            )
+          fi
+          flags=(--lifecycle "$LIFECYCLE")
+          if [ -n "$SPEC_ONLY_FLAG" ]; then flags+=("$SPEC_ONLY_FLAG"); fi
+          if [ -n "$SKIPPED_LABEL_FLAG" ]; then flags+=("$SKIPPED_LABEL_FLAG"); fi
+          {{SPEC_CHANGES_COMMAND}} labels \
+            --snapshot "$RUNNER_TEMP/snapshot.json" \
+            "${event_args[@]}" \
+            "${flags[@]}" \
+            --full > "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/plan.json"
+
+      - name: Apply approval record updates before updating labels
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          number="${PR_NUMBER:-${DISPATCH_NUMBER}}"
+          if ! [[ "${number}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid pull request number: '${number}'" >&2
+            exit 2
+          fi
+          plan="$RUNNER_TEMP/plan.json"
+
+          allowed() {
+            case "$1" in
+              "spec:pending"|"spec:approved"|"spec:skipped") ;;
+              *) echo "Refusing unexpected label: $1" >&2; exit 2 ;;
+            esac
+          }
+
+          jq -c '.record_updates[]' "$plan" > "$RUNNER_TEMP/record_updates.jsonl"
+          while IFS= read -r rec; do
+            [ -z "$rec" ] && continue
+            printf '%s' "$rec" | jq -r '.body' > "$RUNNER_TEMP/record.md"
+            rec_id="$(printf '%s' "$rec" | jq -r '.id // ""')"
+            rec_status="$(printf '%s' "$rec" | jq -r '.status')"
+            if [[ "$rec_id" =~ ^[0-9]+$ ]]; then
+              gh api -X PATCH "repos/${REPO}/issues/comments/${rec_id}" -F "body=@$RUNNER_TEMP/record.md" > "$RUNNER_TEMP/comment_resp.json"
+            else
+              gh api -X POST "repos/${REPO}/issues/${number}/comments" -F "body=@$RUNNER_TEMP/record.md" > "$RUNNER_TEMP/comment_resp.json"
+            fi
+            if [ "$rec_status" = "approved" ]; then
+              jq -r '.id' "$RUNNER_TEMP/comment_resp.json" > "$RUNNER_TEMP/approved_comment_id"
+              printf '%s' "$rec" > "$RUNNER_TEMP/approved_record.json"
+            fi
+          done < "$RUNNER_TEMP/record_updates.jsonl"
+
+          jq -r '.remove[]' "$plan" > "$RUNNER_TEMP/remove.txt"
+          jq -r '.add[]' "$plan" > "$RUNNER_TEMP/add.txt"
+          while IFS= read -r lbl; do
+            [ -z "$lbl" ] && continue
+            allowed "$lbl"
+            encoded="$(jq -rn --arg l "$lbl" '$l | @uri')"
+            if ! err="$(gh api -X DELETE "repos/${REPO}/issues/${number}/labels/${encoded}" 2>&1 >/dev/null)"; then
+              case "$err" in
+                *"HTTP 404"*) ;;
+                *) printf '%s\n' "$err" >&2; exit 1 ;;
+              esac
+            fi
+          done < "$RUNNER_TEMP/remove.txt"
+
+          while IFS= read -r lbl; do
+            [ -z "$lbl" ] && continue
+            allowed "$lbl"
+            gh api -X POST "repos/${REPO}/issues/${number}/labels" -f "labels[]=${lbl}" > /dev/null
+          done < "$RUNNER_TEMP/add.txt"
+
+      - name: Fail closed by removing spec:approved and withdrawing partial record
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ ! -f "$RUNNER_TEMP/pr_verified" ]; then
+            echo "Skipping label cleanup: workflow_dispatch failed before verifying PR."
+            exit 0
+          fi
+          number="${PR_NUMBER:-${DISPATCH_NUMBER}}"
+          if ! [[ "${number}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "No valid pull request number to fail-close: '${number}'" >&2
+            exit 1
+          fi
+          rc=0
+          if ! err="$(gh api -X DELETE "repos/${REPO}/issues/${number}/labels/spec%3Aapproved" 2>&1 >/dev/null)"; then
+            case "$err" in
+              *"HTTP 404"*) echo "spec:approved was not present on #${number}." ;;
+              *) printf 'failed removing spec:approved: %s\n' "$err" >&2; rc=1 ;;
+            esac
+          fi
+          if [ -f "$RUNNER_TEMP/approved_comment_id" ] && [ -f "$RUNNER_TEMP/approved_record.json" ]; then
+            cid="$(cat "$RUNNER_TEMP/approved_comment_id")"
+            if [[ "$cid" =~ ^[0-9]+$ ]]; then
+              jq '.status = "withdrawn" | .note = "workflow failed before completing label updates"' \
+                "$RUNNER_TEMP/approved_record.json" > "$RUNNER_TEMP/withdrawn.json"
+              {
+                echo "<!-- spec-approval-record -->"
+                echo "Withdrawn: workflow failed before completing label updates. Re-add \`spec:approved\` to approve the current package."
+                echo ""
+                echo '```json'
+                jq -cS 'del(.id, .body, .note) | with_entries(select(.value != null))' "$RUNNER_TEMP/withdrawn.json"
+                echo '```'
+              } > "$RUNNER_TEMP/withdrawn.md"
+              if ! err="$(gh api -X PATCH "repos/${REPO}/issues/comments/${cid}" -F "body=@$RUNNER_TEMP/withdrawn.md" 2>&1 >/dev/null)"; then
+                printf 'failed withdrawing approval comment %s: %s\n' "$cid" "$err" >&2
+                rc=1
+              fi
+              if ! err="$(gh api -X POST "repos/${REPO}/issues/${number}/labels" -f "labels[]=spec:pending" 2>&1 >/dev/null)"; then
+                printf 'warning: failed restoring spec:pending on #%s: %s\n' "$number" "$err" >&2
+                rc=1
+              fi
+            fi
+          fi
+          exit "$rc"

@@ -1,0 +1,17 @@
+[
+  {
+    "name": "spec:pending",
+    "color": "#fbca04",
+    "description": "Spec Kit feature awaiting maintainer blueprint approval"
+  },
+  {
+    "name": "spec:approved",
+    "color": "#5319e7",
+    "description": "Maintainer approved Spec Kit blueprint at recorded commit"
+  },
+  {
+    "name": "spec:skipped",
+    "color": "#e4e669",
+    "description": "Optional: merge request modifies no present Spec Kit feature directory"
+  }
+]

@@ -33,6 +33,7 @@ and can be browsed or searched on the
 | [openspec-sdd](skills/openspec-sdd/SKILL.md) | A partial, composable design for OpenSpec spec-driven development and CI/CD archive gates. Covers OpenSpec's fluid delta model, differentiated edit rules across `spec`/`design`/`tasks`, architecture-aligned spec layouts, in-PR archive gates that block merge without builds sitting red, fork-safe label automation, and ready-to-adapt assets, leaving general layers to the project. |
 | [production-engineering](skills/production-engineering/SKILL.md) | A production codebase a team maintains for years, where a wrong change reaches users, data, or money. Every layer of the harness is filled in and enforced by machine. |
 | [solo-open-source-library](skills/solo-open-source-library/SKILL.md) | A public library with one maintainer and outside contributors. Guards the public API and the release, and asks for little process elsewhere. |
+| [spec-kit-sdd](skills/spec-kit-sdd/SKILL.md) | A partial, composable design for GitHub Spec Kit spec-driven development and CI/CD readiness gates. Covers thin situational `constitution.md` routing (or native full constitutions), human-confirmed `plan`/`data-model`/`contracts` blueprints vs. autonomous `tasks.md`, default post-`converge` knowledge folding and PR cleanup (or retained snapshots), read-only GitHub readiness gates that hold merge without failing CI alongside GitLab `.post` checks, optional Tier 2 blueprint approval locks, and starter assets, leaving general layers open. |
 
 ## Using an entry
 
