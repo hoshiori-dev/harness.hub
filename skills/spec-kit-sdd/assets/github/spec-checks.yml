@@ -8,10 +8,13 @@
 #
 # Require `checks / spec` (or its required summary) AND `checks / spec-ready`
 # in the default branch's ruleset.
-# Tamper-resistance note: GitHub Actions runs `pull_request` workflows from
-# the PR's merge commit, so protect `.github/workflows/` and `scripts/` with
-# CODEOWNERS / required maintainer review (plus GitHub's fork workflow approval
-# policy for outside contributors).
+# Tamper-resistance note: on `pull_request`, both `spec` and `readiness-verdict`
+# check out `pull_request.base.sha` and run the base branch's
+# `{{SPEC_CHANGES_COMMAND}}` over fetched git objects without checking out PR
+# code. GitHub still reads the workflow definition from the PR merge commit, so
+# protect `.github/workflows/` and `scripts/` with CODEOWNERS / required
+# maintainer review (plus GitHub's fork workflow approval policy for outside
+# contributors).
 #
 # Replace every `{{...}}` placeholder before committing and verify with:
 #   grep -rn '{{[A-Z]' .github/workflows/
@@ -42,10 +45,32 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: "actions/checkout@{{CHECKOUT_SHA}}"
+      - if: github.event_name != 'pull_request'
+        uses: "actions/checkout@{{CHECKOUT_SHA}}"
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - if: github.event_name == 'pull_request'
+        uses: "actions/checkout@{{CHECKOUT_SHA}}"
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - if: github.event_name == 'pull_request'
+        name: Fetch pull request head objects without checking them out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          askpass="$(mktemp)"
+          trap 'rm -f "$askpass"' EXIT
+          printf '#!/bin/sh\ncase "$1" in *Username*) printf x-access-token;; *) printf "%s" "$GH_TOKEN";; esac\n' > "$askpass"
+          chmod 700 "$askpass"
+          GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$askpass" \
+            git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
 
       - id: changed
         name: Check whether Spec Kit paths changed

@@ -7,7 +7,7 @@
 #   - Always checks out `github.event.repository.default_branch`.
 #   - Passes all PR event inputs through `env:`, never inside `run:` expressions.
 #   - Every deciding step sets `timeout-minutes` strictly shorter than the job's
-#     `timeout-minutes: 10` so `if: failure()` always runs on hang or crash.
+#     `timeout-minutes: 12` so `if: failure()` always runs on hang or crash.
 #   - `workflow_dispatch` reconciles missed webhook events and never approves.
 #
 # Replace every `{{...}}` placeholder before committing and verify with:
@@ -39,7 +39,7 @@ jobs:
       (github.event_name == 'pull_request_target' && github.actor != 'dependabot[bot]') ||
       (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     permissions:
       contents: read
       pull-requests: write
@@ -61,7 +61,8 @@ jobs:
 
       # Optional: if your adapted script needs a runtime other than runner
       # Python 3, add a pinned setup step here with an explicit
-      # `timeout-minutes:` so total step timeouts stay strictly below 10.
+      # `timeout-minutes:` so total step timeouts leave headroom for cleanup
+      # inside the job's `timeout-minutes: 12` cap.
 
       - name: Snapshot PR state via REST API
         timeout-minutes: 4
@@ -170,6 +171,7 @@ jobs:
 
       - name: Fail closed by removing spec:approved and withdrawing partial record
         if: failure()
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}

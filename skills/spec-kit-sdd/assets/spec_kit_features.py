@@ -522,6 +522,34 @@ def _inspect_git_feature(
     }
 
 
+def _invalid_feature_dir_errors_git(
+    source, specs_dir: str, paths: list[str]
+) -> list[str]:
+    prefix = f"{specs_dir}/"
+    bad_dirs: set[str] = set()
+    for path in paths:
+        if not path.startswith(prefix):
+            continue
+        parts = path[len(prefix) :].split("/")
+        if len(parts) >= 2 and not FEATURE_NAME_RE.match(parts[0]):
+            bad_dirs.add(parts[0])
+    if not bad_dirs:
+        return []
+    head_dirs = source.dir_shas("head")
+    problems: list[str] = []
+    for child in sorted(bad_dirs):
+        f_path = f"{specs_dir}/{child}"
+        if f_path not in head_dirs:
+            continue
+        blobs = source.blobs("head", f_path)
+        if any(f"{f_path}/{doc}" in blobs for doc in DOCS):
+            problems.append(
+                f"{f_path}: Spec Kit document(s) inside invalid feature directory name "
+                "(expected NNN-<name> or YYYYMMDD-HHMMSS-<name>)"
+            )
+    return problems
+
+
 def touched_features(source, specs_dir: str) -> list[dict]:
     head_dirs, base_dirs = source.dir_shas("head"), source.dir_shas("base")
     return [
@@ -1072,8 +1100,10 @@ class Api:
                 f"repos/{self.repo}/git/trees/{urllib.parse.quote(sha, safe='')}{suffix}",
                 dict,
             )
-        except LookupError:
-            return []
+        except LookupError as exc:
+            raise Failure(
+                f"git tree {sha} for {label} not found (HTTP 404); refusing partial snapshot."
+            ) from exc
         if data.get("truncated"):
             raise Failure(f"git tree for {label} truncated; narrow feature scope.")
         return list(data.get("tree") or [])
@@ -1456,7 +1486,14 @@ def cmd_check(
         features: list[dict] = []
         if s_root.is_dir():
             for p in sorted(s_root.iterdir(), key=lambda x: x.name):
-                if not p.is_dir() or not FEATURE_NAME_RE.match(p.name):
+                if not p.is_dir():
+                    continue
+                if not FEATURE_NAME_RE.match(p.name):
+                    if any((p / doc).is_file() for doc in DOCS):
+                        errors.append(
+                            f"{specs_dir}/{p.name}: Spec Kit document(s) inside invalid feature directory name "
+                            "(expected NNN-<name> or YYYYMMDD-HHMMSS-<name>)"
+                        )
                     continue
                 sp = read_utf8_file(p / "spec.md") if (p / "spec.md").is_file() else None
                 pl = read_utf8_file(p / "plan.md") if (p / "plan.md").is_file() else None
@@ -1512,6 +1549,7 @@ def cmd_check(
         source.check_head_tree()
         features = touched_features(source, specs_dir)
         paths = source.changed_paths()
+        errors.extend(_invalid_feature_dir_errors_git(source, specs_dir, paths))
         extra_features: list[dict] = []
         if args.shape == "split":
             extra_features, ref_errors = _resolve_split_features(

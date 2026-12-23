@@ -26,6 +26,8 @@ even under `keep`, draft state plus `checks / spec-in-progress` already exposes 
 - **NUL-delimited path filtering:** compute `git diff -z --name-only --no-renames` against merge-base and match via `grep -zEq "$SPEC_PATH_REGEX"` so renamed or moved Spec Kit files never skip verification.
 - **Health rules checked automatically:**
   - Every touched present feature includes `spec.md` and `plan.md`, and `plan.md` contains `## Constitution Check`.
+  - Spec Kit documents (`spec.md`, `plan.md`, `tasks.md`) placed inside a non-conforming `specs/<child>/` directory fail `check` (`exit 2`),
+    while non-feature helper directories without those documents (such as `specs/shared/`) remain allowed.
   - When Spec Kit features or `.specify/` exist or change, `.specify/memory/constitution.md` exists and is non-empty.
   - Zero `[NEEDS CLARIFICATION]` markers remain outside fenced code blocks (unless `--ignore-clarifications`).
   - Optional `--strict-headings` checks core template headings across `spec.md`, `plan.md`, and `tasks.md`.
@@ -45,8 +47,8 @@ even under `keep`, draft state plus `checks / spec-in-progress` already exposes 
 ### Trusted execution & withheld readiness
 
 - **GitHub (`assets/github/spec-checks.yml`):**
-  `readiness-verdict` checks out `pull_request.base.sha` cleanly (`persist-credentials: false`), fetches `refs/pull/<n>/head` via transient header without checking out PR code,
-  and computes `spec-ready` vs. `spec-in-progress` outside any summary `gate` job's `needs:`.
+  `spec` and `readiness-verdict` both check out `pull_request.base.sha` cleanly (`persist-credentials: false`), fetch `refs/pull/<n>/head` via transient header without checking out PR code,
+  and run the base branch's script; `readiness-verdict` computes `spec-ready` vs. `spec-in-progress` outside any summary `gate` job's `needs:`.
   Stacked PRs targeting non-default branches and `--draft` PRs always report `checks / spec-in-progress` (green) so premature `checks / spec-ready` statuses cannot stick across retargeting.
   Require `checks / spec` (or its summary `gate`) **and** `checks / spec-ready` in the default branch's ruleset.
 - **GitLab (`assets/gitlab/spec-ci.yml`):**
