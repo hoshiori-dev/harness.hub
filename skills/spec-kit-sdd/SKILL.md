@@ -1,14 +1,13 @@
 ---
 name: spec-kit-sdd
 description: >-
-  [Harness Markdown] A composable, single-topic agent harness design for GitHub
-  Spec Kit Spec-Driven Development (SDD) and its CI/CD readiness gates. Grounds
-  constitution.md as a thin routing table backed by project knowledge by default
-  (or native full constitution), splits plan/data-model/contracts vs. free task
-  permissions, defaults to post-converge cleanup with optional snapshots, enforces
-  clarify/analyze/converge gates, and bundles stdlib tooling and read-only or
-  approval-locked CI templates. Use when designing or auditing a Spec Kit SDD
-  harness; not for executing individual feature changes.
+  [Harness Markdown] Composable harness design for GitHub Spec Kit Spec-Driven
+  Development (SDD) and its CI/CD readiness gates. Covers thin situational
+  constitution.md routing (or native full constitutions), blueprint vs. free
+  task permissions, post-converge cleanup (or kept snapshots), quality gates,
+  and read-only or approval-locked CI templates, leaving general layers open.
+  Use when designing or auditing a Spec Kit SDD harness; not for executing
+  individual feature changes.
 license: Apache-2.0
 metadata:
   type: harness-markdown
@@ -17,233 +16,281 @@ metadata:
 
 # Spec Kit Spec-Driven Development
 
-This file designs only the **GitHub Spec Kit Spec-Driven Development (SDD) layer**
+This document designs the **GitHub Spec Kit Spec-Driven Development (SDD) layer**
 and its **CI/CD verification and approval machinery**.
-It serves maintainers and teams adopting Spec Kit (`.specify/` and `specs/<feature>/`)
-who want constitutional governance without duplicating project knowledge,
-clear edit boundaries across specs, technical blueprints, and tasks,
-clean brownfield maintenance instead of stale snapshot buildup,
-and deterministic PR/MR readiness checks without bots pushing commits to main.
-It is a reference—read from this address or handed to an agent—
-when designing or revising a repository's Spec Kit harness,
-and is not loaded by agents on routine feature work.
+It is reference data for designing or auditing a repository's Spec Kit workflow,
+not an operational file loaded during routine feature coding.
+Nothing here authorises an outward action;
+permissions to push, label, or comment live in the project's own authority rules.
 
 Because hub designs compose,
-this design enforces only the **minimum viable constraints**
-for Spec Kit SDD and its CI/CD automation,
-leaving orthogonal repository concerns
-to the project's existing harness or companion hub entries:
+this design governs only the Spec Kit SDD layer—Spec Kit's Power Inversion model and explicit departures,
+thin situational `.specify/memory/constitution.md` routing (with native full constitution optional),
+developer-confirmed edit boundaries across `spec.md`, `plan.md`/`data-model.md`/`contracts/`, and `tasks.md`,
+in-PR post-`converge` knowledge folding and feature cleanup (with native snapshot retention optional),
+`clarify`/`analyze`/`converge` quality-gate rigor,
+read-only Baseline CI with withheld readiness checks,
+and optional Tier 2 hash-locked blueprint approval—and
+leaves entrypoint budgets, formatting and linting, sandboxing, secret scanning, dependencies,
+branching, commit style, issue forms, release packaging, skill-installer isolation,
+and general code review to the project's general harness.
 
-- **Governed here:**
-  Spec Kit's Power Inversion model and agreed product-harness boundaries;
-  a thin situational `.specify/memory/constitution.md` routing table by default (preserving Spec Kit's native full constitution as an explicit greenfield option);
-  mandatory developer-confirmed authority rules across `spec.md`, `plan.md` + `data-model.md` + `contracts/`, and autonomous `tasks.md`;
-  in-PR post-converge knowledge folding and feature cleanup by default (`--lifecycle cleanup`, paired with `--timestamp` naming) alongside Spec Kit's native snapshot-retention option (`--lifecycle keep`);
-  clarity/analyze/converge quality-gate rigor;
-  read-only Baseline CI with withheld readiness gates;
-  and optional Tier 2 hash-locked blueprint approval (`spec:pending` / `spec:approved`, omitting task-progress label noise).
-- **Left to the project or companion harness:**
-  general entrypoint line budgets, formatters and language linters,
-  container sandboxing, secret scanning, dependency management,
-  branching conventions, commit message style, issue tracker forms,
-  release packaging, skill-installer rules,
-  and general code review outside Spec Kit gates.
+**Human-only SDD decisions:**
+adopting Spec Kit, choosing thin situational routing vs. native full `.specify/memory/constitution.md`,
+and approving edits to `constitution.md`;
+confirming modification authority for `plan.md`/`data-model.md`/`contracts/` and for `tasks.md`
+before automation starts;
+resolving `[NEEDS CLARIFICATION]` markers, approving behavioural changes in `spec.md`,
+and approving architectural or contract changes in `plan.md`/`data-model.md`/`contracts/`;
+choosing `combined` vs. `split` request shapes and `cleanup` vs. `keep` snapshot disposition;
+and configuring branch rulesets, `CODEOWNERS` over `.specify/` and CI scripts,
+required checks, and optional Tier 2 approval labels or protected tokens.
 
-These SDD decisions always stay with a human maintainer:
+## Premises and Design Philosophy
 
-- adopting Spec Kit, choosing thin situational routing vs. native full `.specify/memory/constitution.md`,
-  and approving edits to `constitution.md`;
-- settling modification authority for `plan.md` + `data-model.md` + `contracts/` and for `tasks.md`
-  with the developer before automation starts;
-- approving `[NEEDS CLARIFICATION]` resolutions, behavioral changes in `spec.md`,
-  and architectural/contract changes in `plan.md` + `data-model.md` + `contracts/`;
-- choosing `combined` vs. `split` PR shape and `cleanup` (default) vs. `keep` (alternative) snapshot disposition;
-- configuring branch rulesets, `CODEOWNERS` over `.specify/` and CI scripts, required checks, and optional Tier 2 approval labels or protected tokens.
+These topic-scoped premises shape every decision below;
+re-evaluate them whenever the repository's conditions change:
 
-## How to use this file
-
-Assess the repository before copying paths, scripts, or workflows.
-Inspect existing documentation and walk through the **Collaborative Decision Flow** with the maintainer
-before configuring `.specify/` or adding CI files;
-stop and defer to OpenSpec (`openspec-sdd`) if an `openspec/` workspace already governs the repo unless the team intends to replace it.
-Pair this partial design with the project's general harness for formatting, secret scanning, commits, and code review.
-Adapt [assets/spec_kit_features.py](assets/spec_kit_features.py) and the matching CI assets
-([assets/github/](assets/github/spec-checks.yml), [assets/gitlab/](assets/gitlab/spec-ci.yml)) into the repository,
-landing `{{SPEC_KIT_SCRIPT}}` on `{{DEFAULT_BRANCH}}` before enabling PR/MR checks;
-never run reference assets straight out of this entry's directory.
-Nothing here authorizes outward platform actions:
-branching, pushing, opening requests, or adding labels follow the project's Authority layer.
-
-## Spec Kit Philosophy and Design Decisions
+- **Existing project knowledge is the source of truth:**
+  teams maintaining `.agents/knowledge/` or `docs/` already carry architecture and invariants there,
+  so copying rule prose into `.specify/memory/constitution.md` creates dual-source drift;
+  greenfield repositories without a knowledge base may keep rules in `constitution.md` directly.
+- **Asymmetric risk across Spec Kit artifacts:**
+  `spec.md` defines observable What/Why acceptance boundaries,
+  and `plan.md`/`data-model.md`/`contracts/` bind `Constitution Check`, schemas, and interfaces;
+  `tasks.md` and `research.md` evolve during execution.
+  Locking all four equally slows routine work, while letting agents silently edit blueprints undermines Spec Kit's model.
+- **Brownfield decay from retained feature snapshots:**
+  Spec Kit has no delta merge into living capability specs,
+  so leaving completed `specs/NNN-*` directories on `{{DEFAULT_BRANCH}}` misleads future searches
+  once newer features supersede them.
+- **Untrusted request inputs vs. privileged automation:**
+  CI checks pull and merge requests under read-only tokens without executing request-branch scripts,
+  while any label or comment state machine with write scope stays isolated on the default branch.
 
 GitHub Spec Kit revolves around **the Power Inversion** (`code serves specifications`),
-**constitutional governance** (`.specify/memory/constitution.md` checked twice inside `/speckit.plan` and re-verified by `/speckit.analyze`),
-**executable staged artifacts** (`specify` -> `clarify` -> `plan` -> `checklist` -> `tasks` -> `analyze` -> `implement` -> `converge`),
-and extensibility via **extensions**, **presets**, **workflows**, **overlays**, and **bundles**.
+**constitutional governance** (`.specify/memory/constitution.md` checked twice inside `/speckit.plan`
+and cross-checked by `/speckit.analyze`),
+**executable staged artifacts** (`constitution` -> `specify` -> `clarify` -> `plan` -> `checklist` -> `tasks` -> `analyze` -> `implement` -> `converge`),
+and extensibility through **extensions**, **presets**, **workflows**, **overlays**, and **bundles**.
+This harness keeps that staged model intact while resolving its dual-source, brownfield-rot,
+and deterministic-CI gaps through five explicit choices:
 
-Spec Kit has strong LLM quality commands but introduces dual-source tension with existing project knowledge,
-lacks deterministic CI checks, and leaves historical snapshots untouched after merge.
-This harness settles five explicit alignments and intentional departures (full rationale in [references/spec-kit-model-and-design.md](references/spec-kit-model-and-design.md)):
+| Area | Spec Kit default | This harness choice | Position and trade-off |
+| --- | --- | --- | --- |
+| **Constitution** | Prose clauses and SemVer inside `.specify/memory/constitution.md` | **Thin situational routing table** ("when touching X -> read knowledge file Y") + mandatory-load header; native full text kept as greenfield option | **Intentional departure:** prevents duplicating `.agents/knowledge/` or `docs/`; subordinate `/speckit.constitution` or override via a preset |
+| **Blueprint edits (`plan.md`, `data-model.md`, `contracts/`)** | Human-reviewed blueprint before tasks; `research.md` is background | **Human pre-confirmation before edits** (`research.md` free); always confirm or relax with the developer | **Follows Spec Kit:** protects `Constitution Check` integrity and contracts while allowing per-repo relaxation |
+| **Tasks (`tasks.md`)** | Generated traceable manifest (`[US*]`, `converge` Phase N) | **Free agent ticking, splitting (`T004a`/`T004b`), and safe reordering**, keeping `[US*]` tags and `converge` items without silent scope cuts; always confirm with the developer | **Intentional departure:** protects agent autonomy while blocking hidden requirement drops |
+| **Post-`converge` feature dir** | Retain `specs/NNN-*` snapshots permanently | **Default `cleanup`:** run `converge`, fold durable truth into knowledge, and `git rm -rf specs/<feature>/` in-PR (pair with `--timestamp`); **`keep`** optional | **Intentional departure:** avoids stale brownfield snapshots; post-merge `converge` requires `keep` |
+| **Quality gates and Tier 2** | Most quality commands optional; no native CI gate | **`clarify` conditional required; `analyze` and `converge` default required; `checklist` risk-based**; Baseline read-only CI + optional **approval-only** hash lock (`progress` labels omitted) | Adds deterministic readiness checks while keeping CI read-only by default and scoping Tier 2 strictly to blueprint approval |
 
-| Area | Spec Kit default | This harness choice | Position & trade-off |
-|---|---|---|---|
-| **Constitution** | Prose rules + SemVer clauses inside `.specify/memory/constitution.md` | **Thin situational routing table** ("when touching X -> read knowledge file Y") + mandatory-load header; native full constitution kept as greenfield option | **Intentional departure:** prevents duplicating `.agents/knowledge/` or `docs/`; subordinate `/speckit.constitution` or use a preset so rules aren't re-expanded |
-| **Blueprint edits (`plan.md`, `data-model.md`, `contracts/`)** | Human-reviewed architectural blueprint before tasks; `research.md` is background | **Follow Spec Kit default:** human pre-confirmation before edits (always ask user to confirm or relax) | **Follows Spec Kit:** protects `Constitution Check` integrity and interface contracts while allowing explicit per-repo relaxation |
-| **Tasks (`tasks.md`)** | Generated traceable manifest (`[US*]`, `converge` Phase N) | **Free agent ticking, splitting (`T004a`/`T004b`), and safe reordering**, keeping `[US*]` tags and `converge` items without silent scope cuts (always confirm with user) | **Intentional departure:** avoids throttling agent autonomy while blocking hidden requirement drops |
-| **Post-converge feature dir** | Retain `specs/NNN-*` snapshots permanently | **Default cleanup (`cleanup`):** run `converge`, fold durable truths into knowledge, and `git rm -rf specs/<feature>/` in-PR (pair with `--timestamp`); **`keep` preserved as explicit option** | **Intentional departure:** prevents stale snapshots from misleading brownfield searches; disables post-merge `converge` unless `keep` is chosen |
-| **Quality gates & Tier 2** | Most quality commands optional; no native CI gate | **`clarify` conditional required; `analyze` & `converge` default required; `checklist` risk-based**; Baseline read-only CI + optional **approval-only** hash lock (`progress` labels omitted) | Adds deterministic readiness checks while keeping CI read-only by default and scoping Tier 2 strictly to blueprint approval |
+## Collaborative Setup Flow
 
-## Collaborative Decision Flow
-
-Inspect repository signals first, then present every open design choice with its recommended default.
+Inspect the repository before asking questions;
+never ask the maintainer to confirm facts visible in git, CI config, or directory layout.
+Stop and defer to OpenSpec (`openspec-sdd`) if an `openspec/` workspace already governs the repository
+unless the team plans to replace it.
 
 ### 1. Observe from the repository
 
-- **Spec Kit layout & existing knowledge:** inspect `.specify/` (installed templates, presets, extensions, workflows/overlays), `specs/` naming (`NNN-` vs. `YYYYMMDD-HHMMSS-`), `.agents/knowledge/`, and `docs/`.
-- **Platform & security surface:** inspect `.github/workflows/`, `.gitlab-ci.yml`, `CODEOWNERS`, protected branches (`{{DEFAULT_BRANCH}}`), and external fork contribution activity.
-- **Change velocity & risk profile:** check whether changes alter public APIs, schemas, or multi-service contracts, and whether code reviews happen synchronously or across async sessions.
+Read without modifying files:
+`.specify/` (installed templates, presets, extensions, workflows/overlays) and `specs/` naming (`NNN-` vs. `YYYYMMDD-HHMMSS-`);
+existing knowledge directories (`.agents/knowledge/`, `docs/`);
+hosting platform, `.github/workflows/` or `.gitlab-ci.yml`, `CODEOWNERS`, and protected branch (`{{DEFAULT_BRANCH}}`);
+repository scripting environment (Python 3.10+, `git`, plus `jq`/`curl`/`gh` if Tier 2 is used);
+and risk/trust signals (external forks, public APIs, schema migrations, or async/unattended agent runs).
 
-### 2. Confirm mandatory & project-derived choices
+### 2. Settle open policy choices with project-fact defaults
 
-Always confirm the artifact authority rules (`plan` blueprint and `tasks.md`) explicitly with the developer; present defaults derived from repository facts for every row:
+Always confirm blueprint (`plan.md`/`data-model.md`/`contracts/`) and `tasks.md` rules explicitly with the developer.
+Batch open choices with a repo-derived default and trade-off for each:
 
-| Choice | Default | Alternatives / When to override |
-|---|---|---|
-| **Constitution style** | **Thin situational routing table** (with mandatory-load instruction) when knowledge/docs exist | **Native Spec Kit full constitution** for greenfield repos with no knowledge base (`AGENTS.md` points to it) |
-| **`plan.md`, `data-model.md`, `contracts/` authority** *(always ask)* | **Human pre-confirmation before edits** (`research.md` remains free background notes) | Relax to risk-based updates (internal reversible details reported at review) or `--spec-only` lock for solo / fast-moving repos |
-| **`tasks.md` authority** *(always ask)* | **Free agent ticking, splitting, and safe reordering** (preserving `[US*]` & `converge` scope) | Spec Kit locked manifest (strict audit/compliance teams requiring sign-off before removing/splitting tasks) |
-| **Post-converge lifecycle (`{{LIFECYCLE}}`)** | **`cleanup`** (run `converge` -> fold durable truths to knowledge -> delete `specs/<feature>/` in-PR; use **`--timestamp`** naming) | **`keep`** (preserve `specs/NNN-*` snapshots + mark `Superseded by:` when replaced + treat knowledge base as current single source of truth) |
-| **PR shape (`{{SPEC_SHAPE}}`)** | **`combined`** (single PR aligns, implements, converges, folds, and cleans up before ready) | **`split`** (PR 1 merges approved `spec`+`plan`; PR 2 implements, converges, and cleans up) |
-| **CI governance tier** | **Baseline (read-only)** (`checks / spec`, withheld `checks / spec-ready`, or GitLab `.post`) | **Opt-in Tier 2 approval lock** (`spec:pending` / `spec:approved` over `spec`+`plan`+`data-model`+`contracts/**`; optional `--spec-only` opt-out) |
+1. **Constitution style:**
+   *Default:* thin situational routing table with mandatory-load instruction when knowledge or docs exist.
+   *Alternative:* native Spec Kit full constitution for early greenfield repositories with no knowledge base (`AGENTS.md` points back to it).
+2. **`plan.md`, `data-model.md`, and `contracts/` authority *(always ask)*:**
+   *Default:* human pre-confirmation before edits (`research.md` remains free background notes).
+   *Alternative:* risk-based updates (reversible internal details reported at review) or `--spec-only` Tier 2 locking for solo or fast-moving repos.
+3. **`tasks.md` authority *(always ask)*:**
+   *Default:* free agent ticking, splitting, and dependency-safe reordering while preserving `[US*]` and `converge` coverage.
+   *Alternative:* Spec Kit locked manifest for regulated or audit-heavy teams requiring sign-off before splitting or removing tasks.
+4. **Post-`converge` lifecycle (`{{LIFECYCLE}}`):**
+   *Default:* `cleanup` (run `converge` -> fold durable truths into knowledge -> delete `specs/<feature>/` in-PR, using `--timestamp` naming).
+   *Alternative:* `keep` (retain `specs/NNN-*` snapshots marked `Superseded by:` when overtaken, treating project knowledge as current single source of truth).
+5. **Request shape (`{{SPEC_SHAPE}}`):**
+   *Default:* `combined` (single PR/MR aligns, implements, converges, folds, and cleans up before ready).
+   *Alternative:* `split` (PR 1 merges approved `spec.md`/`plan.md` with zero ticked tasks; PR 2 implements, converges, and cleans up).
+6. **CI governance tier:**
+   *Default (Baseline):* read-only `checks / spec` + withheld `checks / spec-ready` (or GitLab `.post` `spec:ready`), zero write tokens.
+   *Alternative (Tier 2 opt-in):* approval-only `spec:pending` / `spec:approved` hash lock over `spec.md`, `plan.md`, `data-model.md`, and `contracts/**` (plus `--spec-only` opt-out).
 
-## Context
+## Core Invariants and Repository Footprint
 
-This harness fits repositories with the conditions below.
-Check it again if one changes:
+Six invariants hold across the Spec Kit SDD layer:
 
-- Spec Kit (`.specify/` + `specs/<feature>/`) drives feature design and implementation.
-- Humans and coding agents open PRs or MRs targeting `{{DEFAULT_BRANCH}}`.
-- Specifications must prevent implementation drift and brownfield doc rot without locking agents out of routine coding autonomy.
-- CI runners have Python 3.10+, `git`, and (only if Tier 2 is enabled) `jq` / `curl` / `gh`.
+1. **Thin constitution without dual-source drift (default).**
+   `.specify/memory/constitution.md` routes situational reading into authoritative knowledge rather than duplicating prose rules,
+   unless the team explicitly chose native full constitution for a greenfield repository.
+   Enforced by the mandatory-load header, `CODEOWNERS`, and `spec_kit_features.py check` requiring non-empty `constitution.md`.
+2. **No silent behaviour or blueprint drift.**
+   `spec.md` edits require human agreement;
+   `plan.md`, `data-model.md`, and `contracts/` follow the agreed rule (default human pre-confirmation).
+   Enforced by `/speckit.analyze`, human review, and optional Tier 2 blueprint hash locking.
+3. **Autonomous tasks with preserved traceability.**
+   Agents tick, split (`T004a`/`T004b`), and reorder `tasks.md` freely inside agreed boundaries
+   without silently dropping `[US*]` stories or `/speckit.converge` gap phases.
+   Enforced by agent instructions, excluding `tasks.md` from Tier 2 hashes, and PR review.
+4. **Quality-gate sequencing before implementation and cleanup.**
+   `[NEEDS CLARIFICATION]` markers trigger `/speckit.clarify` before planning;
+   `/speckit.analyze` gates coding;
+   `/speckit.converge` closes implementation gaps before cleanup (`cleanup`) or before marking ready (`keep`).
+   Sequencing is verified in review;
+   `spec_kit_features.py check` enforces `plan.md ## Constitution Check`, zero open clarifications, and `cleanup`/`keep` completion.
+5. **Clean brownfield default (`cleanup`).**
+   Under default `cleanup`, `specs/<feature>/` folds durable truth into knowledge and leaves the PR (`git rm -rf`)
+   before merging onto `{{DEFAULT_BRANCH}}` (with `--timestamp` naming preventing `NNN` reuse).
+   Enforced by `checks / spec-ready` (GitHub) / `spec:ready` (GitLab) and default-branch `check --all`.
+6. **Tamper-resistant, read-only-first CI.**
+   Baseline checks run read-only without executing request-branch scripts (GitHub base-SHA checkout;
+   GitLab target-project `git show` extraction), reject symlinks and gitlinks,
+   and never grant automated commit/push rights onto `{{DEFAULT_BRANCH}}`.
+   Enforced by `spec_kit_features.py` git-tree/API guards and `CODEOWNERS`.
 
-## Invariants
-
-- **Thin constitution without dual-source drift (default):** `.specify/memory/constitution.md` routes situational reading into authoritative project knowledge rather than copying prose rules,
-  unless the team explicitly chose native full constitution for a greenfield repo.
-  *Enforced by `.specify/memory/constitution.md` meta-instruction, `CODEOWNERS`, and `spec_kit_features.py check` verifying non-empty constitution.*
-- **No silent blueprint or behavior drift:** `spec.md` changes require human agreement; `plan.md`, `data-model.md`, and `contracts/` follow the agreed rule (default human pre-confirmation).
-  *Enforced by `/speckit.analyze`, human review, and optional Tier 2 blueprint hash lock (`spec:approved` -> `spec:pending`).*
-- **Autonomous tasks with preserved traceability:** agents tick, split (`T004a`/`T004b`), and reorder `tasks.md` freely inside agreed boundaries without silently dropping `[US*]` stories or `/speckit.converge` gap phases.
-  *Enforced by agent instructions, excluding `tasks.md` from Tier 2 hashes, and PR review.*
-- **Mandatory Spec Kit check discipline:** `[NEEDS CLARIFICATION]` markers trigger `/speckit.clarify` before planning;
-  `/speckit.analyze` gates coding; `/speckit.converge` closes implementation gaps before cleanup (`cleanup`) or before marking ready (`keep`).
-  *Quality-gate sequencing is checked during PR review; `spec_kit_features.py check` enforces `plan.md ## Constitution Check`, 0 open clarifications, and `cleanup`/`keep` completion.*
-- **Clean brownfield default (`cleanup`):** `specs/<feature>/` folders fold durable truth into knowledge and leave the PR (`git rm -rf`) before merging onto `{{DEFAULT_BRANCH}}` (with `--timestamp` naming avoiding `NNN` reuse),
-  unless the repository explicitly runs `--lifecycle keep`.
-  *Enforced by `checks / spec-ready` (GitHub) / `spec:ready` (GitLab) and default-branch `check --all`.*
-- **Tamper-resistant CI:** workflows run baseline checks read-only without executing PR branch scripts (GitHub base-SHA checkout; GitLab target-branch `git show` script extraction),
-  reject symlinks/gitlinks, and never grant automated commit/push rights onto `{{DEFAULT_BRANCH}}`.
-  *Enforced by `spec_kit_features.py` git-tree/API guards and repository `CODEOWNERS`.*
-
-## File Structure
+Typical file footprint (omit Tier 2 files in Baseline mode):
 
 ```text
 .specify/
-  memory/constitution.md    <- thin situational routing table (default) or full constitution (greenfield option); CODEOWNERS protected
-  feature.json              <- optional Spec Kit active-feature override
-  templates/ / presets/     <- Spec Kit templates, custom thin-constitution preset, optional workflows/extensions
+  memory/constitution.md       thin situational routing table (default) or full constitution (greenfield); CODEOWNERS protected
+  feature.json                 optional Spec Kit active-feature override
+  templates/ / presets/        Spec Kit templates, custom thin-constitution preset, optional workflows/extensions
 specs/
-  YYYYMMDD-HHMMSS-slug/     <- active Spec Kit feature under default cleanup lifecycle (or NNN-slug/ under keep)
-    spec.md                 <- What/Why contract; [NEEDS CLARIFICATION] cleared before readiness
-    plan.md                 <- blueprint + mandatory ## Constitution Check section
-    data-model.md           <- schema/entity contract (included in default Tier 2 lock)
-    contracts/              <- API/protocol contracts (included in default Tier 2 lock)
-    research.md             <- Phase 0 findings (appendable background, excluded from Tier 2 lock)
-    tasks.md                <- phased [P]/[US*] checklist + converge Phase N items (excluded from Tier 2 lock)
-scripts/spec_kit_features.py <- adapted assets/spec_kit_features.py (stdlib Python, executable)
-.github/workflows/          <- adapted assets/github/spec-checks.yml (+ optional spec-labels.yml)
+  YYYYMMDD-HHMMSS-slug/        active feature under default cleanup (or NNN-slug/ under keep)
+    spec.md                    What/Why contract; [NEEDS CLARIFICATION] cleared before readiness
+    plan.md                    blueprint + mandatory ## Constitution Check section
+    data-model.md              schema/entity contract (in default Tier 2 lock)
+    contracts/                 API/protocol contracts (in default Tier 2 lock)
+    research.md                Phase 0 findings (free background, excluded from Tier 2 lock)
+    tasks.md                   phased [P]/[US*] checklist + converge Phase N (excluded from Tier 2 lock)
+scripts/spec_kit_features.py   adapted assets/spec_kit_features.py (stdlib Python, executable)
+.github/workflows/ or ci/      adapted github/spec-checks.yml (+ optional spec-labels.yml) or gitlab/spec-ci.yml
 ```
 
-## Environment
+## Constitution Routing, Artifact Authority, and Knowledge
 
-- **Spec Kit CLI & extensions:** run installed `.specify/` commands/presets consistently; subordinate `/speckit.constitution` when using thin situational routing so full boilerplate rules do not overwrite the routing table.
-- **CI privilege surface:** Baseline is 100% read-only (`contents: read`). Optional Tier 2 uses **only** `pull-requests: write` on GitHub `pull_request_target` (from `default_branch`, never checking out PR code) or masked default-branch scheduled `SPEC_LABELS_TOKEN` (Developer role) on GitLab.
-- **Feature discovery order:** `SPECIFY_FEATURE` / branch naming / `.specify/feature.json`. Under `--lifecycle cleanup`, configure `--timestamp` feature naming.
+- **Situational `constitution.md` and `/speckit.constitution` hygiene:**
+  keep a short header instructing agents to open every matched knowledge file
+  and treat its non-negotiable rules as `MUST` constraints before marking `Constitution Check` or `/speckit.analyze` complete.
+  Subordinate default `/speckit.constitution` (or override via a Spec Kit **preset**)
+  so boilerplate SemVer clauses do not overwrite the routing table.
+- **Knowledge as single source of truth:**
+  store architecture, invariants, security boundaries, and API/data rules in `.agents/knowledge/` or `docs/`,
+  and record the repository's chosen `--lifecycle`, `--shape`, blueprint/task authorities, and Tier 2 settings
+  in project knowledge or `AGENTS.md` without repeating rule prose.
+  Under `cleanup`, fold durable knowledge and update `constitution.md` routing in the same PR that deletes `specs/<feature>/`;
+  under `keep`, mark overtaken snapshots `Superseded by:` when newer work replaces them.
+- **Feature discovery and naming:**
+  Spec Kit resolves active features via `SPECIFY_FEATURE`, branch naming, or `.specify/feature.json`.
+  Use `--timestamp` (`YYYYMMDD-HHMMSS-short-name`) with `cleanup` so deleting merged folders never causes `NNN` sequence collisions.
+- **Human vs. agent authority:**
+  humans own `constitution.md`, `spec.md` behaviour changes, `plan.md`/`data-model.md`/`contracts/` changes (unless explicitly relaxed),
+  `cleanup`/`keep` and `combined`/`split` choices, and adding/withdrawing `spec:approved`.
+  Agents autonomously append `research.md`, maintain `tasks.md` within agreed traceability boundaries,
+  run `/speckit.analyze` and `/speckit.converge`, and draft knowledge updates plus `git rm -rf specs/<feature>/` cleanup for review.
 
-## Knowledge
+Read [references/spec-kit-model-and-design.md](references/spec-kit-model-and-design.md)
+for Spec Kit's native model, a starter thin-constitution table, four-layer mutability calibration,
+`cleanup` vs. `keep` tradeoffs, and the quality-gate rigor matrix.
 
-- Store authoritative architecture, invariants, security boundaries, and API/data rules in project knowledge (`.agents/knowledge/` or `docs/`), indexed situationally from `.specify/memory/constitution.md`.
-- Record the repository's selected `--lifecycle` (`cleanup` vs. `keep`), `--shape` (`combined` vs. `split`), artifact edit authorities (`plan` blueprint vs. `tasks.md`), and optional Tier 2 settings in project knowledge or `AGENTS.md` without duplicating rule text.
-- Whenever a `--lifecycle cleanup` PR folds durable knowledge out of `specs/<feature>/`, update the target knowledge doc and `constitution.md` routing table in that same PR; under `keep`, also mark replaced snapshots `Superseded by:`.
+## Feature Lifecycle, Quality Gates, and Local Verification
 
-## Feedback
+In the default **`combined` + `cleanup`** workflow:
 
-Agents verify local Spec Kit state with adapted `{{SPEC_CHANGES_COMMAND}}` (`scripts/spec_kit_features.py`):
+1. **Specify and Clarify:**
+   create `specs/<timestamp>-<slug>/spec.md` via `/speckit.specify` and resolve every `[NEEDS CLARIFICATION]` marker
+   or key scope ambiguity via `/speckit.clarify` before planning.
+2. **Plan and Confirm Blueprint:**
+   produce `plan.md` (with `## Constitution Check`), `data-model.md`, `contracts/`, and `research.md`
+   after reading all knowledge files routed by `constitution.md`, and obtain human confirmation.
+   Run `/speckit.checklist` on high-risk security, compliance, or public-API features.
+3. **Tasks and Analyze:**
+   generate `tasks.md` and run `/speckit.analyze` before coding
+   to confirm cross-artifact consistency and constitution alignment.
+4. **Implement and Converge:**
+   tick, split, and reorder `tasks.md` freely while preserving `[US*]` and convergence traceability;
+   after coding and tests pass, run `/speckit.converge` against final code and close any appended `## Phase N: Convergence` gaps.
+5. **Fold, Clean Up, and Verify:**
+   fold durable rules into project knowledge (updating `constitution.md` routing if new files were added),
+   delete `specs/<feature>/` (`git rm -rf`) in the same PR (or finish all `tasks.md` checkboxes under `keep`),
+   and verify locally before marking ready:
+   - during authoring: `python3 scripts/spec_kit_features.py status --base {{DEFAULT_BRANCH}} --head HEAD`
+   - before ready (`cleanup`): `python3 scripts/spec_kit_features.py check --base {{DEFAULT_BRANCH}} --head HEAD --lifecycle cleanup --shape {{SPEC_SHAPE}}`
+   - before ready (`keep`): `python3 scripts/spec_kit_features.py check --base {{DEFAULT_BRANCH}} --head HEAD --lifecycle keep --shape {{SPEC_SHAPE}}`
 
-- **During authoring:** run `python3 scripts/spec_kit_features.py status --base {{DEFAULT_BRANCH}} --head HEAD` to inspect touched features, `[NEEDS CLARIFICATION]` counts, and `tasks.md` completion.
-- **Quality checks before PR ready (`combined` or `split` PR 2):**
-  1. Complete `/speckit.converge` and resolve any remaining `[NEEDS CLARIFICATION]` items.
-  2. Under default **`cleanup`**: update durable knowledge + `constitution.md` routing (if needed), remove `specs/<feature>/`, and verify:
-     `python3 scripts/spec_kit_features.py check --base {{DEFAULT_BRANCH}} --head HEAD --lifecycle cleanup --shape {{SPEC_SHAPE}}`.
-  3. Under alternative **`keep`**: finish all `tasks.md` checkboxes (including any `Convergence` phase) and verify:
-     `python3 scripts/spec_kit_features.py check --base {{DEFAULT_BRANCH}} --head HEAD --lifecycle keep --shape {{SPEC_SHAPE}}`.
+A feature change is done when all `[NEEDS CLARIFICATION]` markers are cleared,
+`/speckit.analyze` and `/speckit.converge` have run cleanly,
+verification tests covering `spec.md` scenarios pass after the final edit,
+`cleanup` deleted `specs/<feature>/` after folding durable truths (or `keep` finished all `tasks.md` items and marked superseded snapshots),
+the readiness gate is green, and (if Tier 2 is enabled) `spec:approved` still stands.
 
-## Gates
+## Defensive CI/CD Gates and Reference Assets
 
-Full workflow setup, placeholders, and exit codes live in [references/ci-cd-and-tooling.md](references/ci-cd-and-tooling.md).
+- **GitHub Baseline (`spec-checks.yml`):**
+  `checks / spec` runs `check --lifecycle {{LIFECYCLE}} --shape {{SPEC_SHAPE}}` on PRs touching Spec Kit/harness paths,
+  failing red (`exit 2`) on missing `spec.md`/`plan.md`, missing `## Constitution Check`, missing/empty `constitution.md`,
+  open clarifications, or unsafe symlinks/gitlinks while warning green (`exit 1`) on pending cleanup or open tasks;
+  on `{{DEFAULT_BRANCH}}` pushes it runs `check --all` where any non-zero exit fails red.
+  `checks / readiness-verdict` runs unconditionally on default-branch PRs (including code-only `split` PR 2s),
+  checks out `base.sha` cleanly without running PR code,
+  and drives dynamic `checks / spec-ready` vs. `checks / spec-in-progress` outside any summary `gate` job's `needs:`;
+  draft and stacked PRs always report `checks / spec-in-progress` (green).
+  Require both `checks / spec` and `checks / spec-ready` in the ruleset.
+- **GitLab Baseline (`spec-ci.yml`):**
+  `spec:check` (skipping its path filter when `SHAPE == "split"`) and automatic `.post` `spec:ready` detect fork MRs,
+  fetch the target branch directly from the target project repository via transient `GIT_ASKPASS`
+  (failing closed rather than falling back to a fork's `origin`),
+  and execute `SPEC_KIT_SCRIPT` extracted via `git show` so **Pipelines must succeed** blocks unfinished MRs.
+- **Code-only implementation PRs in `split` mode:**
+  both CI workflows pass `--head-ref` and `--pr-body-env PR_BODY` so PR 2 binds its active feature via touched `specs/<feature>/` paths,
+  `Spec-Feature: <name>` in the request body, a matching source branch name, or local `--feature`;
+  unrelated code-only PRs stay exempt (`Spec-Feature: none` opts out explicitly when not touching `specs/`).
+- **Optional Tier 2 approval-only labels (`spec-labels.yml` / `spec:labels`):**
+  manages `spec:pending` and `spec:approved` (plus optional `spec:skipped`),
+  deliberately omitting task-progress labels (finished `cleanup` features leave the PR, and `checks / spec-in-progress` already covers open work).
+  It hashes **`spec.md`, `plan.md`, `data-model.md`, and `contracts/**`**—excluding `tasks.md` and `research.md`,
+  with `--spec-only` opt-out—binds records to `head.sha`, `merge_base`, and `base_ref`,
+  never executes PR/MR code (GitHub `pull_request_target` on `default_branch`; GitLab default-branch scheduled `SPEC_LABELS_TOKEN`),
+  and preserves `spec:approved` when an already-approved PR deletes `specs/<feature>/` in its closing commit under `cleanup`
+  (revoking on blueprint mutation beforehand, or on deletion under `keep`).
+- **Tamper protection:**
+  list `.specify/`, CI workflows/includes, and `scripts/spec_kit_features.py` in `CODEOWNERS` / required maintainer approvals.
+- **Deliberately not mechanically gated:**
+  whether `constitution.md` routing points to the right knowledge files,
+  whether `spec.md` stays free of implementation leakage,
+  and whether `/speckit.analyze` or `/speckit.converge` ran thoughtfully—judge those in PR review and execution evidence.
 
-- **GitHub Baseline ([assets/github/spec-checks.yml](assets/github/spec-checks.yml)):**
-  - `checks / spec`: runs `check --lifecycle {{LIFECYCLE}} --shape {{SPEC_SHAPE}}` on PRs touching Spec Kit/harness paths
-    (failing red `exit 2` on structural errors, missing `constitution.md` / `Constitution Check`, open clarifications, or unsafe symlinks/gitlinks, while keeping `exit 1` green with a warning while cleanup or tasks stay pending),
-    and runs `check --all` on `{{DEFAULT_BRANCH}}` pushes (where any non-zero exit fails CI red).
-  - `checks / readiness-verdict` -> dynamic `checks / spec-ready` / `checks / spec-in-progress`: checks out `base.sha` cleanly without executing PR code. Keeps `spec-in-progress` green while awaiting cleanup/tasks, draft, or stacked onto a non-default base; flips to `checks / spec-ready` once ready. Require both `checks / spec` and `checks / spec-ready` in the ruleset.
-- **GitLab Baseline ([assets/gitlab/spec-ci.yml](assets/gitlab/spec-ci.yml)):**
-  - `spec:check` + automatic `.post` `spec:ready`: extract `SPEC_KIT_SCRIPT` from fetched target branch `refs/remotes/origin/mr-target` (`git show`), enforcing fail-closed completion under **Pipelines must succeed**.
-- **Optional Tier 2 Approval Labels ([assets/github/spec-labels.yml](assets/github/spec-labels.yml), [assets/github/labels-spec.json](assets/github/labels-spec.json), [assets/gitlab/labels-spec.json](assets/gitlab/labels-spec.json)):**
-  - Only implements **`spec:pending` / `spec:approved`** (plus optional `spec:skipped`), locking SHA-256 over **`spec.md`, `plan.md`, `data-model.md`, and `contracts/**`** (excluding `tasks.md` and `research.md`; add `--spec-only` to lock `spec.md` alone).
-  - Under `--lifecycle cleanup`, deleting an already-approved `specs/<feature>/` directory in the closing commit preserves `spec:approved` cleanly while mutating blueprint files beforehand revokes back to `spec:pending`.
-- **Tamper protection:** list `.specify/`, CI workflows/includes, and `scripts/spec_kit_features.py` in `CODEOWNERS` / required maintainer approval rules.
+Read [references/ci-cd-and-tooling.md](references/ci-cd-and-tooling.md)
+for full Baseline vs. Tier 2 architecture, exit codes, `split` resolution rules, placeholders, and rollout order.
+All bundled assets below are **reference copies** to adapt into the target repository
+(landing `{{SPEC_KIT_SCRIPT}}` on `{{DEFAULT_BRANCH}}` before enabling PR/MR checks)—never run them in place:
 
-## Authority
+- [assets/spec_kit_features.py](assets/spec_kit_features.py): Python 3.10+ stdlib helper (`status`, `check`, `snapshot`, `labels`, `approval`) with `--lifecycle cleanup|keep`, `--shape combined|split`, `--spec-only`, `--feature`/`--head-ref`/`--pr-body-env`, constitution checks, and symlink/gitlink guards.
+- [assets/github/spec-checks.yml](assets/github/spec-checks.yml): GitHub Actions Baseline validation and base-checkout withheld `checks / spec-ready` gate.
+- [assets/github/spec-labels.yml](assets/github/spec-labels.yml): GitHub Actions Tier 2 fork-safe `pull_request_target` approval-only workflow.
+- [assets/github/labels-spec.json](assets/github/labels-spec.json): GitHub `spec:pending` / `spec:approved` / `spec:skipped` label definitions.
+- [assets/gitlab/spec-ci.yml](assets/gitlab/spec-ci.yml): GitLab CI fragment for fork-safe `spec:check`, automatic `.post` `spec:ready`, and default-branch scheduled `spec:labels`.
+- [assets/gitlab/labels-spec.json](assets/gitlab/labels-spec.json): GitLab `spec:pending` / `spec:approved` / `spec:skipped` label definitions.
 
-- **Human-only:** adopting/revising `constitution.md` (and choosing thin routing vs. native full text), approving `spec.md` behavior edits, authorizing `plan.md` / `data-model.md` / `contracts/` edits (unless explicitly relaxed by project policy), setting `cleanup` vs. `keep` and `combined` vs. `split`, and adding/withdrawing `spec:approved`.
-- **Agent-autonomous:** appending `research.md`, updating `tasks.md` (ticking, splitting, dependency-safe reordering while retaining `[US*]` and `converge` gaps), running `/speckit.analyze` and `/speckit.converge`, and drafting knowledge updates + `git rm -rf specs/<feature>/` cleanup for human PR review.
+## Keeping Specs and Tooling in Sync
 
-## Completion
+Maintain four sync pairs:
 
-A Spec Kit feature change is done when every condition holds:
+- project knowledge (`.agents/knowledge/` / `docs/`) <-> `.specify/memory/constitution.md` routing table (or native full constitution);
+- `{{DEFAULT_BRANCH}}` cleanliness <-> `check --all --lifecycle {{LIFECYCLE}} --shape {{SPEC_SHAPE}}` (`cleanup` + `combined` blocks orphaned dirs; `split` validates pure-spec PR 1 snapshots);
+- overtaken historical snapshots under `keep` <-> `Status: Implemented` / `Superseded by:` headers;
+- installed Spec Kit CLI version and presets/extensions <-> adapted `scripts/spec_kit_features.py`, CI workflows, and `CODEOWNERS` rules.
 
-- `/speckit.clarify` resolved all `[NEEDS CLARIFICATION]` markers, `/speckit.analyze` verified cross-artifact alignment, and `/speckit.converge` ran cleanly against final code.
-- Verification commands and tests proving `spec.md` scenarios pass cleanly after final code edits.
-- Under default **`cleanup`**: durable rules live in project knowledge (with `constitution.md` routing updated if needed) and `specs/<feature>/` is deleted inside the PR (`checks / spec-ready` or `spec:ready` green).
-- Under alternative **`keep`**: `tasks.md` reaches 0 open checkboxes (`>= 1` done, including convergence tasks) and any overtaken historical snapshots carry `Superseded by:`.
-- If Tier 2 approval is enabled: `spec:approved` stands valid (matching locked blueprint hash or clean closing deletion under `cleanup`).
+## Sources
 
-## Entropy
-
-- **Guard `{{DEFAULT_BRANCH}}` against orphaned snapshots (`cleanup`):** `push` runs execute `check --all --lifecycle {{LIFECYCLE}} --shape {{SPEC_SHAPE}}`
-  so uncleaned feature directories under `combined` + `cleanup` fail CI red if they slip into `{{DEFAULT_BRANCH}}`,
-  while pure-spec PR 1 snapshots under `split` still pass structural checks.
-- **Audit knowledge-vs-constitution drift:** verify `constitution.md` stays a thin situational index matching live `.agents/knowledge/` / `docs/` paths (or verify native constitution alignment if using full constitution).
-- **Prevent brownfield rot under `keep`:** periodically audit `specs/` for un-marked overtaken snapshots (`Status: Implemented` / `Superseded by:`).
-
-## Open Questions
-
-Confirm these against repository conditions before writing `.specify/` or CI config:
-
-- Should `.specify/memory/constitution.md` use default thin situational routing into existing knowledge, or is this an early greenfield repo preferring native full constitution?
-- Does the team confirm strict pre-approval on `plan.md` + `data-model.md` + `contracts/` and autonomous `tasks.md` updates, or customize either tier?
-- Will the repository adopt default `cleanup` (with `--timestamp` naming) or native `keep` snapshots, `combined` or `split` PRs, and Baseline read-only or Tier 2 blueprint approval?
-
-## References
-
-- **Official methodology & toolkit:** [github/spec-kit](https://github.com/github/spec-kit) (`spec-driven.md`, Power Inversion, `Constitution Check`, `clarify` / `analyze` / `converge`, `--timestamp`, presets/extensions/workflows).
-- **Format specification & sibling SDD reference:** [hoshiori-dev/harness.md](https://github.com/hoshiori-dev/harness.md) (`HARNESS.md` format rules) and sibling entry `openspec-sdd` in `hoshiori-dev/harness.hub` (withheld readiness checks and SHA-bound Tier 2 approval pattern).
-- **Bundled guide & assets:** [references/spec-kit-model-and-design.md](references/spec-kit-model-and-design.md),
-  [references/ci-cd-and-tooling.md](references/ci-cd-and-tooling.md),
-  [assets/spec_kit_features.py](assets/spec_kit_features.py),
-  [assets/github/spec-checks.yml](assets/github/spec-checks.yml),
-  [assets/github/spec-labels.yml](assets/github/spec-labels.yml),
-  [assets/github/labels-spec.json](assets/github/labels-spec.json),
-  [assets/gitlab/spec-ci.yml](assets/gitlab/spec-ci.yml),
-  and [assets/gitlab/labels-spec.json](assets/gitlab/labels-spec.json).
+- `github/spec-kit` (<https://github.com/github/spec-kit>) — `spec-driven.md`, Power Inversion, `Constitution Check`, staged `/speckit.*` commands (`clarify`, `analyze`, `checklist`, `converge`), `--timestamp` naming, presets, extensions, workflows, overlays, and bundles.
+- `hoshiori-dev/harness.md` (<https://github.com/hoshiori-dev/harness.md>) — Harness Markdown format rules.
+- `hoshiori-dev/harness.hub` (`openspec-sdd`, <https://github.com/hoshiori-dev/harness.hub/blob/main/skills/openspec-sdd/SKILL.md>) — dynamic withheld readiness check pattern, base-checkout isolation, and SHA-bound Tier 2 approval snapshot design.
