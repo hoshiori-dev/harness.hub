@@ -30,6 +30,7 @@
 | [openspec-sdd](skills/openspec-sdd/SKILL.md) | 面向 OpenSpec 规范驱动开发（SDD）与 CI/CD 归档门禁的可组合设计。覆盖 OpenSpec 流式差分模型、`spec`/`design`/`tasks` 三层修改权限梯度、贴合项目架构的规范目录设计、不留持续红灯的 PR 内归档门禁、对 fork 安全的标签自动化及即用型参考资产，其余通用层留给项目自行决定。 |
 | [production-engineering](skills/production-engineering/SKILL.md) | 团队维护多年的生产代码库，改错了会影响用户、数据或资金。harness 的每一层都写全了，并由机器强制执行。 |
 | [solo-open-source-library](skills/solo-open-source-library/SKILL.md) | 一位维护者、接受外部贡献的公开库。守住公开 API 和发布，其余地方流程从简。 |
+| [spec-kit-sdd](skills/spec-kit-sdd/SKILL.md) | 面向 GitHub Spec Kit 规范驱动开发（SDD）与 CI/CD 就绪门禁的可组合设计，其余通用层留给项目自行决定。默认将 `constitution.md` 设为按情景引导读取知识库的薄索引（也可选用原生完整宪法），区分 `plan`/`data-model`/`contracts` 蓝图改前确认与 `tasks.md` 自由推进的权限，并在 `converge` 后沉淀知识、于 PR 内清理特性目录（也可选留历史快照）；同时提供不报红而拦合并的只读 GitHub 就绪门禁与 GitLab `.post` 检查、可选 Tier 2 蓝图审批锁及即用资产。 |
 
 ## 使用条目
 

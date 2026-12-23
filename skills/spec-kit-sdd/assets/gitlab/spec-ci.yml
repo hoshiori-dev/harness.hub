@@ -1,0 +1,340 @@
+# Starter GitLab CI fragment for Spec Kit snapshot checks, readiness gate,
+# and optional Tier 2 default-branch scheduled approval label sync.
+#
+# Include from `.gitlab-ci.yml` (`include: - local: ci/spec-ci.yml`) and declare
+# stage `spec` in `stages:`. In the root file itself, add a workflow rule matching
+# `CI_PIPELINE_SOURCE == "merge_request_event"`. Omit `spec:labels` for Baseline.
+#
+# Security note: `spec:check` and `spec:ready` extract `SPEC_KIT_SCRIPT` from the
+# target project's fetched target branch (`refs/remotes/mr-target/<target>`)
+# rather than running `origin` (which points to the fork in fork MR pipelines) or
+# trusting an MR branch's copy. Protect `.gitlab-ci.yml`, this include file,
+# `.specify/`, and `SPEC_KIT_SCRIPT` with CODEOWNERS / maintainer review.
+#
+# Replace every `{{...}}` placeholder before committing and verify with:
+#   grep -rn '{{[A-Z]' .gitlab-ci.yml ci/
+
+variables:
+  SPEC_TARGET_BRANCH: "{{DEFAULT_BRANCH}}"
+  SPEC_KIT_SCRIPT: "{{SPEC_KIT_SCRIPT}}"
+  LIFECYCLE: "{{LIFECYCLE}}"
+  SHAPE: "{{SPEC_SHAPE}}"
+  GIT_DEPTH: "0"
+  PAGER: "cat"
+  NO_COLOR: "1"
+
+.spec-base:
+  image: "{{CI_IMAGE}}"
+  stage: spec
+
+spec:check:
+  extends: .spec-base
+  variables:
+    SPEC_PATH_REGEX: '{{SPEC_PATH_REGEX}}'
+    STRICT_HEADINGS_FLAG: "{{STRICT_HEADINGS_FLAG}}"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
+  script:
+    - |
+      set -euo pipefail
+      flags=()
+      if [ -n "$STRICT_HEADINGS_FLAG" ]; then flags+=("$STRICT_HEADINGS_FLAG"); fi
+      if [ -n "${CI_MERGE_REQUEST_IID:-}" ]; then
+        if [ "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" != "$SPEC_TARGET_BRANCH" ]; then
+          echo "Error: Spec Kit MR checks only certify MRs targeting $SPEC_TARGET_BRANCH (got ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-unknown}; standard MR pipelines do not re-run on retargeting)." >&2
+          exit 1
+        fi
+        target_ref="refs/remotes/mr-target/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+        script_tmp="$(mktemp)"
+        changed="$(mktemp)"
+        askpass=""
+        trap 'rm -f "$script_tmp" "$changed" "$askpass"' EXIT
+        if [ -n "${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-}" ] && [ "${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH}" != "${CI_MERGE_REQUEST_PROJECT_PATH:-}" ]; then
+          if [ -z "${CI_SERVER_PROTOCOL:-}" ] || [ -z "${CI_SERVER_HOST:-}" ] || [ -z "${CI_MERGE_REQUEST_PROJECT_PATH:-}" ]; then
+            echo "Error: cannot determine target project URL for fork MR." >&2
+            exit 1
+          fi
+          target_repo="${CI_SERVER_PROTOCOL}://${CI_SERVER_HOST}/${CI_MERGE_REQUEST_PROJECT_PATH}.git"
+          if [ -n "${CI_JOB_TOKEN:-}" ]; then
+            askpass="$(mktemp)"
+            printf '#!/bin/sh\ncase "$1" in *Username*) printf gitlab-ci-token;; *) printf "%s" "$CI_JOB_TOKEN";; esac\n' > "$askpass"
+            chmod 700 "$askpass"
+            GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$askpass" \
+              git fetch --no-tags "$target_repo" "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+          else
+            GIT_TERMINAL_PROMPT=0 \
+              git fetch --no-tags "$target_repo" "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+          fi
+        else
+          git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+        fi
+        if ! git show "${target_ref}:${SPEC_KIT_SCRIPT}" > "$script_tmp"; then
+          echo "Error: missing trusted validator ${SPEC_KIT_SCRIPT} on target branch ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}" >&2
+          exit 1
+        fi
+        mr_head="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
+        base_sha="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+        if [ -z "$base_sha" ]; then
+          base_sha="$(git merge-base "${target_ref}" "$mr_head")"
+        fi
+        if [ "$SHAPE" != "split" ]; then
+          git diff -z --name-only --no-renames "$base_sha..$mr_head" > "$changed"
+          rc=0
+          grep -zEq "$SPEC_PATH_REGEX" "$changed" || rc=$?
+          case "$rc" in
+            0) ;;
+            1)
+              echo "No Spec Kit paths changed; skipping."
+              exit 0
+              ;;
+            *) exit "$rc" ;;
+          esac
+        fi
+        rc=0
+        PR_BODY="${CI_MERGE_REQUEST_DESCRIPTION:-}" python3 "$script_tmp" check \
+          --base "$base_sha" --head "$mr_head" \
+          --lifecycle "$LIFECYCLE" --shape "$SHAPE" \
+          --head-ref "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" --pr-body-env PR_BODY \
+          "${flags[@]}" || rc=$?
+        case "$rc" in
+          0) ;;
+          1) echo "Warning: touched Spec Kit feature is awaiting cleanup or task completion; held by spec:ready." ;;
+          *) exit "$rc" ;;
+        esac
+      else
+        python3 "$SPEC_KIT_SCRIPT" check --all --lifecycle "$LIFECYCLE" --shape "$SHAPE" "${flags[@]}"
+      fi
+
+spec:ready:
+  extends: .spec-base
+  stage: .post
+  variables:
+    STRICT_HEADINGS_FLAG: "{{STRICT_HEADINGS_FLAG}}"
+  # Automatic `.post` check (never `when: manual`). In default `cleanup` mode,
+  # this fails (`exit 1`) until the PR folds durable truths into knowledge and
+  # deletes `specs/<feature>/` (except PR 1 pure-spec edits in `split` mode).
+  # In alternative `keep` mode, it fails until all `tasks.md` items are ticked.
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - |
+      set -euo pipefail
+      if [ "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" != "$SPEC_TARGET_BRANCH" ]; then
+        echo "Error: spec:ready only certifies MRs targeting $SPEC_TARGET_BRANCH (got ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-unknown})." >&2
+        exit 1
+      fi
+      target_ref="refs/remotes/mr-target/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+      script_tmp="$(mktemp)"
+      askpass=""
+      trap 'rm -f "$script_tmp" "$askpass"' EXIT
+      if [ -n "${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-}" ] && [ "${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH}" != "${CI_MERGE_REQUEST_PROJECT_PATH:-}" ]; then
+        if [ -z "${CI_SERVER_PROTOCOL:-}" ] || [ -z "${CI_SERVER_HOST:-}" ] || [ -z "${CI_MERGE_REQUEST_PROJECT_PATH:-}" ]; then
+          echo "Error: cannot determine target project URL for fork MR." >&2
+          exit 1
+        fi
+        target_repo="${CI_SERVER_PROTOCOL}://${CI_SERVER_HOST}/${CI_MERGE_REQUEST_PROJECT_PATH}.git"
+        if [ -n "${CI_JOB_TOKEN:-}" ]; then
+          askpass="$(mktemp)"
+          printf '#!/bin/sh\ncase "$1" in *Username*) printf gitlab-ci-token;; *) printf "%s" "$CI_JOB_TOKEN";; esac\n' > "$askpass"
+          chmod 700 "$askpass"
+          GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$askpass" \
+            git fetch --no-tags "$target_repo" "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+        else
+          GIT_TERMINAL_PROMPT=0 \
+            git fetch --no-tags "$target_repo" "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+        fi
+      else
+        git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${target_ref}"
+      fi
+      if ! git show "${target_ref}:${SPEC_KIT_SCRIPT}" > "$script_tmp"; then
+        echo "Error: missing trusted validator ${SPEC_KIT_SCRIPT} on target branch ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}" >&2
+        exit 1
+      fi
+      flags=()
+      if [ -n "$STRICT_HEADINGS_FLAG" ]; then flags+=("$STRICT_HEADINGS_FLAG"); fi
+      mr_head="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
+      base_sha="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+      if [ -z "$base_sha" ]; then
+        base_sha="$(git merge-base "${target_ref}" "$mr_head")"
+      fi
+      PR_BODY="${CI_MERGE_REQUEST_DESCRIPTION:-}" python3 "$script_tmp" check \
+        --base "$base_sha" --head "$mr_head" \
+        --lifecycle "$LIFECYCLE" --shape "$SHAPE" \
+        --head-ref "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" --pr-body-env PR_BODY \
+        "${flags[@]}"
+
+# Tier 2 only (approval-only): runs exclusively on protected default-branch
+# schedules or manual web runs using a masked, protected SPEC_LABELS_TOKEN
+# (Developer role, `api` scope). Omit completely for Baseline setups.
+spec:labels:
+  extends: .spec-base
+  resource_group: spec-labels
+  variables:
+    SPEC_ONLY_FLAG: "{{SPEC_ONLY_FLAG}}"
+    SKIPPED_LABEL_FLAG: "{{SKIPPED_LABEL_FLAG}}"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && ($CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web")'
+  script:
+    - |
+      set -euo pipefail
+      if [ -z "${SPEC_LABELS_TOKEN:-}" ]; then
+        echo "SPEC_LABELS_TOKEN must be a masked, protected CI/CD variable (Developer, api scope)." >&2
+        exit 2
+      fi
+      auth="PRIVATE-TOKEN: $SPEC_LABELS_TOKEN"
+      project="$CI_API_V4_URL/projects/$CI_PROJECT_ID"
+      me="$(curl -fsS -H "$auth" "$CI_API_V4_URL/user" | jq -r '.username')"
+
+      fetch_all() {
+        local url="$1" out="$2" page=1 sep="?" batch
+        [[ "$url" == *"?"* ]] && sep="&"
+        printf '[]' > "$out"
+        while [ "$page" -le 10 ]; do
+          batch="$(curl -fsS -H "$auth" "${url}${sep}per_page=100&page=${page}")"
+          jq -s '.[0] + .[1]' "$out" <(printf '%s' "$batch") > "${out}.next"
+          mv "${out}.next" "$out"
+          if [ "$(printf '%s' "$batch" | jq 'length')" -lt 100 ]; then
+            return 0
+          fi
+          page=$((page + 1))
+        done
+        echo "Pagination cap (1000 items) reached for $url" >&2
+        return 1
+      }
+
+      fetch_all "$project/merge_requests?state=opened" requests.json
+
+      flags=(--lifecycle "$LIFECYCLE")
+      if [ -n "$SPEC_ONLY_FLAG" ]; then flags+=("$SPEC_ONLY_FLAG"); fi
+      if [ -n "$SKIPPED_LABEL_FLAG" ]; then flags+=("$SKIPPED_LABEL_FLAG"); fi
+
+      overall_rc=0
+      jq -r '.[].iid' requests.json > request-ids.txt
+      while IFS= read -r iid; do
+        (
+          set -euo pipefail
+          api="$project/merge_requests/$iid"
+          curl -fsS -H "$auth" "$api" > request.json
+          base="$(jq -r '.diff_refs.base_sha // empty' request.json)"
+          head="$(jq -r '.sha // empty' request.json)"
+          if [ -z "$base" ] || [ -z "$head" ]; then
+            echo "!$iid lacks diff_refs/sha; cannot verify approval." >&2
+            exit 1
+          fi
+
+          target_branch="$(jq -r '.target_branch // empty' request.json)"
+          if [ -n "$target_branch" ]; then
+            git fetch --quiet --no-tags origin "refs/heads/${target_branch}"
+          fi
+          git fetch --quiet --no-tags origin "refs/merge-requests/$iid/head"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$head" ]; then
+            echo "!$iid moved during fetch; cannot verify approval." >&2
+            exit 1
+          fi
+
+          fetch_all "$api/notes?sort=asc&order_by=created_at" notes.json
+          jq --arg me "$me" '[.[] | select(.author.username == $me and (.body | startswith("<!-- spec-approval-record -->"))) | ({id: .id} + (.body | capture("```json\\r?\\n(?<j>.*?)\\r?\\n```"; "s").j | fromjson))]' notes.json > records.json
+
+          fetch_all "$api/resource_label_events" raw_events.json
+          jq '[.[] | select(.label.name == "spec:approved" or .label.name == "spec:pending") | {id: ("gitlab-" + (.id | tostring)), event: (if .action == "add" then "labeled" else "unlabeled" end), label: .label.name, actor: (.user.username // "")}]' raw_events.json > events.json
+
+          current_labels="$(jq -r '.labels | join(",")' request.json)"
+          args=(
+            --base "$base"
+            --head "$head"
+            "--current=${current_labels}"
+            --records records.json
+            --events events.json
+            --record-author "$me"
+            --full
+          )
+          if [ -n "$target_branch" ]; then
+            args+=(--base-ref "$target_branch")
+          fi
+
+          jq '[.[] | select(.action == "add" and .label.name == "spec:approved")] | last' raw_events.json > approval.json
+          if [ "$(jq -r 'type' approval.json)" = "object" ]; then
+            uid="$(jq -r '.user.id // empty' approval.json)"
+            if [ -n "$uid" ]; then
+              code="$(curl -sS -o member.json -w '%{http_code}' -H "$auth" "$project/members/all/$uid")"
+              case "$code" in
+                200) level="$(jq -r '.access_level' member.json)" ;;
+                404) level=0 ;;
+                *) echo "members API returned HTTP $code" >&2; exit 1 ;;
+              esac
+            else
+              level=0
+            fi
+            perm=read
+            if [ "$level" -ge 40 ]; then perm=write; fi
+
+            fetch_all "$api/versions" versions.json
+            ev_ts="$(jq -r '.created_at' approval.json)"
+            approved_sha="$(jq -r --arg ts "$ev_ts" --arg b "$base" '[.[] | select(.created_at <= $ts)] | sort_by(.created_at) | last | select(.base_commit_sha == $b) | .head_commit_sha // empty' versions.json)"
+
+            args+=(
+              --approved-by "$(jq -r '.user.username // "deleted-user"' approval.json)"
+              --approval-id "gitlab-$(jq -r '.id' approval.json)"
+              --permission "$perm"
+            )
+            if [ -n "$approved_sha" ]; then
+              args+=(--approved-at "$approved_sha")
+            fi
+          fi
+
+          python3 "$SPEC_KIT_SCRIPT" labels "${args[@]}" "${flags[@]}" > plan.json
+          echo "!$iid:"; cat plan.json
+
+          jq -e '(.add | type == "array") and (.remove | type == "array") and (.record_updates | type == "array")' plan.json > /dev/null
+          jq -r '.add[], .remove[]' plan.json > planned-labels.txt
+          while IFS= read -r lbl; do
+            case "$lbl" in
+              "spec:pending"|"spec:approved"|"spec:skipped") ;;
+              *) echo "Refusing unexpected label: $lbl" >&2; exit 2 ;;
+            esac
+          done < planned-labels.txt
+
+          approved_note_id=""
+          approved_rec=""
+          jq -c '.record_updates[]' plan.json > record_updates.jsonl
+          while IFS= read -r rec; do
+            [ -z "$rec" ] && continue
+            printf '%s' "$rec" | jq '{body: .body}' > note.json
+            rec_id="$(printf '%s' "$rec" | jq -r '.id // ""')"
+            rec_status="$(printf '%s' "$rec" | jq -r '.status')"
+            if [[ "$rec_id" =~ ^[0-9]+$ ]]; then
+              method=PUT; url="$api/notes/$rec_id"
+            else
+              method=POST; url="$api/notes"
+            fi
+            curl -fsS -X "$method" -H "$auth" -H "Content-Type: application/json" --data @note.json "$url" > note_resp.json
+            if [ "$rec_status" = "approved" ]; then
+              approved_note_id="$(jq -r '.id // ""' note_resp.json)"
+              approved_rec="$rec"
+            fi
+          done < record_updates.jsonl
+
+          if [ -s planned-labels.txt ] && ! curl -fsS -X PUT -H "$auth" \
+            --data-urlencode "add_labels=$(jq -r '.add | join(",")' plan.json)" \
+            --data-urlencode "remove_labels=$(jq -r '.remove | join(",")' plan.json)" \
+            "$api" > /dev/null; then
+            curl -fsS -X PUT -H "$auth" --data-urlencode "remove_labels=spec:approved" "$api" > /dev/null || true
+            if [[ "${approved_note_id:-}" =~ ^[0-9]+$ ]] && [ -n "$approved_rec" ]; then
+              printf '%s' "$approved_rec" | jq -cS 'del(.id, .body, .note) | .status = "withdrawn" | with_entries(select(.value != null))' > withdrawn.json
+              wbody="$(printf '<!-- spec-approval-record -->\nWithdrawn: label update failed before completing approval. Re-add `spec:approved` to approve the current package.\n\n```json\n%s\n```\n' "$(cat withdrawn.json)")"
+              jq -n --arg body "$wbody" '{body: $body}' > withdrawn_note.json
+              curl -fsS -X PUT -H "$auth" -H "Content-Type: application/json" --data @withdrawn_note.json "$api/notes/$approved_note_id" > /dev/null || true
+            fi
+            exit 1
+          fi
+        ) &
+        worker=$!
+        if ! wait "$worker"; then
+          curl -fsS -X PUT -H "$auth" --data-urlencode "remove_labels=spec:approved" \
+            "$project/merge_requests/$iid" > /dev/null || echo "Approval cleanup failed for !$iid" >&2
+          echo "ERROR: failed processing !$iid; continuing remaining MRs." >&2
+          overall_rc=1
+        fi
+      done < request-ids.txt
+      exit "$overall_rc"
