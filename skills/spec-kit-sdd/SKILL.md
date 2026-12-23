@@ -84,26 +84,26 @@ and deterministic-CI gaps through five explicit choices:
 | **Post-`converge` feature dir** | Retain `specs/NNN-*` snapshots permanently | **Default `cleanup`:** run `converge`, fold durable truth into knowledge, and `git rm -rf specs/<feature>/` in-PR (pair with `--timestamp`); **`keep`** optional | **Intentional departure:** avoids stale brownfield snapshots; post-merge `converge` requires `keep` |
 | **Quality gates and Tier 2** | Most quality commands optional; no native CI gate | **`clarify` conditional required; `analyze` and `converge` default required; `checklist` risk-based**; Baseline read-only CI + optional **approval-only** hash lock (`progress` labels omitted) | Adds deterministic readiness checks while keeping CI read-only by default and scoping Tier 2 strictly to blueprint approval |
 
-## Collaborative Setup Flow
+## Setup Considerations and Policy Calibration
 
-Inspect the repository before asking questions;
-never ask the maintainer to confirm facts visible in git, CI config, or directory layout.
-Stop and defer to OpenSpec (`openspec-sdd`) if an `openspec/` workspace already governs the repository
-unless the team plans to replace it.
+Adapting this design starts from observable repository facts rather than asking the maintainer
+to confirm details already visible in git, CI configuration, or directory layout.
+This design does not apply when an `openspec/` workspace already governs the repository
+(where `openspec-sdd` applies instead), unless the team plans to replace OpenSpec.
 
-### 1. Observe from the repository
+### 1. Observable repository facts
 
-Read without modifying files:
+Relevant read-only inputs from the target repository include:
 `.specify/` (installed templates, presets, extensions, workflows/overlays) and `specs/` naming (`NNN-` vs. `YYYYMMDD-HHMMSS-`);
 existing knowledge directories (`.agents/knowledge/`, `docs/`);
 hosting platform, `.github/workflows/` or `.gitlab-ci.yml`, `CODEOWNERS`, and protected branch (`{{DEFAULT_BRANCH}}`);
 repository scripting environment (Python 3.10+, `git`, plus `jq`/`curl`/`gh` if Tier 2 is used);
 and risk/trust signals (external forks, public APIs, schema migrations, or async/unattended agent runs).
 
-### 2. Settle open policy choices with project-fact defaults
+### 2. Open policy choices and project-fact defaults
 
-Always confirm blueprint (`plan.md`/`data-model.md`/`contracts/`) and `tasks.md` rules explicitly with the developer.
-Batch open choices with a repo-derived default and trade-off for each:
+Blueprint (`plan.md`/`data-model.md`/`contracts/`) and `tasks.md` authorities are explicit maintainer decisions in every setup.
+The remaining open choices pair a repository-derived default with its trade-off so they can be settled together:
 
 1. **Constitution style:**
    *Default:* thin situational routing table with mandatory-load instruction when knowledge or docs exist.
