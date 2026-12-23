@@ -40,7 +40,7 @@ even under `keep`, draft state plus `checks / spec-in-progress` already exposes 
 | Lifecycle | `combined` (default) | `split` (optional) |
 |---|---|---|
 | **`cleanup` (default)** | PR 1 aligns, implements, runs `converge`, folds to knowledge, and deletes `specs/<feature>/`; passes only once touched feature dirs are deleted on `HEAD` | Pure-spec PR 1 (all changed files inside `specs/`, `done == 0`, 0 clarifications) passes; PR 2 touching code binds its active feature via touched `specs/<feature>/` paths, `Spec-Feature: <feature>` in the PR body, `--feature`, or matching PR source branch name (`--head-ref`) and must delete `specs/<feature>/` before ready (unrelated concurrent code-only PRs remain exempt, with `Spec-Feature: none` opting a branch out when not touching `specs/`) |
-| **`keep` (alternative)** | Same PR implements until `tasks.md` has `>= 1` task, `0` open `- [ ]` checkboxes (including `Convergence` phases), and `0` clarifications | Pure-spec PR 1 with `done == 0` passes; implementing PR 2 resolves its active feature the same way (cannot resolve to 0 open tasks on code-only diffs unless bound feature's `tasks.md` is complete) |
+| **`keep` (alternative)** | Same PR implements until `tasks.md` has `>= 1` task, `0` open `- [ ]` checkboxes (including `Convergence` phases), and `0` clarifications; deleting an existing `specs/<feature>/` directory fails `check` (`exit 2`, `invalid`) | Pure-spec PR 1 with `done == 0` passes; implementing PR 2 resolves its active feature the same way (cannot resolve to 0 open tasks on code-only diffs unless bound feature's `tasks.md` is complete, and deleting `specs/<feature>/` fails `check` with `exit 2`) |
 
 ### Trusted execution & withheld readiness
 

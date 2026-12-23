@@ -1534,6 +1534,13 @@ def cmd_check(
             )
         )
         present_features = [f for f in all_checked if f["state"] == "present"]
+        if args.lifecycle == "keep":
+            for feat in all_checked:
+                if feat["state"] == "removed":
+                    errors.append(
+                        f"{feat['name']}: feature directory removed under keep lifecycle; "
+                        "retain snapshots (mark Superseded by: instead) or switch to --lifecycle cleanup"
+                    )
         specify_changed = any(p.startswith(f"{specify_dir}/") for p in paths)
         if present_features or specify_changed:
             const_text = source.text(f"{specify_dir}/{CONSTITUTION_REL}")
