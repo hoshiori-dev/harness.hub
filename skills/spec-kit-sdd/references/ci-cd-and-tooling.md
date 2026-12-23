@@ -64,6 +64,14 @@ even under `keep`, draft state plus `checks / spec-in-progress` already exposes 
   modifying any locked file while `specs/<feature>/` sits on `HEAD` revokes `spec:approved` back to `spec:pending`.
   Once an already-approved PR (carrying a live standing approval record matching the same `merge_base`, `base_ref`, and `--spec-only` scope without human withdrawal) runs `/speckit.converge`, folds durable truth into knowledge, and deletes `specs/<feature>/` cleanly on its closing commit (leaving `"features": []` in JSON output), `spec:approved` is **preserved** (`approved blueprint cleaned up under cleanup lifecycle`) rather than revoked.
   Under `--lifecycle keep`, deleting an approved feature revokes `spec:approved` fail-closed.
+- **`--shape split` interaction:**
+  spec PR 1 introduces `specs/<feature>/` and must carry `spec:approved` before merging onto `{{DEFAULT_BRANCH}}`.
+  Implementation PR 2 runs against that merged blueprint: if it leaves locked blueprint files
+  (`spec.md`, `plan.md`, `data-model.md`, `contracts/**`, or `spec.md` under `--spec-only`) untouched—whether
+  ticking `tasks.md` under `keep` or deleting `specs/<feature>/` under `cleanup`—Tier 2 leaves it unlabeled
+  (or `spec:skipped` with `--include-skipped`), and code review plus `checks / spec-ready` govern merge.
+  If PR 2 edits any locked blueprint file, Tier 2 re-engages (`spec:pending` -> `spec:approved`),
+  preserving `spec:approved` across closing `cleanup` deletion or revoking it if the edit is later reverted without re-approval.
 - **GitHub & GitLab trust model:**
   GitHub `spec-labels.yml` runs on `pull_request_target` from `default_branch` using REST API snapshots (`snapshot` -> `labels`), checking collaborator `write`+ permission and binding `pull_request.head.sha` + `merge_base` + `base_ref`.
   GitLab `spec:labels` runs exclusively on protected default-branch schedules / manual runs (`resource_group: spec-labels`) using a Developer-role `SPEC_LABELS_TOKEN`, never on MR pipelines.

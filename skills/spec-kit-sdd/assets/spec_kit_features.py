@@ -686,6 +686,24 @@ def feature_health_problems(
 # --- Tier 2 package hashing & approval records ----------------------------
 
 
+def _is_locked_blueprint_relpath(rel_path: str, spec_only: bool) -> bool:
+    if spec_only:
+        return rel_path == "spec.md"
+    return rel_path in BLUEPRINT_TOP_DOCS or rel_path.startswith("contracts/")
+
+
+def _feature_blueprint_changed(
+    changed_paths: list[str], specs_dir: str, name: str, spec_only: bool
+) -> bool:
+    prefix = f"{specs_dir}/{name}/"
+    for path in changed_paths:
+        if not path.startswith(prefix):
+            continue
+        if _is_locked_blueprint_relpath(path[len(prefix) :], spec_only):
+            return True
+    return False
+
+
 def compute_package_hash(
     source, features: list[dict], specs_dir: str, spec_only: bool
 ) -> str:
@@ -856,7 +874,16 @@ def decide_approval_labels(
     include_skipped: bool = False,
     record_author: str = DEFAULT_RECORD_AUTHOR,
 ) -> dict:
-    features = [f for f in touched_features(source, specs_dir) if f["state"] == "present"]
+    all_present = [
+        f for f in touched_features(source, specs_dir) if f["state"] == "present"
+    ]
+    changed_paths = source.changed_paths()
+    features = [
+        f
+        for f in all_present
+        if (not f["at_base"])
+        or _feature_blueprint_changed(changed_paths, specs_dir, f["name"], spec_only)
+    ]
     live_records = [r for r in records if r.get("status") == "approved"]
     seen_list: list[str] = []
     for r in records:
@@ -914,11 +941,13 @@ def decide_approval_labels(
     if not features:
         if is_new_approval:
             state = PENDING
-            reason = "cannot approve: no present Spec Kit blueprint on head"
+            reason = "cannot approve: no new or modified Spec Kit blueprint on head"
             withdraw_all_live(reason)
         elif live_records:
             problem = standing_problem()
-            if problem is None and lifecycle == "cleanup":
+            if problem is None and all_present:
+                problem = f"approved blueprint reverted to base since {standing['commit']}"
+            elif problem is None and lifecycle == "cleanup":
                 state = APPROVED
                 reason = (
                     f"approved blueprint cleaned up under cleanup lifecycle "
@@ -927,12 +956,13 @@ def decide_approval_labels(
             else:
                 if problem is None and lifecycle == "keep":
                     problem = "approved feature was removed; keep lifecycle forbids deletion"
+            if problem is not None:
                 state = PENDING
                 reason = problem
                 withdraw_all_live(problem)
         else:
             state = SKIPPED if include_skipped else None
-            reason = "no present Spec Kit feature directory modified by this request"
+            reason = "no new or modified Spec Kit blueprint on head"
     else:
         pkg_hash = compute_package_hash(source, features, specs_dir, spec_only)
         names = ", ".join(f["name"] for f in features)

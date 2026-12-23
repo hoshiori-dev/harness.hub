@@ -230,7 +230,8 @@ A feature change is done when all `[NEEDS CLARIFICATION]` markers are cleared,
 `/speckit.analyze` and `/speckit.converge` have run cleanly,
 verification tests covering `spec.md` scenarios pass after the final edit,
 `cleanup` deleted `specs/<feature>/` after folding durable truths (or `keep` finished all `tasks.md` items and marked superseded snapshots),
-the readiness gate is green, and (if Tier 2 is enabled) `spec:approved` still stands.
+the readiness gate is green, and (if Tier 2 is enabled) `spec:approved` stands on every request that introduces or modifies locked blueprint files
+(in `split` mode, PR 1 holds the blueprint approval while implementation PR 2 re-triggers Tier 2 only if it edits locked blueprint files).
 
 ## Defensive CI/CD Gates and Reference Assets
 
@@ -261,6 +262,7 @@ the readiness gate is green, and (if Tier 2 is enabled) `spec:approved` still st
   never executes PR/MR code (GitHub `pull_request_target` on `default_branch`; GitLab default-branch scheduled `SPEC_LABELS_TOKEN`),
   and preserves `spec:approved` when an already-approved PR deletes `specs/<feature>/` in its closing commit under `cleanup`
   (revoking on blueprint mutation beforehand, or on deletion under `keep`).
+  In `split` mode, spec PR 1 carries `spec:approved` and implementation PR 2 skips Tier 2 (or takes `spec:skipped`) unless it edits locked blueprint files.
 - **Tamper protection:**
   list `.specify/`, CI workflows/includes, and `scripts/spec_kit_features.py` in `CODEOWNERS` / required maintainer approvals.
 - **Deliberately not mechanically gated:**
