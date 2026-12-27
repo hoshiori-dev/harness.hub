@@ -27,6 +27,7 @@
 | [code-quality-shell](skills/code-quality-shell/SKILL.md) | 只覆盖 Bash 与 POSIX shell 脚本质量的可组合条目。涵盖 Google Shell 风格约定、shfmt 格式化、shellcheck 检查、bash -n 语法校验、LF 换行约束、Git hook 与 CI 门禁。 |
 | [code-quality-web](skills/code-quality-web/SKILL.md) | 只覆盖 Node.js、TypeScript、JavaScript、HTML 与 CSS/SCSS 代码质量的可组合条目。涵盖 Biome v2 默认方案、严格 tsc 类型检查、Oxlint 或 ESLint v10 Flat Config 搭配 Prettier 的备选方案、TSDoc/JSDoc、lefthook 钩子以及 CI。 |
 | [exploratory-prototype](skills/exploratory-prototype/SKILL.md) | 原型、演示或实验：一个人，Agent 每一轮都有人看着，代码一个季度内就会丢弃。有意做得很薄。 |
+| [lightweight-spec-sdd](skills/lightweight-spec-sdd/SKILL.md) | 面向不依赖重型规范工具的仓库，提供轻量规范驱动开发（SDD）与 PR 内只读冻结门禁的局部可组合设计。小改动走 Plan Mode，跨文件或改行为的改动转至用完即删的 `changes/<slug>/SPEC.md`（及可选 `PLAN.md`）；划分契约、计划与任务三层修改规则；零写权限把关 PR 内冻结（GitHub 审查期暂扣合并门禁而不持续报错），并附带模板、Python 检查脚本与 CI 配置，其余通用层留给项目自行决定。 |
 | [openspec-sdd](skills/openspec-sdd/SKILL.md) | 面向 OpenSpec 规范驱动开发（SDD）与 CI/CD 归档门禁的可组合设计。覆盖 OpenSpec 流式差分模型、`spec`/`design`/`tasks` 三层修改权限梯度、贴合项目架构的规范目录设计、不留持续红灯的 PR 内归档门禁、对 fork 安全的标签自动化及即用型参考资产，其余通用层留给项目自行决定。 |
 | [production-engineering](skills/production-engineering/SKILL.md) | 团队维护多年的生产代码库，改错了会影响用户、数据或资金。harness 的每一层都写全了，并由机器强制执行。 |
 | [solo-open-source-library](skills/solo-open-source-library/SKILL.md) | 一位维护者、接受外部贡献的公开库。守住公开 API 和发布，其余地方流程从简。 |

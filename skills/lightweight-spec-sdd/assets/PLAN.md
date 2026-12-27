@@ -1,0 +1,17 @@
+# Plan: {{CHANGE_TITLE}}
+
+## Approach
+
+- {{ARCHITECTURE_AND_KEY_TRADEOFFS}}
+
+## Tasks
+
+- [ ] {{FIRST_EXECUTABLE_STEP}}
+
+## Implementation notes
+
+- {{REVERSIBLE_DECISIONS_OR_CONSTRAINTS}}
+
+## Risks
+
+- {{KNOWN_RISK_AND_MITIGATION}}
